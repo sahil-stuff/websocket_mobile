@@ -1,0 +1,278 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Animated } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSelector } from 'react-redux';
+import { MaterialIcons } from '@expo/vector-icons';
+import { axiosClient } from '../../src/core/api/axiosClient';
+import { ENDPOINTS } from '../../src/core/api/endpoints';
+
+const { width, height } = Dimensions.get('window');
+const STORY_DURATION = 5000;
+
+export default function StoryViewerScreen() {
+  const router = useRouter();
+  const { initialUserId } = useLocalSearchParams();
+  const authUser = useSelector((state: any) => state.auth.user);
+
+  const [storyGroups, setStoryGroups] = useState<any[]>([]);
+  const [currentGroupIndex, setCurrentGroupIndex] = useState(0);
+  const [currentStoryIndex, setCurrentStoryIndex] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  const progressAnim = useRef(new Animated.Value(0)).current;
+  const isPausedRef = useRef(false);
+
+  useEffect(() => {
+    loadStories();
+  }, []);
+
+  const loadStories = async () => {
+    try {
+      const response = await axiosClient.get(ENDPOINTS.STORIES.GET_ALL);
+      if (response.data.success) {
+        const storiesData = response.data.stories || [];
+        // Group stories by user (simplified for mock parity)
+        const groups: any[] = [];
+        storiesData.forEach((st: any) => {
+          let group = groups.find(g => g.user._id === st.user._id);
+          if (!group) {
+            group = { user: st.user, stories: [] };
+            groups.push(group);
+          }
+          group.stories.push(st);
+        });
+
+        setStoryGroups(groups);
+
+        // Find initial user
+        if (initialUserId) {
+          const idx = groups.findIndex(g => g.user._id === initialUserId);
+          if (idx !== -1) setCurrentGroupIndex(idx);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (storyGroups.length > 0 && !loading) {
+      startAnimation();
+    }
+    return () => {
+      progressAnim.stopAnimation();
+    };
+  }, [currentGroupIndex, currentStoryIndex, storyGroups, loading]);
+
+  const startAnimation = () => {
+    progressAnim.setValue(0);
+    Animated.timing(progressAnim, {
+      toValue: 1,
+      duration: STORY_DURATION,
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      if (finished && !isPausedRef.current) {
+        handleNext();
+      }
+    });
+  };
+
+  const handleNext = () => {
+    const group = storyGroups[currentGroupIndex];
+    if (currentStoryIndex < group.stories.length - 1) {
+      setCurrentStoryIndex(currentStoryIndex + 1);
+    } else if (currentGroupIndex < storyGroups.length - 1) {
+      setCurrentGroupIndex(currentGroupIndex + 1);
+      setCurrentStoryIndex(0);
+    } else {
+      router.back();
+    }
+  };
+
+  const handlePrev = () => {
+    if (currentStoryIndex > 0) {
+      setCurrentStoryIndex(currentStoryIndex - 1);
+    } else if (currentGroupIndex > 0) {
+      const prevGroup = storyGroups[currentGroupIndex - 1];
+      setCurrentGroupIndex(currentGroupIndex - 1);
+      setCurrentStoryIndex(prevGroup.stories.length - 1);
+    }
+  };
+
+  const handlePressIn = () => {
+    isPausedRef.current = true;
+    progressAnim.stopAnimation();
+  };
+
+  const handlePressOut = () => {
+    isPausedRef.current = false;
+    // Resume animation from current value
+    const currentValue = (progressAnim as any)._value;
+    Animated.timing(progressAnim, {
+      toValue: 1,
+      duration: STORY_DURATION * (1 - currentValue),
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      if (finished && !isPausedRef.current) {
+        handleNext();
+      }
+    });
+  };
+
+  if (loading || storyGroups.length === 0) {
+    return <View style={s.container}><MaterialIcons name="hourglass-empty" size={40} color="#fff" /></View>;
+  }
+
+  const currentGroup = storyGroups[currentGroupIndex];
+  const currentStory = currentGroup.stories[currentStoryIndex];
+  const isOwn = currentGroup.user._id === authUser?._id;
+
+  const initials = (name: string) => name ? name.substring(0, 2).toUpperCase() : 'U';
+
+  return (
+    <View style={s.container}>
+      {/* Media Layer */}
+      <View style={s.mediaContainer}>
+        {currentStory.type === 'text' ? (
+          <View style={[s.textStoryBg, { backgroundColor: currentStory.backgroundColor || '#667eea' }]}>
+            <Text style={[s.textStoryText, { color: currentStory.textColor || '#fff' }]}>
+              {currentStory.caption}
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Image source={{ uri: currentStory.mediaUrl }} style={s.mediaImage} resizeMode="contain" />
+            {currentStory.caption && (
+              <View style={s.captionOverlay}>
+                <Text style={s.captionText}>{currentStory.caption}</Text>
+              </View>
+            )}
+          </>
+        )}
+      </View>
+
+      {/* Tap Zones */}
+      <View style={s.tapZones}>
+        <TouchableOpacity 
+          style={s.tapLeft} 
+          onPress={handlePrev} 
+          onPressIn={handlePressIn} 
+          onPressOut={handlePressOut}
+          activeOpacity={1}
+        />
+        <TouchableOpacity 
+          style={s.tapRight} 
+          onPress={handleNext} 
+          onPressIn={handlePressIn} 
+          onPressOut={handlePressOut}
+          activeOpacity={1}
+        />
+      </View>
+
+      {/* Header Overlay */}
+      <View style={s.headerOverlay}>
+        {/* Progress Bars */}
+        <View style={s.progressRow}>
+          {currentGroup.stories.map((_: any, i: number) => {
+            const isActive = i === currentStoryIndex;
+            const isPast = i < currentStoryIndex;
+            return (
+              <View key={i} style={s.progressTrack}>
+                <Animated.View style={[
+                  s.progressFill, 
+                  { 
+                    width: isPast ? '100%' : isActive ? progressAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ['0%', '100%']
+                    }) : '0%' 
+                  }
+                ]} />
+              </View>
+            );
+          })}
+        </View>
+
+        {/* User Info & Close */}
+        <View style={s.userInfoRow}>
+          <View style={s.userInfoLeft}>
+            <View style={s.avatar}>
+              <Text style={s.avatarText}>{initials(currentGroup.user.name)}</Text>
+            </View>
+            <View>
+              <Text style={s.userName}>{currentGroup.user.name}</Text>
+              <Text style={s.timeAgo}>Just now</Text>
+            </View>
+          </View>
+          <View style={s.headerActions}>
+            {isOwn && (
+              <TouchableOpacity style={s.actionBtn}>
+                <MaterialIcons name="delete" size={24} color="#fff" />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={s.actionBtn} onPress={() => router.back()}>
+              <MaterialIcons name="close" size={28} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+
+      {/* Footer Overlay */}
+      <View style={s.footerOverlay}>
+        {isOwn ? (
+          <TouchableOpacity style={s.viewsBtn}>
+            <MaterialIcons name="visibility" size={20} color="#fff" />
+            <Text style={s.viewsText}>{currentStory.viewedBy?.length || 0} views</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={s.replyRow}>
+            <View style={s.replyInputBox}>
+              <Text style={s.replyPlaceholder}>Send message...</Text>
+            </View>
+            <MaterialIcons name="favorite-border" size={32} color="#fff" />
+            <MaterialIcons name="send" size={28} color="#fff" />
+          </View>
+        )}
+      </View>
+
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center' },
+  mediaContainer: { width: '100%', height: '100%', position: 'absolute' },
+  textStoryBg: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  textStoryText: { fontSize: 32, fontWeight: 'bold', textAlign: 'center' },
+  mediaImage: { width: '100%', height: '100%' },
+  captionOverlay: {
+    position: 'absolute', bottom: 100, left: 20, right: 20,
+    backgroundColor: 'rgba(0,0,0,0.4)', padding: 10, borderRadius: 10
+  },
+  captionText: { color: '#fff', fontSize: 18, textAlign: 'center', fontWeight: 'bold' },
+
+  tapZones: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', zIndex: 10 },
+  tapLeft: { flex: 1 },
+  tapRight: { flex: 2 }, // Make right tap zone larger for easier forward progression
+
+  headerOverlay: { position: 'absolute', top: 50, left: 0, right: 0, paddingHorizontal: 10, zIndex: 20 },
+  progressRow: { flexDirection: 'row', gap: 4, marginBottom: 16 },
+  progressTrack: { flex: 1, height: 3, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 2, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: '#fff' },
+  userInfoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  userInfoLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' },
+  avatarText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  userName: { color: '#fff', fontWeight: 'bold', fontSize: 14, textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  timeAgo: { color: 'rgba(255,255,255,0.8)', fontSize: 12 },
+  headerActions: { flexDirection: 'row', gap: 10 },
+  actionBtn: { padding: 4 },
+
+  footerOverlay: { position: 'absolute', bottom: 40, left: 0, right: 0, paddingHorizontal: 16, zIndex: 20 },
+  viewsBtn: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.2)', paddingVertical: 10, paddingHorizontal: 20, borderRadius: 20 },
+  viewsText: { color: '#fff', fontWeight: 'bold' },
+  replyRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  replyInputBox: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', justifyContent: 'center', paddingHorizontal: 20 },
+  replyPlaceholder: { color: 'rgba(255,255,255,0.7)', fontSize: 16 }
+});

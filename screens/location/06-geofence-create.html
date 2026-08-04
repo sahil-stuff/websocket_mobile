@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Geofence Zone — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+    .glass-header {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--glass-border);
+    }
+    .glass-input {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--glass-border);
+      color: #f8fafc;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-rose-500/10 text-rose-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-rose-500/20">
+        Flow 9: Location Hub — Create Geofence
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Interactive Geofence Creator</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-rose-400 font-mono">screens/location/06-geofence-create.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between relative bg-slate-950">
+      <!-- Status Bar -->
+      <div class="flex items-center justify-between text-xs text-slate-400 font-medium pt-3 px-6 pb-1 bg-slate-950 z-20">
+        <span>9:41</span>
+        <div class="w-20 h-4 bg-slate-900 rounded-full"></div>
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-xs">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-xs">wifi</span>
+          <span class="material-symbols-outlined text-xs">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Glass Header -->
+      <div class="glass-header px-4 py-3 flex items-center justify-between z-20">
+        <a href="05-geofences-list.html" class="flex items-center gap-1 text-blue-400 text-xs font-bold hover:underline">
+          <span class="material-symbols-outlined text-base">arrow_back_ios</span> Geofences
+        </a>
+        <h3 class="text-xs font-bold font-display text-white">Create Geofence Zone</h3>
+        <div></div>
+      </div>
+
+      <!-- Map Boundary Preview Area -->
+      <div class="h-44 bg-slate-900 relative overflow-hidden flex items-center justify-center border-b border-white/10">
+        <div class="w-32 h-32 rounded-full border-2 border-dashed border-rose-400 bg-rose-500/10 flex items-center justify-center animate-pulse">
+          <span class="px-2 py-0.5 rounded-full bg-black/70 text-[9px] font-bold text-rose-300">250m Radius Zone</span>
+        </div>
+      </div>
+
+      <!-- Form Inputs Area -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- Zone Name -->
+        <div class="space-y-1">
+          <label class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Geofence Zone Name</label>
+          <input type="text" value="Innovation Hub Work Zone" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs">
+        </div>
+
+        <!-- Radius Slider -->
+        <div class="glass-card p-4 rounded-2xl space-y-2">
+          <div class="flex justify-between items-center text-xs">
+            <span class="font-bold text-white">Zone Radius Boundary</span>
+            <span class="font-bold text-blue-400">250 meters</span>
+          </div>
+          <input type="range" min="50" max="2000" value="250" class="w-full accent-blue-500 cursor-pointer">
+        </div>
+
+        <!-- Triggers Selection -->
+        <div class="glass-card p-4 rounded-2xl space-y-2">
+          <h4 class="text-xs font-bold font-display text-white">Trigger Actions</h4>
+          <div class="space-y-2 text-xs">
+            <label class="flex items-center gap-2 text-slate-300">
+              <input type="checkbox" checked class="w-4 h-4 rounded border-slate-700 bg-slate-900 text-blue-600">
+              Trigger notification when entering zone
+            </label>
+            <label class="flex items-center gap-2 text-slate-300">
+              <input type="checkbox" checked class="w-4 h-4 rounded border-slate-700 bg-slate-900 text-blue-600">
+              Trigger notification when leaving zone
+            </label>
+          </div>
+        </div>
+
+        <!-- Save Button CTA -->
+        <a 
+          href="05-geofences-list.html"
+          class="block w-full py-3.5 rounded-2xl font-bold text-white text-center text-xs shadow-xl transition-all hover:opacity-90 active:scale-[0.98]"
+          style="background-color: var(--accent-primary);"
+        >
+          Save Geofence Boundary Zone
+        </a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

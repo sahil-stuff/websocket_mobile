@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Events Discover - Premium Mobile</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: { 500: '#f59e0b', 600: '#d97706' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #090d16; color: white; font-family: 'Inter', sans-serif; overflow: hidden; }
+        .glass {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .hide-scroll::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="h-screen w-full flex flex-col">
+    <!-- Header -->
+    <header class="glass px-5 pt-12 pb-4 flex items-center justify-between z-10 border-x-0 border-t-0">
+        <div class="flex items-center gap-3">
+            <button class="w-10 h-10 rounded-full glass flex items-center justify-center">
+                <span class="material-icons text-slate-300 text-lg">arrow_back</span>
+            </button>
+            <h1 class="text-xl font-bold tracking-tight">Events</h1>
+        </div>
+        <button class="bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-2">
+            <span class="material-icons text-sm">add</span> Create
+        </button>
+    </header>
+
+    <main class="flex-1 overflow-y-auto px-4 pt-4 pb-24 space-y-6">
+        
+        <!-- Search & Filter -->
+        <div class="flex gap-3">
+            <div class="glass rounded-2xl flex items-center px-4 py-3 gap-3 flex-1">
+                <span class="material-icons text-slate-400 text-sm">search</span>
+                <input type="text" placeholder="Search events..." class="bg-transparent border-none outline-none text-sm text-white w-full placeholder-slate-500">
+            </div>
+            <button class="w-12 h-12 rounded-2xl glass flex items-center justify-center">
+                <span class="material-icons text-slate-300">tune</span>
+            </button>
+        </div>
+
+        <!-- Featured Event -->
+        <div>
+            <h2 class="text-sm font-bold text-slate-200 mb-3 px-1">This Weekend</h2>
+            <div class="glass rounded-3xl p-3 border-brand-500/30">
+                <div class="relative w-full h-40 rounded-2xl overflow-hidden mb-3">
+                    <img src="https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&q=80&w=800" class="w-full h-full object-cover">
+                    <div class="absolute top-2 right-2 bg-black/50 backdrop-blur-md text-white text-[10px] font-bold px-2 py-1 rounded-lg">Music</div>
+                </div>
+                <div class="px-2 pb-2">
+                    <div class="flex gap-4">
+                        <div class="flex flex-col items-center">
+                            <span class="text-xs font-bold text-brand-400 uppercase tracking-widest">Oct</span>
+                            <span class="text-xl font-bold text-white leading-tight">28</span>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-base font-bold text-white">Neon Nights Festival</h3>
+                            <p class="text-xs text-slate-400 mt-1">Downtown Amphitheater • 8:00 PM</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Upcoming List -->
+        <div>
+            <h2 class="text-sm font-bold text-slate-200 mb-3 px-1">Trending Near You</h2>
+            
+            <div class="space-y-3">
+                <div class="glass rounded-2xl p-4 flex gap-4 items-center">
+                    <div class="w-16 h-16 rounded-xl overflow-hidden relative">
+                        <img src="https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&q=80&w=200" class="w-full h-full object-cover">
+                    </div>
+                    <div class="flex-1">
+                        <h4 class="text-sm font-bold text-white">Tech Startup Mixer</h4>
+                        <div class="flex items-center gap-1 mt-1 text-xs text-brand-400 font-medium">
+                            <span class="material-icons text-[12px]">calendar_today</span> Thu, Nov 2
+                        </div>
+                        <div class="flex items-center gap-1 mt-1 text-xs text-slate-400">
+                            <span class="material-icons text-[12px]">group</span> 120 going
+                        </div>
+                    </div>
+                    <button class="w-8 h-8 rounded-full glass border-white/20 flex items-center justify-center">
+                        <span class="material-icons text-slate-300 text-sm">bookmark_border</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+</body>
+</html>

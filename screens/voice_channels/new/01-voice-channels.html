@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Rooms - Premium Mobile</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: { 500: '#10b981', 600: '#059669' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #090d16; color: white; font-family: 'Inter', sans-serif; overflow: hidden; }
+        .glass {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+<body class="h-screen w-full flex flex-col relative">
+    
+    <!-- Background Blur Effect -->
+    <div class="absolute inset-0 z-0 opacity-10 pointer-events-none blur-[100px]">
+        <div class="absolute top-1/4 left-0 w-64 h-64 bg-emerald-500 rounded-full mix-blend-screen"></div>
+    </div>
+
+    <!-- Header -->
+    <header class="px-5 pt-12 pb-4 flex items-center justify-between z-10 glass border-x-0 border-t-0">
+        <div class="flex items-center gap-3">
+            <button class="w-10 h-10 rounded-full glass flex items-center justify-center">
+                <span class="material-icons text-slate-300 text-lg">arrow_back</span>
+            </button>
+            <h1 class="text-xl font-bold tracking-tight">Voice Rooms</h1>
+        </div>
+        <button class="bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-2">
+            <span class="material-icons text-sm">add</span> Start Room
+        </button>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 overflow-y-auto px-4 pb-24 z-10 space-y-4 pt-4">
+        
+        <!-- Live Room Card -->
+        <div class="glass rounded-3xl p-5 border-emerald-500/30 shadow-[0_0_20px_rgba(16,185,129,0.1)] relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-bl-full"></div>
+            
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                        <span class="text-xs font-bold text-red-400 tracking-wider uppercase">Live Now</span>
+                    </div>
+                    <h2 class="text-lg font-bold text-white leading-tight pr-8">React Native Architecture & Performance</h2>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4 mb-5">
+                <div class="flex -space-x-2">
+                    <img src="https://i.pravatar.cc/100?img=11" class="w-10 h-10 rounded-full border-2 border-[#090d16]">
+                    <img src="https://i.pravatar.cc/100?img=12" class="w-10 h-10 rounded-full border-2 border-[#090d16]">
+                    <img src="https://i.pravatar.cc/100?img=13" class="w-10 h-10 rounded-full border-2 border-[#090d16]">
+                </div>
+                <div>
+                    <p class="text-sm text-slate-300"><span class="font-bold text-white">James, Sarah</span> & 14 others</p>
+                    <p class="text-xs text-slate-500 mt-0.5">3 speaking</p>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <div class="glass px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+                        <span class="material-icons text-emerald-400 text-sm">headset</span>
+                        <span class="text-xs font-bold text-slate-300">128 listening</span>
+                    </div>
+                </div>
+                <button class="bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow-lg shadow-emerald-500/20 transition-transform active:scale-95">
+                    Join Room
+                </button>
+            </div>
+        </div>
+
+        <!-- Upcoming Room Card -->
+        <div class="glass rounded-3xl p-5 opacity-80">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="material-icons text-brand-500 text-[14px]">event</span>
+                        <span class="text-xs font-bold text-brand-400 tracking-wider uppercase">Tomorrow, 8:00 PM</span>
+                    </div>
+                    <h2 class="text-lg font-bold text-white leading-tight">Startup Founder AMA</h2>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <img src="https://i.pravatar.cc/100?img=20" class="w-8 h-8 rounded-full border border-white/20">
+                    <p class="text-sm text-slate-300">Hosted by <span class="font-bold text-white">Alex Wong</span></p>
+                </div>
+                <button class="glass border-emerald-500/50 text-emerald-400 text-sm font-bold px-4 py-2 rounded-xl">
+                    Remind Me
+                </button>
+            </div>
+        </div>
+
+    </main>
+</body>
+</html>

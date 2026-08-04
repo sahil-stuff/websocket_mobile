@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voice Room Stage — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+    .glass-header {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--glass-border);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-emerald-500/10 text-emerald-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-emerald-500/20">
+        Flow 15: Voice Rooms — Audio Stage
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Live Voice Room Stage</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-emerald-400 font-mono">screens/voice/01-voice-room.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between relative">
+      <!-- Status Bar -->
+      <div class="flex items-center justify-between text-xs text-slate-400 font-medium pt-3 px-6 pb-1 bg-slate-950 z-20">
+        <span>9:41</span>
+        <div class="w-20 h-4 bg-slate-900 rounded-full"></div>
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-xs">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-xs">wifi</span>
+          <span class="material-symbols-outlined text-xs">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Glass Header -->
+      <div class="glass-header px-4 py-3 flex items-center justify-between z-20">
+        <a href="../communities/02-community-detail.html" class="flex items-center gap-1 text-emerald-400 text-xs font-bold hover:underline">
+          <span class="material-symbols-outlined text-base">arrow_back_ios</span> Community
+        </a>
+        <h3 class="text-xs font-bold font-display text-white">🎙️ Stage Audio Room</h3>
+        <button class="text-slate-400 hover:text-white"><span class="material-symbols-outlined text-base">share</span></button>
+      </div>
+
+      <!-- Main Stage Content -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-5">
+        <!-- Room Title Banner -->
+        <div class="text-center space-y-1">
+          <span class="px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase">LIVE STAGE</span>
+          <h2 class="text-lg font-bold font-display text-white">React Native Architecture Q&A</h2>
+          <p class="text-[10px] text-slate-400">Hosted by Tech Collective Hub • 14 Listening</p>
+        </div>
+
+        <!-- Speakers Grid (Stage) -->
+        <div class="glass-card p-4 rounded-3xl space-y-2">
+          <h4 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Speakers on Stage (4)</h4>
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <!-- Speaker 1 (Active) -->
+            <div class="p-3 rounded-2xl bg-emerald-500/10 border-2 border-emerald-400 text-center space-y-1 relative">
+              <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <div class="w-11 h-11 rounded-full bg-blue-600 mx-auto flex items-center justify-center font-bold text-white text-xs font-display">SB</div>
+              <span class="text-xs font-bold text-white block truncate">Shahid Beka</span>
+              <span class="text-[8px] text-emerald-400 font-semibold uppercase">Speaking 🎙️</span>
+            </div>
+
+            <!-- Speaker 2 -->
+            <div class="p-3 rounded-2xl glass-card text-center space-y-1">
+              <div class="w-11 h-11 rounded-full bg-purple-600 mx-auto flex items-center justify-center font-bold text-white text-xs font-display">YA</div>
+              <span class="text-xs font-bold text-white block truncate">Yo_Aevin</span>
+              <span class="text-[8px] text-slate-400 font-medium">Muted 🔇</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Audience Grid -->
+        <div class="glass-card p-4 rounded-3xl space-y-2">
+          <h4 class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Audience (14)</h4>
+          <div class="flex gap-2 overflow-x-auto pb-1">
+            <div class="w-9 h-9 rounded-full bg-rose-600 flex items-center justify-center font-bold text-white text-[10px] flex-shrink-0">SP</div>
+            <div class="w-9 h-9 rounded-full bg-amber-600 flex items-center justify-center font-bold text-white text-[10px] flex-shrink-0">TU</div>
+            <div class="w-9 h-9 rounded-full bg-teal-600 flex items-center justify-center font-bold text-white text-[10px] flex-shrink-0">TW</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stage Bottom Action Bar -->
+      <div class="glass-card p-4 rounded-3xl flex justify-around items-center z-20 m-4">
+        <button class="w-11 h-11 rounded-full glass-card text-slate-300 hover:text-white flex items-center justify-center">
+          <span class="material-symbols-outlined text-lg">mic_off</span>
+        </button>
+
+        <button class="w-11 h-11 rounded-full glass-card text-amber-400 hover:text-white flex items-center justify-center">
+          <span class="material-symbols-outlined text-lg">front_hand</span>
+        </button>
+
+        <a 
+          href="../communities/02-community-detail.html"
+          class="px-4 py-2.5 rounded-full text-white text-xs font-bold shadow-lg transition-transform active:scale-95"
+          style="background-color: var(--accent-dating);"
+        >
+          Quietly Leave
+        </a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

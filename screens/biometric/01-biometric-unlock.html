@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Biometric Unlock Mockup — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+    .pin-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 7px;
+      border: 2px solid var(--accent-primary);
+    }
+    .pin-dot.active {
+      background-color: var(--accent-primary);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-blue-500/10 text-blue-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-blue-500/20">
+        Flow 3: Biometric Unlock — Screen 01
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Biometric Unlock Mockup</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-blue-400 font-mono">screens/biometric/01-biometric-unlock.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between p-6 relative">
+      <!-- Status Bar -->
+      <div class="flex items-center justify-between text-xs text-slate-400 font-medium pt-2 px-2">
+        <span>9:41</span>
+        <div class="w-20 h-4 bg-slate-900 rounded-full"></div>
+        <div class="flex items-center gap-1.5">
+          <span>5G</span>
+          <span>100%</span>
+        </div>
+      </div>
+
+      <!-- Main Locked Screen Behind -->
+      <div class="my-auto text-center space-y-4 opacity-30">
+        <div class="w-20 h-20 rounded-full bg-blue-600/20 mx-auto flex items-center justify-center text-3xl text-blue-400 font-bold font-display">
+          HB
+        </div>
+        <h2 class="text-xl font-bold font-display text-white">hehe_beka</h2>
+        <p class="text-xs text-slate-400">App Locked</p>
+      </div>
+
+      <!-- Biometric Modal Sheet Overlay -->
+      <div class="absolute inset-0 bg-black/60 backdrop-blur-md flex flex-col justify-end p-5">
+        <div class="glass-card p-6 rounded-3xl space-y-6 text-center shadow-2xl">
+          <!-- Sensor Icon Ring -->
+          <div class="relative w-20 h-20 mx-auto flex items-center justify-center">
+            <div class="absolute inset-0 rounded-full border-2 border-blue-500/30 animate-ping"></div>
+            <div class="w-16 h-16 rounded-full bg-blue-600/20 border border-blue-500/50 flex items-center justify-center text-3xl">
+              👤
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <h3 class="text-lg font-bold font-display text-white">Face ID Authentication</h3>
+            <p class="text-xs text-slate-400">Confirm biometric identity to unlock workspace</p>
+          </div>
+
+          <!-- PIN Code Dots Fallback -->
+          <div class="flex justify-center gap-4 py-2">
+            <div class="pin-dot active"></div>
+            <div class="pin-dot active"></div>
+            <div class="pin-dot active"></div>
+            <div class="pin-dot"></div>
+          </div>
+
+          <!-- Buttons -->
+          <div class="space-y-2 pt-2">
+            <a 
+              href="../home/01-activity-feed.html"
+              class="block w-full py-3.5 rounded-xl font-bold text-white text-center text-sm transition-all shadow-lg hover:opacity-90 active:scale-[0.98]"
+              style="background-color: var(--accent-primary);"
+            >
+              Scan & Unlock
+            </a>
+
+            <button class="w-full py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white">
+              Use Security PIN Instead
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="text-center pb-4 pt-3 z-10">
+        <a href="../login/01-login.html" class="text-xs text-slate-500 hover:text-slate-300">
+          Switch User Account
+        </a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

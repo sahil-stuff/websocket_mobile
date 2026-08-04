@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scheduled Meeting Lobby — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+    .glass-header {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--glass-border);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-blue-500/10 text-blue-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-blue-500/20">
+        Flow 16: Scheduled Meetings — Pre-Join Lobby
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Scheduled Video Meeting Lobby</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-blue-400 font-mono">screens/meetings/01-meeting-lobby.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between relative">
+      <!-- Status Bar -->
+      <div class="flex items-center justify-between text-xs text-slate-400 font-medium pt-3 px-6 pb-1 bg-slate-950 z-20">
+        <span>9:41</span>
+        <div class="w-20 h-4 bg-slate-900 rounded-full"></div>
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-xs">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-xs">wifi</span>
+          <span class="material-symbols-outlined text-xs">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Glass Header -->
+      <div class="glass-header px-4 py-3 flex items-center justify-between z-20">
+        <a href="../home/03-dashboard-pro.html" class="flex items-center gap-1 text-blue-400 text-xs font-bold hover:underline">
+          <span class="material-symbols-outlined text-base">arrow_back_ios</span> Home
+        </a>
+        <h3 class="text-xs font-bold font-display text-white">Meeting Lobby</h3>
+        <div></div>
+      </div>
+
+      <!-- Lobby Content Container -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4 my-auto">
+        <!-- Self Video Camera Preview Box -->
+        <div class="h-56 rounded-3xl bg-slate-900 border border-white/10 relative overflow-hidden flex flex-col justify-between p-3 shadow-2xl">
+          <div class="flex justify-between items-center z-10">
+            <span class="px-2 py-0.5 rounded-full bg-black/60 text-[9px] font-semibold text-slate-300">Camera Preview</span>
+            <button class="w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center">
+              <span class="material-symbols-outlined text-xs">switch_camera</span>
+            </button>
+          </div>
+
+          <div class="my-auto text-center z-10">
+            <div class="w-16 h-16 rounded-full bg-blue-600 mx-auto flex items-center justify-center font-bold text-white font-display text-lg">You</div>
+          </div>
+
+          <!-- Camera & Mic Toggle Controls Overlay -->
+          <div class="flex justify-center gap-3 z-10">
+            <button class="w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center">
+              <span class="material-symbols-outlined text-sm">mic</span>
+            </button>
+            <button class="w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center">
+              <span class="material-symbols-outlined text-sm">videocam</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Meeting Info Card -->
+        <div class="glass-card p-4 rounded-3xl space-y-2">
+          <h2 class="text-sm font-bold font-display text-white">Sprint Standup & Architecture Sync</h2>
+          <p class="text-xs text-slate-400">Meeting ID: <code class="text-blue-400 font-mono">mtg_894102</code> • 4 Joined</p>
+        </div>
+
+        <!-- Join CTA -->
+        <a 
+          href="02-active-meeting.html"
+          class="block w-full py-3.5 rounded-2xl font-bold text-white text-center text-xs shadow-xl transition-all hover:opacity-90 active:scale-[0.98]"
+          style="background-color: var(--accent-primary);"
+        >
+          Join Scheduled Meeting Now
+        </a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

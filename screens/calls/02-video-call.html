@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Video Call Screen — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-blue-500/10 text-blue-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-blue-500/20">
+        Flow 14: Calls & WebRTC — Video Call Page
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Dedicated Video Call Page</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-blue-400 font-mono">screens/calls/02-video-call.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between relative bg-slate-900">
+      <!-- Remote WebRTC Video Feed (Simulated Background) -->
+      <div class="absolute inset-0 bg-cover bg-center" style="background-image: url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80');">
+        <div class="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80"></div>
+      </div>
+
+      <!-- Top Overlay Controls -->
+      <div class="relative z-20 flex items-center justify-between pt-10 px-6">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-full bg-slate-950/70 border border-white/20 flex items-center justify-center font-bold text-xs">YA</div>
+          <div>
+            <h3 class="text-xs font-bold font-display text-white">Yo_Aevin</h3>
+            <span class="text-[9px] text-emerald-400 font-medium">● 08:34 (HD 1080p)</span>
+          </div>
+        </div>
+
+        <button class="w-9 h-9 rounded-full bg-black/50 border border-white/20 text-white flex items-center justify-center">
+          <span class="material-symbols-outlined text-lg">switch_camera</span>
+        </button>
+      </div>
+
+      <!-- PIP Self Video View Floating Frame (Right) -->
+      <div class="relative z-20 self-end mr-6 w-24 h-36 rounded-2xl border-2 border-white/20 bg-cover bg-center shadow-2xl overflow-hidden" style="background-image: url('https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80');">
+        <span class="absolute bottom-1 right-1 text-[8px] font-bold text-white bg-black/70 px-1.5 py-0.5 rounded">You</span>
+      </div>
+
+      <!-- Bottom In-Call Controls Bar -->
+      <div class="relative z-20 p-6 space-y-4">
+        <div class="glass-card p-4 rounded-3xl flex justify-around items-center">
+          <button class="w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center">
+            <span class="material-symbols-outlined text-lg">mic_off</span>
+          </button>
+
+          <button class="w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center">
+            <span class="material-symbols-outlined text-lg">videocam_off</span>
+          </button>
+
+          <button class="w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center">
+            <span class="material-symbols-outlined text-lg">screen_share</span>
+          </button>
+
+          <!-- End Call CTA -->
+          <a 
+            href="../chats/02-chat-thread.html"
+            class="w-12 h-12 rounded-full text-white shadow-lg flex items-center justify-center transition-transform active:scale-95"
+            style="background-color: var(--accent-dating);"
+          >
+            <span class="material-symbols-outlined text-xl">call_end</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Location Hub Map View — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+    .glass-nav {
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--glass-border);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-blue-500/10 text-blue-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-blue-500/20">
+        Flow 6: Location Hub — Map Canvas
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Location Hub Map View Mockup</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-blue-400 font-mono">screens/location/01-map-view.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between relative bg-slate-950">
+      <!-- Simulated Dark Vector Map Background -->
+      <div class="absolute inset-0 bg-slate-950 opacity-90 overflow-hidden">
+        <!-- Stylized Map Grid Lines & Roads -->
+        <svg class="w-full h-full opacity-20" xmlns="http://www.w3.org/2000/svg">
+          <line x1="0" y1="120" x2="375" y2="280" stroke="#3b82f6" stroke-width="8"/>
+          <line x1="180" y1="0" x2="220" y2="760" stroke="#3b82f6" stroke-width="12"/>
+          <line x1="0" y1="450" x2="375" y2="390" stroke="#64748b" stroke-width="4"/>
+          <circle cx="200" cy="320" r="90" fill="none" stroke="#22c55e" stroke-width="2" stroke-dasharray="4"/>
+        </svg>
+
+        <!-- Map Marker Pin 1 (User Pin) -->
+        <div class="absolute top-[260px] left-[170px] flex flex-col items-center group cursor-pointer">
+          <div class="relative">
+            <div class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white flex items-center justify-center font-bold text-xs text-white shadow-xl">
+              YA
+            </div>
+            <span class="absolute -bottom-1 -right-1 w-3 h-3 rounded-full border-2 border-slate-950" style="background-color: var(--accent-presence);"></span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md text-[9px] font-bold text-white border border-white/10 mt-1 shadow-md">
+            Yo_Aevin (0.4 km)
+          </span>
+        </div>
+
+        <!-- Map Marker Pin 2 (Event Pin) -->
+        <div class="absolute top-[180px] left-[80px] flex flex-col items-center group cursor-pointer">
+          <div class="w-10 h-10 rounded-full bg-emerald-600 border-2 border-white flex items-center justify-center text-lg shadow-xl">
+            🎪
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md text-[9px] font-bold text-emerald-400 border border-white/10 mt-1 shadow-md">
+            Tech Mixer
+          </span>
+        </div>
+
+        <!-- Map Marker Pin 3 (Geofence Zone Pin) -->
+        <div class="absolute top-[380px] left-[240px] flex flex-col items-center group cursor-pointer">
+          <div class="w-10 h-10 rounded-full bg-rose-600 border-2 border-white flex items-center justify-center text-lg shadow-xl">
+            📍
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md text-[9px] font-bold text-rose-400 border border-white/10 mt-1 shadow-md">
+            Dating Match Zone
+          </span>
+        </div>
+      </div>
+
+      <!-- Top Navigation & Floating Layer Filters -->
+      <div class="relative z-20 pt-10 px-4 space-y-3">
+        <!-- Status Bar -->
+        <div class="flex items-center justify-between text-xs text-slate-400 font-medium px-2">
+          <span>9:41</span>
+          <div class="w-20 h-4 bg-slate-900 rounded-full"></div>
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-xs">signal_cellular_4_bar</span>
+            <span class="material-symbols-outlined text-xs">wifi</span>
+            <span class="material-symbols-outlined text-xs">battery_full</span>
+          </div>
+        </div>
+
+        <!-- Layer Toggle Filter Pills -->
+        <div class="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+          <button class="px-3.5 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold shadow-md flex items-center gap-1">
+            <span class="material-symbols-outlined text-sm">group</span> Users (18)
+          </button>
+          <button class="px-3.5 py-1.5 rounded-xl glass-card text-slate-300 text-xs font-semibold hover:text-white flex items-center gap-1">
+            <span class="material-symbols-outlined text-sm text-emerald-400">event</span> Events
+          </button>
+          <button class="px-3.5 py-1.5 rounded-xl glass-card text-slate-300 text-xs font-semibold hover:text-white flex items-center gap-1">
+            <span class="material-symbols-outlined text-sm text-rose-400">shield</span> Geofences
+          </button>
+        </div>
+      </div>
+
+      <!-- Selected Location Marker Bottom Sheet Card -->
+      <div class="relative z-20 px-4 pb-20 space-y-3">
+        <div class="glass-card p-4 rounded-3xl space-y-2.5 shadow-2xl">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-8 h-8 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center text-sm">📍</span>
+              <div>
+                <h4 class="text-xs font-bold font-display text-white">Innovation Hub Workspace</h4>
+                <p class="text-[10px] text-slate-400">1.2 km away • Tech Founders Mixer 2026</p>
+              </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400">ACTIVE</span>
+          </div>
+
+          <!-- Bottom Sheet Quick Action Shortcuts -->
+          <div class="flex gap-2 pt-1">
+            <a href="../chats/02-chat-thread.html" class="flex-1 py-2 rounded-xl bg-blue-600 text-white text-center text-xs font-bold shadow-md hover:bg-blue-500 transition-all">
+              Message Nearby
+            </a>
+            <a href="../location/03-events-list.html" class="px-4 py-2 rounded-xl glass-card text-slate-300 text-xs font-semibold hover:text-white flex items-center justify-center">
+              View Event →
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Glass Bottom Tab Navigator -->
+      <div class="glass-nav absolute bottom-0 left-0 right-0 h-16 flex items-center justify-around px-2 z-30">
+        <a href="../home/03-dashboard-pro.html" class="flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-300">
+          <span class="material-symbols-outlined text-xl">home</span>
+          <span class="text-[10px]">Home</span>
+        </a>
+        <a href="../chats/01-thread-list.html" class="flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-300">
+          <span class="material-symbols-outlined text-xl">chat_bubble</span>
+          <span class="text-[10px]">Chats</span>
+        </a>
+        <a href="01-map-view.html" class="flex flex-col items-center gap-0.5 text-blue-400">
+          <span class="material-symbols-outlined text-xl">explore</span>
+          <span class="text-[10px] font-bold">Location</span>
+        </a>
+        <a href="../communities/01-community-directory.html" class="flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-300">
+          <span class="material-symbols-outlined text-xl">groups</span>
+          <span class="text-[10px]">Communities</span>
+        </a>
+        <a href="../home/03-dashboard-pro.html" class="flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-300">
+          <span class="material-symbols-outlined text-xl">grid_view</span>
+          <span class="text-[10px]">More</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

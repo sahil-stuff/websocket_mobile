@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "WebSocket App",
+    "slug": "websocket-mobile",
+    "scheme": "websocketmobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#090d16"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.websocket.app"
+    },
+    "android": {
+      "package": "com.websocket.app"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow WebSocket Mobile to use your location for 3D Maps, Places, and Geofencing."
+        }
+      ]
+    ]
+  }
+}

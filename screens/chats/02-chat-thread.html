@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Direct Chat Thread — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+    .glass-header {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--glass-border);
+    }
+    .glass-input-bar {
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--glass-border);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-blue-500/10 text-blue-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-blue-500/20">
+        Flow 5: Chats & Messages — Screen 02
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Direct Message Thread Mockup</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-blue-400 font-mono">screens/chats/02-chat-thread.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between relative">
+      <!-- Status Bar -->
+      <div class="flex items-center justify-between text-xs text-slate-400 font-medium pt-3 px-6 pb-1 bg-slate-950 z-20">
+        <span>9:41</span>
+        <div class="w-20 h-4 bg-slate-900 rounded-full"></div>
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-xs">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-xs">wifi</span>
+          <span class="material-symbols-outlined text-xs">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Glass Header Navigation Bar -->
+      <div class="glass-header px-4 py-2.5 flex items-center justify-between z-20">
+        <a href="01-thread-list.html" class="flex items-center gap-1 text-blue-400 text-xs font-bold hover:underline">
+          <span class="material-symbols-outlined text-base">arrow_back_ios</span> Back
+        </a>
+
+        <!-- User Info Pill -->
+        <div class="flex items-center gap-2.5">
+          <div class="relative">
+            <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center font-bold text-white font-display text-xs">
+              YA
+            </div>
+            <span class="absolute bottom-0 right-0 w-2.5 h-2.5 border-2 border-slate-950 rounded-full" style="background-color: var(--accent-presence);"></span>
+          </div>
+          <div>
+            <h3 class="text-xs font-bold font-display text-white">Yo_Aevin</h3>
+            <p class="text-[9px] text-emerald-400 font-medium">● Online</p>
+          </div>
+        </div>
+
+        <!-- Quick WebRTC Call Shortcut Actions -->
+        <div class="flex items-center gap-1">
+          <a href="../calls/02-in-call-screen.html" class="w-8 h-8 rounded-full glass-card flex items-center justify-center text-blue-400 hover:text-white">
+            <span class="material-symbols-outlined text-base">call</span>
+          </a>
+          <a href="../calls/02-in-call-screen.html" class="w-8 h-8 rounded-full glass-card flex items-center justify-center text-blue-400 hover:text-white">
+            <span class="material-symbols-outlined text-base">videocam</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Chat Messages Scroll Area -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- Timestamp Divider -->
+        <div class="text-center">
+          <span class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[9px] font-semibold text-slate-400">Today 10:40 AM</span>
+        </div>
+
+        <!-- Received Message Bubble (Left) -->
+        <div class="flex flex-col items-start gap-1 max-w-[80%]">
+          <div class="glass-card px-4 py-3 rounded-2xl rounded-tl-sm text-xs text-slate-100 shadow-md">
+            Hey! Did you check out the new mobile update?
+          </div>
+          <div class="flex items-center gap-2 px-1">
+            <span class="text-[9px] text-slate-400">10:40 AM</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-black/40 border border-white/10 text-[10px]">👍 1</span>
+          </div>
+        </div>
+
+        <!-- Sent Message Bubble (Right) -->
+        <div class="flex flex-col items-end gap-1 max-w-[82%] self-end">
+          <div class="px-4 py-3 rounded-2xl rounded-tr-sm text-xs text-white shadow-lg" style="background-color: var(--accent-primary);">
+            Yes! The location hub architecture and WebRTC calls are awesome.
+          </div>
+          <div class="flex items-center gap-1 px-1">
+            <span class="text-[9px] text-blue-300">10:42 AM</span>
+            <span class="material-symbols-outlined text-xs text-blue-400">done_all</span>
+          </div>
+        </div>
+
+        <!-- Live Typing Indicator -->
+        <div class="flex items-center gap-2 pt-2">
+          <div class="w-6 h-6 rounded-full bg-blue-600/30 text-blue-400 flex items-center justify-center text-[10px] font-bold">YA</div>
+          <div class="glass-card px-3 py-2 rounded-full flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.2s]"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.4s]"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Glass Input Bar -->
+      <div class="glass-input-bar px-3 py-2.5 flex items-center gap-2 z-20">
+        <button class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-400 hover:text-white flex-shrink-0">
+          <span class="material-symbols-outlined text-lg">add_circle</span>
+        </button>
+
+        <input 
+          type="text" 
+          placeholder="Type a message..." 
+          class="flex-1 glass-input px-4 py-2.5 rounded-full text-xs transition-all focus:outline-none"
+        />
+
+        <button 
+          class="w-9 h-9 rounded-full flex items-center justify-center text-white shadow-lg flex-shrink-0 transition-transform active:scale-90"
+          style="background-color: var(--accent-primary);"
+        >
+          <span class="material-symbols-outlined text-base">send</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

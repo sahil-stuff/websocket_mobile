@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Group Video Call Screen — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-blue-500/10 text-blue-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-blue-500/20">
+        Flow 14: Calls & WebRTC — Group Video Call
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Multi-Participant Group Video Call Grid</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-blue-400 font-mono">screens/calls/04-group-video-call.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between p-4 relative bg-slate-950">
+      <!-- Status Bar -->
+      <div class="flex items-center justify-between text-xs text-slate-400 font-medium pt-2 px-2 z-20">
+        <span>9:41</span>
+        <div class="w-20 h-4 bg-slate-900 rounded-full"></div>
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-xs">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-xs">wifi</span>
+          <span class="material-symbols-outlined text-xs">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Top Overlay Banner -->
+      <div class="flex items-center justify-between pt-2 px-2 z-20">
+        <div>
+          <h3 class="text-xs font-bold font-display text-white">Dev Group Video Session</h3>
+          <span class="text-[9px] text-emerald-400 font-medium">● 4 Participants (HD Multi-Peer)</span>
+        </div>
+        <button class="w-8 h-8 rounded-full bg-black/60 border border-white/20 text-white flex items-center justify-center">
+          <span class="material-symbols-outlined text-sm">switch_camera</span>
+        </button>
+      </div>
+
+      <!-- 2x2 WebRTC Video Grid Container -->
+      <div class="grid grid-cols-2 grid-rows-2 gap-2 my-auto h-[480px] z-10">
+        <!-- Tile 1 (Remote User 1 - Active Speaker) -->
+        <div class="relative rounded-2xl overflow-hidden border-2 border-emerald-400 bg-cover bg-center" style="background-image: url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80');">
+          <span class="absolute bottom-2 left-2 text-[9px] font-bold text-white bg-black/70 px-2 py-0.5 rounded-md flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Yo_Aevin
+          </span>
+        </div>
+
+        <!-- Tile 2 (Remote User 2) -->
+        <div class="relative rounded-2xl overflow-hidden border border-white/10 bg-cover bg-center" style="background-image: url('https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80');">
+          <span class="absolute bottom-2 left-2 text-[9px] font-bold text-white bg-black/70 px-2 py-0.5 rounded-md">
+            Sophia
+          </span>
+        </div>
+
+        <!-- Tile 3 (Remote User 3) -->
+        <div class="relative rounded-2xl overflow-hidden border border-white/10 bg-cover bg-center" style="background-image: url('https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80');">
+          <span class="absolute bottom-2 left-2 text-[9px] font-bold text-white bg-black/70 px-2 py-0.5 rounded-md">
+            Test User
+          </span>
+        </div>
+
+        <!-- Tile 4 (Local Self Stream) -->
+        <div class="relative rounded-2xl overflow-hidden border border-blue-500/50 bg-slate-900 flex items-center justify-center">
+          <div class="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center font-bold text-white font-display text-sm">You</div>
+          <span class="absolute bottom-2 left-2 text-[9px] font-bold text-white bg-blue-600/80 px-2 py-0.5 rounded-md">
+            You (Self)
+          </span>
+        </div>
+      </div>
+
+      <!-- Bottom Glass Controls Bar -->
+      <div class="glass-card p-3 rounded-3xl flex justify-around items-center z-20 mb-2">
+        <button class="w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center">
+          <span class="material-symbols-outlined text-lg">mic_off</span>
+        </button>
+
+        <button class="w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center">
+          <span class="material-symbols-outlined text-lg">videocam_off</span>
+        </button>
+
+        <button class="w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center">
+          <span class="material-symbols-outlined text-lg">screen_share</span>
+        </button>
+
+        <!-- End Call CTA -->
+        <a 
+          href="../groups/01-group-details.html"
+          class="w-11 h-11 rounded-full text-white shadow-lg flex items-center justify-center transition-transform active:scale-95"
+          style="background-color: var(--accent-dating);"
+        >
+          <span class="material-symbols-outlined text-lg">call_end</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

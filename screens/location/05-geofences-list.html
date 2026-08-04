@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Geofences Directory — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+    .glass-nav {
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid var(--glass-border);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-rose-500/10 text-rose-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-rose-500/20">
+        Flow 9: Location Hub — Geofences Stack
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Active Geofence Zones Directory</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-rose-400 font-mono">screens/location/05-geofences-list.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between relative">
+      <!-- Status Bar -->
+      <div class="flex items-center justify-between text-xs text-slate-400 font-medium pt-3 px-6 pb-1 bg-slate-950 z-20">
+        <span>9:41</span>
+        <div class="w-20 h-4 bg-slate-900 rounded-full"></div>
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-xs">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-xs">wifi</span>
+          <span class="material-symbols-outlined text-xs">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Header Bar -->
+      <div class="p-4 flex items-center justify-between z-20">
+        <div>
+          <h2 class="text-xl font-bold font-display text-white">Geofence Zones</h2>
+          <p class="text-[10px] text-slate-400">Manage 3 active spatial boundary triggers</p>
+        </div>
+        <a href="06-geofence-create.html" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold shadow-md flex items-center gap-1">
+          <span class="material-symbols-outlined text-sm">add_location_alt</span> + Zone
+        </a>
+      </div>
+
+      <!-- Geofences List Area -->
+      <div class="flex-1 overflow-y-auto px-4 space-y-3 pb-20">
+        <!-- Geofence Item 1 -->
+        <div class="glass-card p-4 rounded-2xl space-y-2 border-l-4" style="border-left-color: var(--accent-presence);">
+          <div class="flex items-center justify-between text-xs">
+            <h3 class="font-bold text-white font-display">Innovation Hub Work Zone</h3>
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400 uppercase">ACTIVE INSIDE</span>
+          </div>
+          <p class="text-[11px] text-slate-300">Radius: 250m • Triggers: Enter, Exit, Dwell (30m)</p>
+          <div class="flex justify-between items-center text-[10px] text-slate-400 pt-1 border-t border-white/10">
+            <span>Last Enter: 9:15 AM today</span>
+            <span class="text-blue-400 font-semibold cursor-pointer">Edit Zone →</span>
+          </div>
+        </div>
+
+        <!-- Geofence Item 2 -->
+        <div class="glass-card p-4 rounded-2xl space-y-2 border-l-4" style="border-left-color: var(--accent-dating);">
+          <div class="flex items-center justify-between text-xs">
+            <h3 class="font-bold text-white font-display">Dating Match Hotspot Zone</h3>
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-rose-500/20 text-rose-400 uppercase">OUTSIDE (1.2 km)</span>
+          </div>
+          <p class="text-[11px] text-slate-300">Radius: 500m • Triggers: Enter match alert</p>
+          <div class="flex justify-between items-center text-[10px] text-slate-400 pt-1 border-t border-white/10">
+            <span>Automated Match Notifications: Enabled</span>
+            <span class="text-blue-400 font-semibold cursor-pointer">Edit Zone →</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Glass Bottom Tab Navigator -->
+      <div class="glass-nav absolute bottom-0 left-0 right-0 h-16 flex items-center justify-around px-2 z-30">
+        <a href="../home/03-dashboard-pro.html" class="flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-300">
+          <span class="material-symbols-outlined text-xl">home</span>
+          <span class="text-[10px]">Home</span>
+        </a>
+        <a href="../chats/01-thread-list.html" class="flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-300">
+          <span class="material-symbols-outlined text-xl">chat_bubble</span>
+          <span class="text-[10px]">Chats</span>
+        </a>
+        <a href="01-map-view.html" class="flex flex-col items-center gap-0.5 text-blue-400">
+          <span class="material-symbols-outlined text-xl">explore</span>
+          <span class="text-[10px] font-bold">Location</span>
+        </a>
+        <a href="../communities/01-community-directory.html" class="flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-300">
+          <span class="material-symbols-outlined text-xl">groups</span>
+          <span class="text-[10px]">Communities</span>
+        </a>
+        <a href="../home/03-dashboard-pro.html" class="flex flex-col items-center gap-0.5 text-slate-500 hover:text-slate-300">
+          <span class="material-symbols-outlined text-xl">grid_view</span>
+          <span class="text-[10px]">More</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

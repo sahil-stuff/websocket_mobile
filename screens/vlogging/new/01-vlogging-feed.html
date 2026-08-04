@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vlogging Feed - Premium Mobile</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: { 500: '#f43f5e', 600: '#e11d48' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #000000; color: white; font-family: 'Inter', sans-serif; overflow: hidden; }
+        .glass {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+    </style>
+</head>
+<body class="h-screen w-full flex flex-col relative">
+    
+    <!-- Full Screen Video Background -->
+    <img src="https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&q=80&w=800" class="absolute inset-0 w-full h-full object-cover z-0">
+    <div class="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/80 z-0"></div>
+
+    <!-- Header -->
+    <header class="px-5 pt-12 pb-4 flex items-center justify-between z-10">
+        <button class="w-10 h-10 rounded-full glass flex items-center justify-center">
+            <span class="material-icons text-white text-lg">arrow_back</span>
+        </button>
+        <div class="flex items-center gap-6">
+            <span class="text-white/60 font-bold text-sm">Following</span>
+            <span class="text-white font-bold text-lg relative">
+                For You
+                <span class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-brand-500"></span>
+            </span>
+        </div>
+        <button class="w-10 h-10 rounded-full glass flex items-center justify-center">
+            <span class="material-icons text-white">search</span>
+        </button>
+    </header>
+
+    <!-- Side Actions -->
+    <div class="absolute right-4 bottom-32 flex flex-col items-center gap-6 z-10">
+        <div class="relative">
+            <img src="https://i.pravatar.cc/100?img=33" class="w-12 h-12 rounded-full border-2 border-white">
+            <button class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-5 h-5 bg-brand-500 rounded-full flex items-center justify-center border-2 border-black">
+                <span class="material-icons text-white text-[12px]">add</span>
+            </button>
+        </div>
+        
+        <button class="flex flex-col items-center gap-1">
+            <span class="material-icons text-white text-4xl shadow-sm drop-shadow-md">favorite</span>
+            <span class="text-white text-xs font-bold">124K</span>
+        </button>
+        
+        <button class="flex flex-col items-center gap-1">
+            <span class="material-icons text-white text-4xl drop-shadow-md">chat_bubble</span>
+            <span class="text-white text-xs font-bold">4,231</span>
+        </button>
+        
+        <button class="flex flex-col items-center gap-1">
+            <span class="material-icons text-white text-4xl drop-shadow-md">reply</span>
+            <span class="text-white text-xs font-bold">Share</span>
+        </button>
+    </div>
+
+    <!-- Video Info -->
+    <div class="absolute left-4 bottom-24 right-20 z-10">
+        <h2 class="text-lg font-bold text-white mb-2">@travelwithalex</h2>
+        <p class="text-sm text-white mb-3 leading-snug">Exploring the hidden streets of Kyoto at night! 🏮 The vibes here are immaculate. <span class="font-bold text-brand-400">#japan #travel #kyoto</span></p>
+        <div class="glass inline-flex items-center gap-2 px-3 py-1.5 rounded-xl">
+            <span class="material-icons text-white text-sm">music_note</span>
+            <span class="text-xs font-medium text-white">Original Sound - Alex</span>
+        </div>
+    </div>
+
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dating Registration Wizard (Web Parity) — WebSocket Mobile</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-raised: #1e293b;
+      --accent-primary: #0d59f2;
+      --accent-presence: #22c55e;
+      --accent-dating: #f43f5e;
+      --glass-border: rgba(255, 255, 255, 0.1);
+    }
+    body {
+      background-color: #020617;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-display {
+      font-family: 'Outfit', sans-serif;
+    }
+    .mobile-frame {
+      width: 375px;
+      height: 760px;
+      border-radius: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 0 8px #1e293b;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-base);
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+    }
+    .glass-input {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--glass-border);
+      color: #f8fafc;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-6 text-slate-100">
+  <div class="flex flex-col items-center gap-4">
+    <!-- Breadcrumb Header -->
+    <div class="text-center mb-2">
+      <span class="px-3 py-1 bg-rose-500/10 text-rose-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-rose-500/20">
+        Flow 7: Dating Stack — Screen 04 (Web Wizard Parity)
+      </span>
+      <h1 class="text-xl font-bold font-display text-white mt-2">Dating Profile Creation Wizard</h1>
+      <p class="text-xs text-slate-400">Path: <code class="text-rose-400 font-mono">screens/dating/04-dating-registration.html</code></p>
+    </div>
+
+    <!-- Mobile Phone Frame -->
+    <div class="mobile-frame flex flex-col justify-between p-5 relative">
+      <!-- Status Bar -->
+      <div class="flex items-center justify-between text-xs text-slate-400 font-medium pt-2 px-2 z-20">
+        <span>9:41</span>
+        <div class="w-20 h-4 bg-slate-900 rounded-full"></div>
+        <div class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-xs">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-xs">wifi</span>
+          <span class="material-symbols-outlined text-xs">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Main Registration Form Container -->
+      <div class="my-auto space-y-4">
+        <!-- Title & Step Wizard Indicators (Matching Web App) -->
+        <div class="text-center space-y-2">
+          <div class="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center text-white text-2xl shadow-lg" style="background: linear-gradient(135deg, var(--accent-dating), #a855f7);">
+            ❤️
+          </div>
+          <h2 class="text-xl font-bold font-display text-white">Create Dating Profile</h2>
+          <p class="text-[11px] text-slate-400">Set up your dating profile to start discovering matches</p>
+
+          <!-- 4 Step Wizard Pills (Matching Web App Screenshot 5) -->
+          <div class="flex justify-center items-center gap-2 pt-1">
+            <span class="w-6 h-6 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center shadow-md">1</span>
+            <span class="w-6 h-1 bg-white/20 rounded-full"></span>
+            <span class="w-6 h-6 rounded-full glass-card text-slate-400 text-xs font-bold flex items-center justify-center">2</span>
+            <span class="w-6 h-1 bg-white/20 rounded-full"></span>
+            <span class="w-6 h-6 rounded-full glass-card text-slate-400 text-xs font-bold flex items-center justify-center">3</span>
+            <span class="w-6 h-1 bg-white/20 rounded-full"></span>
+            <span class="w-6 h-6 rounded-full glass-card text-slate-400 text-xs font-bold flex items-center justify-center">4</span>
+          </div>
+        </div>
+
+        <!-- Form Card Container (Matching Web App Screenshot 5) -->
+        <div class="glass-card p-4 rounded-3xl space-y-3.5 shadow-2xl">
+          <div class="text-center border-b border-white/10 pb-2.5">
+            <h3 class="text-sm font-bold font-display text-white">Basic Information</h3>
+            <p class="text-[10px] text-slate-400">Tell us about yourself</p>
+          </div>
+
+          <!-- Import from Main Profile Button (Matching Web App) -->
+          <button class="w-full py-2 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-blue-600/30 transition-all">
+            <span class="material-symbols-outlined text-sm">download</span> Import from Main Profile
+          </button>
+
+          <!-- Display Name * -->
+          <div class="space-y-1">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Display Name *</label>
+            <input type="text" value="Shahid Beka" placeholder="How should others see you?" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+          </div>
+
+          <!-- Age * & Gender * Grid -->
+          <div class="grid grid-cols-2 gap-2">
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Age *</label>
+              <input type="number" value="24" class="w-full glass-input px-3 py-2 rounded-xl text-xs">
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Gender *</label>
+              <select class="w-full glass-input px-3 py-2 rounded-xl text-xs bg-slate-900 text-slate-200">
+                <option>Male</option>
+                <option>Female</option>
+                <option>Non-binary</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Bio -->
+          <div class="space-y-1">
+            <label class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Bio</label>
+            <textarea placeholder="Tell others about yourself..." class="w-full glass-input px-3 py-2 rounded-xl text-xs h-16 resize-none">Full-stack software engineer loving WebRTC real-time systems and mobile UX design! ☕</textarea>
+          </div>
+
+          <!-- Wizard Action Buttons: ← Back and Next → (Matching Web App) -->
+          <div class="flex gap-2 pt-2">
+            <button class="px-4 py-2.5 rounded-xl glass-card text-slate-300 text-xs font-semibold hover:text-white flex items-center justify-center gap-1">
+              ← Back
+            </button>
+            <a 
+              href="01-dating-deck.html"
+              class="flex-1 py-2.5 rounded-xl font-bold text-white text-center text-xs shadow-lg transition-all flex items-center justify-center gap-1 hover:opacity-90 active:scale-[0.98]"
+              style="background: linear-gradient(135deg, var(--accent-dating), #a855f7);"
+            >
+              Next →
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

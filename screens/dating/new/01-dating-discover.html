@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dating Discover - Premium Mobile</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: { 500: '#ec4899', 600: '#db2777' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #090d16; color: white; font-family: 'Inter', sans-serif; overflow: hidden; }
+        .glass {
+            background: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .swipe-card {
+            background: linear-gradient(to bottom, transparent 40%, rgba(0,0,0,0.8) 100%), url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=800') center/cover;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body class="h-screen w-full flex flex-col relative">
+    
+    <!-- Background Blur Effect -->
+    <div class="absolute inset-0 z-0 opacity-30 pointer-events-none blur-[100px]">
+        <div class="absolute top-0 left-0 w-64 h-64 bg-pink-500 rounded-full mix-blend-screen"></div>
+        <div class="absolute bottom-0 right-0 w-64 h-64 bg-purple-600 rounded-full mix-blend-screen"></div>
+    </div>
+
+    <!-- Header -->
+    <header class="px-5 pt-12 pb-4 flex items-center justify-between z-10">
+        <button class="w-10 h-10 rounded-full glass flex items-center justify-center">
+            <span class="material-icons text-slate-300 text-lg">arrow_back</span>
+        </button>
+        <div class="flex items-center gap-2">
+            <span class="material-icons text-brand-500 text-xl">favorite</span>
+            <h1 class="text-xl font-bold tracking-tight">Discover</h1>
+        </div>
+        <button class="w-10 h-10 rounded-full glass flex items-center justify-center relative">
+            <span class="material-icons text-slate-300 text-lg">tune</span>
+            <span class="absolute top-2 right-2 w-2 h-2 bg-brand-500 rounded-full border border-[#090d16]"></span>
+        </button>
+    </header>
+
+    <!-- Main Swipe Area -->
+    <main class="flex-1 px-4 pb-6 z-10 flex flex-col relative">
+        
+        <!-- Swipe Card Stack -->
+        <div class="flex-1 relative w-full rounded-[32px] swipe-card overflow-hidden border border-white/10">
+            <!-- Badges -->
+            <div class="absolute top-5 left-5 flex gap-2">
+                <div class="glass px-3 py-1.5 rounded-full flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span class="text-xs font-bold shadow-sm">Recently Active</span>
+                </div>
+            </div>
+
+            <!-- Profile Info Overlay -->
+            <div class="absolute bottom-0 left-0 w-full p-6 pb-24">
+                <div class="flex justify-between items-end">
+                    <div>
+                        <h2 class="text-3xl font-bold flex items-center gap-2 text-white drop-shadow-md">
+                            Sarah, 24
+                            <span class="material-icons text-blue-400 text-xl" title="Verified">verified</span>
+                        </h2>
+                        <div class="flex items-center gap-1.5 text-slate-200 mt-1 drop-shadow-md">
+                            <span class="material-icons text-sm">location_on</span>
+                            <span class="text-sm font-medium">2 miles away • New York</span>
+                        </div>
+                    </div>
+                    <button class="w-10 h-10 rounded-full glass flex items-center justify-center">
+                        <span class="material-icons text-white">info_outline</span>
+                    </button>
+                </div>
+                
+                <!-- Tags -->
+                <div class="flex flex-wrap gap-2 mt-4">
+                    <span class="glass px-3 py-1 rounded-lg text-xs font-medium border-white/20">Photography 📸</span>
+                    <span class="glass px-3 py-1 rounded-lg text-xs font-medium border-white/20">Coffee ☕</span>
+                    <span class="glass px-3 py-1 rounded-lg text-xs font-medium border-white/20">Tech 💻</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons Overlay -->
+        <div class="absolute bottom-10 left-0 w-full flex justify-center items-center gap-6 z-20 px-8">
+            <button class="w-14 h-14 rounded-full bg-slate-800/80 backdrop-blur-md border border-white/10 flex items-center justify-center text-slate-300 hover:scale-110 transition-transform shadow-xl">
+                <span class="material-icons text-2xl">close</span>
+            </button>
+            <button class="w-16 h-16 rounded-full bg-brand-500 flex items-center justify-center text-white hover:scale-110 transition-transform shadow-[0_0_30px_rgba(236,72,153,0.4)]">
+                <span class="material-icons text-3xl">favorite</span>
+            </button>
+            <button class="w-14 h-14 rounded-full bg-slate-800/80 backdrop-blur-md border border-white/10 flex items-center justify-center text-yellow-400 hover:scale-110 transition-transform shadow-xl">
+                <span class="material-icons text-2xl">star</span>
+            </button>
+        </div>
+
+    </main>
+</body>
+</html>
