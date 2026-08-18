@@ -109,8 +109,18 @@ export default function DatingProfileCreateScreen() {
           {/* Next CTA */}
           <TouchableOpacity
             onPress={async () => {
-              try { await axiosClient.post(ENDPOINTS.DATING.PROFILE, {}); } catch(e) { console.warn(e); }
-              router.push('/(tabs)/location/dating' as any);
+              try {
+                await axiosClient.post(ENDPOINTS.DATING.PROFILE, {
+                  displayName,
+                  age: parseInt(age),
+                  gender,
+                  bio
+                });
+                router.push('/(tabs)/location/dating' as any);
+              } catch(e: any) {
+                console.warn(e);
+                Alert.alert('Error', e.response?.data?.message || e.message || 'Failed to create profile');
+              }
             }}
             style={styles.primaryBtn}
           >

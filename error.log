@@ -1,0 +1,13 @@
+# Global Application Error Log
+
+[2026-08-14] WARN: [Layout children]: Too many screens defined. Route "voice/[id]" is extraneous.
+- **Source:** Expo Router Layout
+- **Impact:** Minor warning, but indicates `voice/[id]` needs to be explicitly mapped or hidden in `_layout.tsx` to prevent implicit rendering.
+
+[2026-08-14] ERROR: Failed to fetch stories [AxiosError: Request failed with status code 400]
+- **Source:** `social` tab (Stories fetching)
+- **Impact:** The backend `GET /stories` endpoint is likely returning a 400 Bad Request, causing the Social page to fail to load the stories feed and fallback to a blank placeholder.
+
+[2026-08-14] ERROR: TypeError: meetings.map is not a function (it is undefined)
+- **Source:** `MeetingsLandingScreen`
+- **Impact:** The Redux state or API call for `meetings` is returning undefined instead of an empty array `[]`. When the UI tries to `.map()` over it, it crashes the entire Meetings screen.

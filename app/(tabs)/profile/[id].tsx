@@ -1,17 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator, Platform, Alert, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Platform, Alert, SafeAreaView, Modal, ScrollView, Share, TextInput } from 'react-native';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSelector } from 'react-redux';
-import { MaterialIcons, Feather } from '@expo/vector-icons';
+import { MaterialIcons, Feather, Ionicons } from '@expo/vector-icons';
+import { WebView } from 'react-native-webview';
 import { axiosClient } from '../../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { ENDPOINTS, SOCKET_SERVER_URL } from '../../../src/core/api/endpoints';
+
+const getMediaUrl = (url: string) => {
+  if (!url) return '';
+  if (url.startsWith('http')) return url;
+  if (url.startsWith('/')) return `${SOCKET_SERVER_URL}${url}`;
+  return `${SOCKET_SERVER_URL}/${url}`;
+};
+import CommentsModal from '../../../src/components/post/CommentsModal';
+import * as ImagePicker from 'expo-image-picker';
+import { uploadMedia } from '../../../src/core/api/uploadMedia';
 
 export default function ProfileScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const authUser = useSelector((state: any) => state.auth.user);
+  const dispatch = useDispatch();
+  const authUser = useSelector((state: RootState) => state.auth.user);
   
-  const isOwn = !id || id === authUser?._id || id === authUser?.handle;
+  const isOwn = !id || id === 'me' || id === authUser?._id || id === authUser?.handle;
 
   const [profile, setProfile] = useState<any>(null);
   const [posts, setPosts] = useState<any[]>([]);
@@ -22,17 +34,45 @@ export default function ProfileScreen() {
   const [isFriend, setIsFriend] = useState(false);
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
   const [friendRequestSent, setFriendRequestSent] = useState(false);
+  const [isBlocked, setIsBlocked] = useState(false);
   
   const [activeTab, setActiveTab] = useState('posts'); // posts, connections, activity
+  
+  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const [commentsVisible, setCommentsVisible] = useState(false);
+
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editBio, setEditBio] = useState('');
+  const [editHandle, setEditHandle] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [editAvatarUrl, setEditAvatarUrl] = useState('');
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarGender, setAvatarGender] = useState<'men' | 'women'>('men');
+  const [avatarViewModalVisible, setAvatarViewModalVisible] = useState(false);
+  
+  const predefinedAvatars = {
+    men: ['man1.png', 'man2.png', 'man3.png', 'man4.png', 'man6.jpg'],
+    women: ['woman1.png', 'woman2.png', 'woman3.png', 'woman4.png', 'woman5.png', 'woman6.png', 'woman7.jpg', 'woman8.jpg', 'woman9.jpg', 'woman10.jpg', 'woman11.jpg']
+  };
+  
+  const [alertConfig, setAlertConfig] = useState<{ visible: boolean, title: string, message: string, confirmText?: string, cancelText?: string, onConfirm?: () => void, isDestructive?: boolean }>({
+    visible: false, title: '', message: ''
+  });
+
+  const showAlert = (title: string, message: string, onConfirm?: () => void, isDestructive = false, confirmText = 'Confirm', cancelText = 'Cancel') => {
+    setAlertConfig({ visible: true, title, message, onConfirm, isDestructive, confirmText, cancelText });
+  };
+  const hideAlert = () => setAlertConfig(prev => ({ ...prev, visible: false }));
 
   useEffect(() => {
     loadProfile();
   }, [id]);
 
-  const loadProfile = async () => {
+  const loadProfile = async (showLoading = true) => {
     try {
-      setLoading(true);
-      const targetHandle = id || authUser?.handle;
+      if (showLoading) setLoading(true);
+      const targetHandle = (id === 'me' ? authUser?.handle : id) || authUser?.handle;
       
       const [profileRes, postsRes, friendsRes] = await Promise.allSettled([
         axiosClient.get(ENDPOINTS.USERS.PROFILE(targetHandle as string)),
@@ -40,37 +80,225 @@ export default function ProfileScreen() {
         axiosClient.get(ENDPOINTS.FRIENDS.ALL)
       ]);
 
+      let fetchedProfile: any = null;
       if (profileRes.status === 'fulfilled' && profileRes.value.data.success) {
-        setProfile(profileRes.value.data.user);
+        fetchedProfile = profileRes.value.data.data?.user || profileRes.value.data.user;
+        setProfile(fetchedProfile);
       }
       
       if (postsRes.status === 'fulfilled' && postsRes.value.data.success) {
-        setPosts(postsRes.value.data.posts || []);
+        setPosts(postsRes.value.data.data?.posts || postsRes.value.data.posts || []);
       }
       
+      let loadedFriends: any[] = [];
       if (friendsRes.status === 'fulfilled' && friendsRes.value.data.success) {
-        setFriends(friendsRes.value.data.friends || []);
+        loadedFriends = friendsRes.value.data.data?.friends || friendsRes.value.data.friends || [];
       }
       
-      // Load Relationship status
-      if (!isOwn) {
-        // Just mock this for now to show UI elements since backend specifics for relationship status aren't perfectly mapped in endpoints
-        setIsFriend(false);
+      if (id === 'me' || id === authUser?._id || id === authUser?.handle || !id) {
+        setFriends(loadedFriends);
+      } else {
+        setFriends([]);
+      }
+      
+      // Calculate Relationship status
+      if (!isOwn && fetchedProfile) {
+        setIsBlocked(authUser?.blockedUsers?.includes(fetchedProfile._id) || false);
+        const isCurrentFriend = loadedFriends.some(f => 
+          f._id === fetchedProfile._id || f.handle === fetchedProfile.handle
+        );
+        setIsFriend(isCurrentFriend);
         setHasPendingRequest(false);
         setFriendRequestSent(false);
         setRelationship({ isFollowing: false });
       }
-
     } catch (error) {
       console.error('Failed to load profile:', error);
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   };
 
   const initials = (name: string) => name ? name.substring(0, 2).toUpperCase() : 'U';
 
+  const handleUnfriend = async () => {
+    showAlert('Unfriend', 'Are you sure you want to remove this friend?', async () => {
+      try {
+        setIsFriend(false); // Optimistic UI
+        const res = await axiosClient.post(ENDPOINTS.FRIENDS.REMOVE, { friendHandle: profile?.handle || id });
+        if (!res.data.success) {
+           loadProfile(false); // Revert if failed
+        }
+      } catch (e) {
+        loadProfile(false);
+        console.log(e);
+      }
+    }, true, 'Unfriend');
+  };
+
+  const handleAddFriend = async () => {
+    try {
+      setFriendRequestSent(true); // Optimistic UI
+      const targetHandle = profile?.handle || (id && typeof id === 'string' && id !== 'me' ? id : '');
+      const res = await axiosClient.post(ENDPOINTS.FRIENDS.REQUEST, { to: targetHandle });
+      if (!res.data.success) {
+        setFriendRequestSent(false); // Revert
+        showAlert('Error', 'Failed to send request.', undefined, false, 'OK', '');
+      } else {
+        showAlert('Request Sent', 'Friend request has been sent successfully.', undefined, false, 'OK', '');
+      }
+    } catch (e) {
+      setFriendRequestSent(false);
+      console.log('Friend request error:', e);
+      showAlert('Error', 'An error occurred while sending the request.', undefined, false, 'OK', '');
+    }
+  };
+
+  const handleMessage = async () => {
+    try {
+      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { userId: profileData._id });
+      const chatId = res.data.chatId || res.data.data?._id || res.data._id;
+      if (chatId) {
+        router.push(`/(tabs)/chats/${chatId}`);
+      }
+    } catch (e) {
+      console.log('Chat error:', e);
+      showAlert('Error', 'Could not open chat');
+    }
+  };
+
+  const handleEditProfile = async () => {
+    try {
+      setLoading(true);
+      await axiosClient.patch(ENDPOINTS.USERS.PROFILE_UPDATE, { 
+        name: editName, 
+        bio: editBio,
+        location: editLocation,
+        avatar: editAvatarUrl || profile?.avatar?.url || profile?.avatar
+      });
+      setEditModalVisible(false);
+      loadProfile(true); // reload to get new changes
+      showAlert('Success', 'Profile updated successfully!', undefined, false, 'OK', '');
+    } catch (err) {
+      setLoading(false);
+      console.log('Update error:', err);
+      showAlert('Error', 'Failed to update profile.', undefined, false, 'OK', '');
+    }
+  };
+
+  const handleAttachAvatar = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        setIsUploadingAvatar(true);
+        const uri = result.assets[0].uri;
+        const response = await uploadMedia(uri);
+        const fileUrl = response.fileUrl || response.url || response.filePath || response; 
+        setEditAvatarUrl(fileUrl);
+      }
+    } catch (error) {
+      showAlert('Upload Failed', 'There was an error uploading your image.', undefined, false, 'OK', '');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+  const openEditModal = () => {
+    setEditName(profileData?.name || '');
+    setEditBio(profileData?.bio || '');
+    setEditHandle(profileData?.handle || '');
+    setEditLocation(profileData?.location || '');
+    setEditAvatarUrl(profileData?.avatar?.url || profileData?.avatar || '');
+    setEditModalVisible(true);
+  };
+
+  const handleBlock = () => {
+    showAlert('Block User', 'Are you sure you want to block this user? They will no longer be able to message you or view your profile.', async () => {
+      try {
+        const userId = profileData?._id || profileData?.id;
+        if (userId) {
+          setIsBlocked(true);
+          await axiosClient.post(ENDPOINTS.USERS.BLOCK(userId));
+          
+          // Update Redux authUser state
+          const currentBlocked = authUser?.blockedUsers || [];
+          if (!currentBlocked.includes(userId)) {
+            dispatch(updateUser({ blockedUsers: [...currentBlocked, userId] }));
+          }
+        }
+      } catch (e) {
+        setIsBlocked(false);
+        console.log(e);
+      }
+    }, true, 'Block');
+  };
+
+  const handleUnblock = () => {
+    showAlert('Unblock User', 'Are you sure you want to unblock this user?', async () => {
+      try {
+        const userId = profileData?._id || profileData?.id;
+        if (userId) {
+          setIsBlocked(false);
+          await axiosClient.delete(ENDPOINTS.USERS.UNBLOCK(userId));
+          
+          // Update Redux authUser state
+          const currentBlocked = authUser?.blockedUsers || [];
+          dispatch(updateUser({ blockedUsers: currentBlocked.filter(id => id !== userId) }));
+        }
+      } catch (e) {
+        setIsBlocked(true);
+        console.log(e);
+      }
+    }, false, 'Unblock');
+  };
+
+  const handleLikePost = async (postId: string) => {
+    // Optimistic UI Update
+    const newPosts = posts.map((p: any) => {
+      if (p._id === postId) {
+        const isLiked = p.likes?.includes(authUser._id);
+        const newLikes = isLiked ? p.likes.filter((id: string) => id !== authUser._id) : [...(p.likes || []), authUser._id];
+        return { ...p, likes: newLikes };
+      }
+      return p;
+    });
+    setPosts(newPosts);
+    
+    try {
+      await axiosClient.post(ENDPOINTS.POSTS.LIKE(postId));
+      loadProfile(false); // Silently re-sync with server
+    } catch (e) {
+      console.log(e);
+      loadProfile(false); // Revert if failed
+    }
+  };
+
+  const handleShare = (post: any) => {
+    Share.share({
+      message: `Check out this post by ${post.author?.name || 'someone'}:\n\n${post.content}`,
+    });
+  };
+
+  const openComments = (postId: string) => {
+    setSelectedPostId(postId);
+    setCommentsVisible(true);
+  };
+
   const profileData = isOwn ? authUser : (profile || {});
+  
+  const getAvatarUri = (avatarObj: any) => {
+    if (!avatarObj) return null;
+    const uri = typeof avatarObj === 'string' ? avatarObj : avatarObj.url;
+    if (!uri) return null;
+    if (uri.startsWith('http')) return uri;
+    return `${SOCKET_SERVER_URL}${uri.startsWith('/') ? '' : '/'}${uri}`;
+  };
 
   if (loading) {
     return (
@@ -82,137 +310,427 @@ export default function ProfileScreen() {
 
   return (
     <View style={s.container}>
-      <ScrollView showsVerticalScrollIndicator={false} stickyHeaderIndices={[2]}>
+      <ScrollView showsVerticalScrollIndicator={false}>
         
-        {/* Cover Photo */}
-        <View style={s.coverPhoto}>
-          <SafeAreaView>
-            <TouchableOpacity 
-              style={s.backBtn}
-              onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/friends' as any)}
-            >
-              <MaterialIcons name="arrow-back" size={24} color="#fff" />
+        {/* Header Group */}
+        <View>
+          {/* Cover Photo */}
+          <View style={s.coverPhoto}>
+            <SafeAreaView>
+              <TouchableOpacity 
+                style={s.backBtn}
+                onPress={() => router.back()}
+              >
+                <MaterialIcons name="arrow-back" size={24} color="#fff" />
+              </TouchableOpacity>
+            </SafeAreaView>
+          </View>
+
+          {/* Profile Info Section */}
+          <View style={s.profileHeader}>
+            <TouchableOpacity activeOpacity={0.8} onPress={() => setAvatarViewModalVisible(true)}>
+              <View style={s.avatarWrap}>
+                {profileData?.avatar ? (
+                  <Image 
+                    source={{ uri: getAvatarUri(profileData.avatar) }} 
+                    style={{ width: '100%', height: '100%', borderRadius: 50 }}
+                    contentFit="cover"
+                    transition={200}
+                  />
+                ) : (
+                  <Text style={s.avatarText}>{initials(profileData?.name)}</Text>
+                )}
+                {profileData?.isOnline && <View style={s.onlineBadge} />}
+              </View>
             </TouchableOpacity>
-          </SafeAreaView>
+
+            <Text style={s.userName}>{profileData?.name || 'Unknown User'}</Text>
+            <Text style={s.userHandle}>@{profileData?.handle || 'unknown'}</Text>
+            <Text style={s.userBio}>{profileData?.bio || 'No bio yet.'}</Text>
+
+            {/* Stats */}
+            <View style={s.statsRow}>
+              <View style={s.statItem}>
+                <Text style={s.statValue}>{posts.length}</Text>
+                <Text style={s.statLabel}>Posts</Text>
+              </View>
+              <View style={s.statItem}>
+                <Text style={s.statValue}>{profileData?.stats?.friendsCount || profileData?.friends?.length || 0}</Text>
+                <Text style={s.statLabel}>Friends</Text>
+              </View>
+              <View style={s.statItem}>
+                <Text style={s.statValue}>{profileData?.followersCount || 0}</Text>
+                <Text style={s.statLabel}>Followers</Text>
+              </View>
+            </View>
+
+            {/* Action Buttons */}
+            <View style={s.actionsRow}>
+              {isOwn ? (
+                <>
+                  <TouchableOpacity style={[s.actionBtn, s.actionBtnPrimary]} onPress={openEditModal}>
+                    <MaterialIcons name="edit" size={18} color="#fff" />
+                    <Text style={s.actionBtnTextPrimary}>Edit Profile</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.actionBtnSecondary} onPress={() => router.push('/(tabs)/settings')}>
+                    <MaterialIcons name="settings" size={18} color="#cbd5e1" />
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  {isBlocked ? (
+                    <TouchableOpacity style={[s.actionBtn, s.actionBtnOutline, { borderColor: '#ef4444' }]} onPress={handleUnblock}>
+                      <MaterialIcons name="lock-open" size={18} color="#ef4444" />
+                      <Text style={[s.actionBtnTextOutline, { color: '#ef4444' }]}>Unblock</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <>
+                      {isFriend ? (
+                        <TouchableOpacity 
+                          style={[s.actionBtn, s.actionBtnOutline, { borderColor: '#ef4444', backgroundColor: 'transparent' }]}
+                          onPress={handleUnfriend}
+                        >
+                          <Feather name="user-x" size={18} color="#ef4444" />
+                          <Text style={[s.actionBtnTextOutline, { color: '#ef4444' }]}>Unfriend</Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity 
+                          style={[s.actionBtn, friendRequestSent || hasPendingRequest ? s.actionBtnOutline : s.actionBtnPrimary]}
+                          onPress={friendRequestSent || hasPendingRequest ? undefined : handleAddFriend}
+                          disabled={friendRequestSent || hasPendingRequest}
+                        >
+                          <MaterialIcons name={friendRequestSent || hasPendingRequest ? "how-to-reg" : "person-add"} size={18} color={friendRequestSent || hasPendingRequest ? '#3b82f6' : '#fff'} />
+                          <Text style={friendRequestSent || hasPendingRequest ? s.actionBtnTextOutline : s.actionBtnTextPrimary}>
+                            {friendRequestSent || hasPendingRequest ? 'Request Sent' : 'Add Friend'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      
+                      <TouchableOpacity 
+                        style={[s.actionBtn, isFriend ? s.actionBtnPrimary : s.actionBtnOutline]}
+                        onPress={handleMessage}
+                      >
+                        <MaterialIcons name="chat" size={18} color={isFriend ? '#fff' : '#cbd5e1'} />
+                        <Text style={isFriend ? s.actionBtnTextPrimary : s.actionBtnTextOutline}>Message</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity 
+                        style={[s.actionBtn, s.actionBtnOutline, { paddingHorizontal: 12 }]}
+                        onPress={handleBlock}
+                      >
+                        <MaterialIcons name="block" size={18} color="#ef4444" />
+                        <Text style={[s.actionBtnTextOutline, { color: '#ef4444' }]}>Block</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                </>
+              )}
+            </View>
+          </View>
         </View>
 
-        {/* Profile Info Section */}
-        <View style={s.profileHeader}>
-          <View style={s.avatarWrap}>
-            <View style={s.avatar}>
-              <Text style={s.avatarText}>{initials(profileData?.name || 'User')}</Text>
-            </View>
-            <View style={s.onlineBadge} />
+        {isBlocked ? (
+          <View style={s.blockedContainer}>
+            <MaterialIcons name="block" size={48} color="#475569" />
+            <Text style={s.blockedTitle}>User Blocked</Text>
+            <Text style={s.blockedText}>You have blocked this user. You will not see their posts, activity, or connections.</Text>
           </View>
-
-          <Text style={s.userName}>{profileData?.name || 'Unknown User'}</Text>
-          <Text style={s.userHandle}>@{profileData?.handle || 'user'}</Text>
-          <Text style={s.userBio}>{profileData?.bio || 'No bio yet.'}</Text>
-
-          {/* Stats */}
-          <View style={s.statsRow}>
-            <View style={s.statItem}>
-              <Text style={s.statValue}>{posts.length}</Text>
-              <Text style={s.statLabel}>Posts</Text>
+        ) : (
+          <>
+            {/* Sticky Tabs (Index 1) */}
+            <View style={[s.tabsContainer, { flexDirection: 'row', width: '100%', justifyContent: 'space-around', backgroundColor: '#0f172a' }]}>
+              {['posts', 'connections', 'activity'].map((tab) => (
+                <TouchableOpacity 
+                  key={tab} 
+                  style={[s.tabItem, activeTab === tab && s.tabItemActive]}
+                  onPress={() => setActiveTab(tab)}
+                >
+                  <Text style={[s.tabText, activeTab === tab && s.tabTextActive]}>
+                    {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
-            <View style={s.statItem}>
-              <Text style={s.statValue}>{friends.length}</Text>
-              <Text style={s.statLabel}>Friends</Text>
+
+            {/* Tab Content */}
+            <View style={s.tabContent}>
+              {activeTab === 'posts' && (
+                posts.length === 0 ? (
+                  <View style={s.emptyState}>
+                    <MaterialIcons name="post-add" size={48} color="#475569" />
+                    <Text style={s.emptyStateTitle}>No posts yet</Text>
+                    <Text style={s.emptyStateSub}>{isOwn ? "Share your first post!" : "This user hasn't posted anything."}</Text>
+                  </View>
+                ) : (
+                  posts.map((post) => (
+                    <View key={post._id} style={s.postCard}>
+                      <View style={s.postHead}>
+                        <Text style={s.postAuthor}>{post.author?.name || profileData?.name}</Text>
+                        <Text style={s.postTime}>{new Date(post.createdAt).toLocaleDateString()}</Text>
+                      </View>
+                      <Text style={s.postBody}>{post.content}</Text>
+                      
+                      {post.media && post.media.length > 0 && (
+                        <View style={{ marginTop: 12, borderRadius: 12, overflow: 'hidden' }}>
+                          {post.media.map((item: any, i: number) => {
+                            if (item.type === 'video') {
+                              return (
+                                <WebView
+                                  key={i}
+                                  source={{ html: `<html><body style="margin:0;background:#000;"><video src="${getMediaUrl(item.url)}" controls autoplay style="width:100%;height:100%;" /></body></html>` }}
+                                  style={{ width: '100%', aspectRatio: 16/9, backgroundColor: '#000' }}
+                                  allowsInlineMediaPlayback
+                                  mediaPlaybackRequiresUserAction={false}
+                                />
+                              );
+                            } else {
+                              return (
+                                <Image
+                                  key={i}
+                                  source={{ uri: getMediaUrl(item.url) }}
+                                  style={{ width: '100%', aspectRatio: 4/3, backgroundColor: '#1e293b' }}
+                                  contentFit="cover"
+                                />
+                              );
+                            }
+                          })}
+                        </View>
+                      )}
+                      
+                      {(isFriend || isOwn) && (
+                        <View style={s.postActions}>
+                          <TouchableOpacity style={s.postActionBtn} onPress={() => handleLikePost(post._id)}>
+                            <MaterialIcons 
+                              name={post.likes?.includes(authUser?._id) ? "favorite" : "favorite-border"} 
+                              size={20} 
+                              color={post.likes?.includes(authUser?._id) ? "#8b5cf6" : "#cbd5e1"} 
+                            />
+                            <Text style={s.postActionText}>{post.likes?.length || 0} Likes</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={s.postActionBtn} onPress={() => openComments(post._id)}>
+                            <MaterialIcons name="chat-bubble-outline" size={20} color="#cbd5e1" />
+                            <Text style={s.postActionText}>{post.comments?.length || 0} Comments</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={s.postActionBtn} onPress={() => handleShare(post)}>
+                            <MaterialIcons name="share" size={20} color="#cbd5e1" />
+                            <Text style={s.postActionText}>Share</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
+                  ))
+                )
+              )}
+
+              {activeTab === 'connections' && (
+                friends.length === 0 ? (
+                  <View style={s.emptyState}>
+                    <MaterialIcons name="people-outline" size={48} color="#475569" />
+                    <Text style={s.emptyStateTitle}>No Connections</Text>
+                    <Text style={s.emptyStateSub}>{isOwn ? "You haven't added any friends yet." : "This user has no connections."}</Text>
+                  </View>
+                ) : (
+                  <View style={{ padding: 16, gap: 12 }}>
+                    {friends.map((friend) => (
+                      <TouchableOpacity key={friend._id} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1e293b', padding: 12, borderRadius: 12 }} onPress={() => router.push(`/(tabs)/profile/${friend._id}`)}>
+                        <Image source={{ uri: getAvatarUri(friend.avatar) }} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#334155' }} />
+                        <View style={{ marginLeft: 12, flex: 1 }}>
+                          <Text style={{ color: '#f8fafc', fontSize: 16, fontWeight: 'bold' }}>{friend.name}</Text>
+                          <Text style={{ color: '#94a3b8', fontSize: 14 }}>@{friend.handle}</Text>
+                        </View>
+                        <MaterialIcons name="chevron-right" size={24} color="#64748b" />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )
+              )}
+
+              {activeTab === 'activity' && (
+                <View style={{ padding: 16, gap: 16 }}>
+                  {posts.slice(0, 3).map((post, idx) => (
+                    <View key={`act-${idx}`} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#1e293b', justifyContent: 'center', alignItems: 'center' }}>
+                        <MaterialIcons name="post-add" size={20} color="#3b82f6" />
+                      </View>
+                      <View style={{ marginLeft: 12, flex: 1 }}>
+                        <Text style={{ color: '#f8fafc', fontSize: 15 }}>
+                          <Text style={{ fontWeight: 'bold' }}>{profileData?.name}</Text> created a new post
+                        </Text>
+                        <Text style={{ color: '#64748b', fontSize: 13, marginTop: 2 }}>{new Date(post.createdAt).toLocaleDateString()}</Text>
+                      </View>
+                    </View>
+                  ))}
+                  {posts.length === 0 && (
+                    <View style={s.emptyState}>
+                      <MaterialIcons name="history" size={48} color="#475569" />
+                      <Text style={s.emptyStateTitle}>Recent Activity</Text>
+                      <Text style={s.emptyStateSub}>No recent activity found.</Text>
+                    </View>
+                  )}
+                </View>
+              )}
             </View>
-            <View style={s.statItem}>
-              <Text style={s.statValue}>{profileData?.followersCount || 0}</Text>
-              <Text style={s.statLabel}>Followers</Text>
+          </>
+        )}
+      </ScrollView>
+
+      <CommentsModal 
+        visible={commentsVisible} 
+        onClose={() => setCommentsVisible(false)} 
+        postId={selectedPostId} 
+        onCommentAdded={loadProfile}
+      />
+
+      {/* Custom Alert Modal */}
+      <Modal visible={alertConfig.visible} transparent animationType="fade">
+        <View style={s.modalOverlay}>
+          <View style={s.modalContainer}>
+            <View style={s.modalHeader}>
+              <View style={[s.modalIconBg, { backgroundColor: alertConfig.isDestructive ? 'rgba(239, 68, 68, 0.1)' : 'rgba(59, 130, 246, 0.1)' }]}>
+                <MaterialIcons 
+                  name={alertConfig.isDestructive ? "warning" : "info"} 
+                  size={24} 
+                  color={alertConfig.isDestructive ? "#ef4444" : "#3b82f6"} 
+                />
+              </View>
+              <Text style={s.modalTitle}>{alertConfig.title}</Text>
+            </View>
+            <Text style={s.modalMessage}>{alertConfig.message}</Text>
+            <View style={s.modalButtons}>
+              {alertConfig.onConfirm && (
+                <TouchableOpacity style={s.modalBtnCancel} onPress={hideAlert}>
+                  <Text style={s.modalBtnCancelText}>{alertConfig.cancelText}</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity 
+                style={[s.modalBtnConfirm, { backgroundColor: alertConfig.isDestructive ? '#ef4444' : '#3b82f6', flex: alertConfig.onConfirm ? 1 : 0, paddingHorizontal: alertConfig.onConfirm ? 0 : 30 }]} 
+                onPress={() => {
+                  hideAlert();
+                  if (alertConfig.onConfirm) alertConfig.onConfirm();
+                }}
+              >
+                <Text style={s.modalBtnConfirmText}>{alertConfig.confirmText || 'OK'}</Text>
+              </TouchableOpacity>
             </View>
           </View>
+        </View>
+      </Modal>
 
-          {/* Action Buttons */}
-          <View style={s.actionsRow}>
-            {isOwn ? (
-              <>
-                <TouchableOpacity style={[s.actionBtn, s.actionBtnPrimary]}>
-                  <MaterialIcons name="edit" size={18} color="#fff" />
-                  <Text style={s.actionBtnTextPrimary}>Edit Profile</Text>
+      {/* Edit Profile Modal */}
+      <Modal visible={editModalVisible} transparent animationType="slide">
+        <View style={s.modalOverlay}>
+          <View style={[s.modalContainer, { maxHeight: '90%' }]}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={s.modalTitle}>Edit Profile</Text>
+              
+              <View style={{ alignItems: 'center', marginVertical: 16 }}>
+                <View style={[s.avatarWrap, { marginTop: 0, width: 80, height: 80, borderRadius: 40, marginBottom: 0 }]}>
+                  {isUploadingAvatar ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : editAvatarUrl ? (
+                    <Image source={{ uri: getAvatarUri(editAvatarUrl) }} style={{ width: '100%', height: '100%', borderRadius: 40 }} />
+                  ) : (
+                    <Text style={s.avatarText}>{initials(editName)}</Text>
+                  )}
+                </View>
+                <TouchableOpacity style={{ marginTop: 12 }} onPress={handleAttachAvatar} disabled={isUploadingAvatar}>
+                  <Text style={{ color: '#3b82f6', fontWeight: 'bold' }}>Upload Custom Photo</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.actionBtnSecondary}>
-                  <MaterialIcons name="settings" size={18} color="#cbd5e1" />
+              </View>
+
+              <Text style={s.modalLabel}>Or choose an Avatar</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginVertical: 10 }}>
+                <TouchableOpacity onPress={() => setAvatarGender('men')} style={{ paddingHorizontal: 16, paddingVertical: 6, borderRadius: 20, backgroundColor: avatarGender === 'men' ? '#3b82f6' : '#334155' }}>
+                  <Text style={{ color: '#fff', fontWeight: 'bold' }}>Men</Text>
                 </TouchableOpacity>
-              </>
+                <TouchableOpacity onPress={() => setAvatarGender('women')} style={{ paddingHorizontal: 16, paddingVertical: 6, borderRadius: 20, backgroundColor: avatarGender === 'women' ? '#3b82f6' : '#334155' }}>
+                  <Text style={{ color: '#fff', fontWeight: 'bold' }}>Women</Text>
+                </TouchableOpacity>
+              </View>
+              
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 10, gap: 12 }}>
+                {predefinedAvatars[avatarGender].map((avatarFile) => (
+                  <TouchableOpacity 
+                    key={avatarFile}
+                    onPress={() => setEditAvatarUrl(`${SOCKET_SERVER_URL}/avatars/${avatarGender}/${avatarFile}`)}
+                    style={{ borderWidth: editAvatarUrl.includes(avatarFile) ? 3 : 0, borderColor: '#3b82f6', borderRadius: 30, padding: 2 }}
+                  >
+                    <Image source={{ uri: `${SOCKET_SERVER_URL}/avatars/${avatarGender}/${avatarFile}` }} style={{ width: 56, height: 56, borderRadius: 28 }} />
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <Text style={s.modalLabel}>Name</Text>
+              <TextInput
+                style={s.modalInput}
+                value={editName}
+                onChangeText={setEditName}
+                placeholder="Your name"
+                placeholderTextColor="#64748b"
+              />
+              
+              <Text style={s.modalLabel}>Handle (Cannot be changed here)</Text>
+              <TextInput
+                style={[s.modalInput, { opacity: 0.5 }]}
+                value={editHandle}
+                editable={false}
+              />
+              
+              <Text style={s.modalLabel}>Location</Text>
+              <TextInput
+                style={s.modalInput}
+                value={editLocation}
+                onChangeText={setEditLocation}
+                placeholder="City, Country"
+                placeholderTextColor="#64748b"
+              />
+              
+              <Text style={s.modalLabel}>Bio</Text>
+              <TextInput
+                style={[s.modalInput, { height: 80 }]}
+                value={editBio}
+                onChangeText={setEditBio}
+                placeholder="A short bio"
+                placeholderTextColor="#64748b"
+                multiline
+              />
+              
+              <View style={[s.modalButtons, { marginTop: 20 }]}>
+                <TouchableOpacity style={s.modalBtnCancel} onPress={() => setEditModalVisible(false)}>
+                  <Text style={s.modalBtnCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.modalBtnConfirm, { backgroundColor: '#3b82f6' }]} onPress={handleEditProfile}>
+                  <Text style={s.modalBtnConfirmText}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Avatar View Modal */}
+      <Modal visible={avatarViewModalVisible} transparent animationType="fade" onRequestClose={() => setAvatarViewModalVisible(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center' }}>
+          <TouchableOpacity style={{ position: 'absolute', top: 50, right: 20, zIndex: 10, padding: 10 }} onPress={() => setAvatarViewModalVisible(false)}>
+            <MaterialIcons name="close" size={32} color="#fff" />
+          </TouchableOpacity>
+          <View style={{ width: 300, height: 300, borderRadius: 150, overflow: 'hidden', borderWidth: 4, borderColor: '#3b82f6' }}>
+            {profileData?.avatar ? (
+              <Image 
+                source={{ uri: getMediaUrl(profileData.avatar?.url || profileData.avatar || 'https://via.placeholder.com/150') }} 
+                style={{ width: '100%', height: '100%' }}
+                contentFit="cover"
+              />
             ) : (
-              <>
-                <TouchableOpacity 
-                  style={[s.actionBtn, s.actionBtnPrimary]}
-                  onPress={() => Alert.alert('Request Sent', 'Friend request has been sent!')}
-                >
-                  <MaterialIcons name="person-add" size={18} color="#fff" />
-                  <Text style={s.actionBtnTextPrimary}>Add Friend</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={[s.actionBtn, s.actionBtnOutline]}
-                  onPress={() => Alert.alert('Coming Soon', 'Chat initiation coming soon')}
-                >
-                  <MaterialIcons name="chat" size={18} color="#cbd5e1" />
-                  <Text style={s.actionBtnTextOutline}>Message</Text>
-                </TouchableOpacity>
-              </>
+              <View style={{ flex: 1, backgroundColor: '#1e293b', justifyContent: 'center', alignItems: 'center' }}>
+                <Text style={{ fontSize: 100, color: '#3b82f6', fontWeight: 'bold' }}>{initials(profileData?.name)}</Text>
+              </View>
             )}
           </View>
+          <Text style={{ marginTop: 24, fontSize: 24, color: '#fff', fontWeight: 'bold' }}>{profileData?.name}</Text>
+          <Text style={{ marginTop: 8, fontSize: 16, color: '#94a3b8' }}>@{profileData?.handle}</Text>
         </View>
-
-        {/* Sticky Tabs */}
-        <View style={s.tabsContainer}>
-          {['posts', 'connections', 'activity'].map((tab) => (
-            <TouchableOpacity 
-              key={tab} 
-              style={[s.tabItem, activeTab === tab && s.tabItemActive]}
-              onPress={() => setActiveTab(tab)}
-            >
-              <Text style={[s.tabText, activeTab === tab && s.tabTextActive]}>
-                {tab.charAt(0).toUpperCase() + tab.slice(1)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Tab Content */}
-        <View style={s.tabContent}>
-          {activeTab === 'posts' && (
-            posts.length === 0 ? (
-              <View style={s.emptyState}>
-                <MaterialIcons name="post-add" size={48} color="#475569" />
-                <Text style={s.emptyStateTitle}>No posts yet</Text>
-                <Text style={s.emptyStateSub}>{isOwn ? "Share your first post!" : "This user hasn't posted anything."}</Text>
-              </View>
-            ) : (
-              posts.map((post) => (
-                <View key={post._id} style={s.postCard}>
-                  <View style={s.postHead}>
-                    <Text style={s.postAuthor}>{post.author?.name}</Text>
-                    <Text style={s.postTime}>{new Date(post.createdAt).toLocaleDateString()}</Text>
-                  </View>
-                  <Text style={s.postBody}>{post.content}</Text>
-                </View>
-              ))
-            )
-          )}
-
-          {activeTab === 'connections' && (
-            <View style={s.emptyState}>
-              <MaterialIcons name="people-outline" size={48} color="#475569" />
-              <Text style={s.emptyStateTitle}>Connections</Text>
-              <Text style={s.emptyStateSub}>{friends.length} Friends</Text>
-            </View>
-          )}
-
-          {activeTab === 'activity' && (
-            <View style={s.emptyState}>
-              <MaterialIcons name="history" size={48} color="#475569" />
-              <Text style={s.emptyStateTitle}>Recent Activity</Text>
-              <Text style={s.emptyStateSub}>No recent activity found.</Text>
-            </View>
-          )}
-        </View>
-
-      </ScrollView>
+      </Modal>
     </View>
   );
 }
@@ -272,7 +790,7 @@ const s = StyleSheet.create({
   actionBtnTextOutline: { color: '#cbd5e1', fontWeight: 'bold', fontSize: 14 },
 
   tabsContainer: {
-    flexDirection: 'row', backgroundColor: '#0f172a',
+    flexDirection: 'row', backgroundColor: '#0f172a', width: '100%', justifyContent: 'space-around',
     borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
   },
   tabItem: {
@@ -291,8 +809,38 @@ const s = StyleSheet.create({
   postCard: {
     backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 16, padding: 16, marginBottom: 16
   },
+  avatar: {
+    width: 100, height: 100, borderRadius: 50,
+    backgroundColor: '#3b82f6', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 4, borderColor: '#090d16',
+    alignSelf: 'center', marginTop: -50,
+  },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 10 },
   postHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   postAuthor: { color: '#fff', fontWeight: 'bold' },
   postTime: { color: '#64748b', fontSize: 12 },
-  postBody: { color: '#cbd5e1', fontSize: 14, lineHeight: 22 }
+  postBody: { color: '#cbd5e1', fontSize: 14, lineHeight: 22 },
+  postActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#334155' },
+  postActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  postActionText: { color: '#cbd5e1', fontSize: 13, fontWeight: '500', marginLeft: 6 },
+  
+  blockedContainer: { padding: 40, alignItems: 'center', justifyContent: 'center', marginTop: 20 },
+  blockedTitle: { color: '#fff', fontSize: 20, fontWeight: 'bold', marginTop: 16, marginBottom: 8 },
+  blockedText: { color: '#94a3b8', fontSize: 14, textAlign: 'center', lineHeight: 20 },
+
+  // Custom Modal Styles
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center' },
+  modalContainer: { width: '85%', backgroundColor: '#1e293b', borderRadius: 24, padding: 24, elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8 },
+  modalHeader: { alignItems: 'center', marginBottom: 16 },
+  modalIconBg: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
+  modalTitle: { color: '#fff', fontSize: 20, fontWeight: 'bold', textAlign: 'center' },
+  modalMessage: { color: '#94a3b8', fontSize: 15, textAlign: 'center', lineHeight: 22, marginBottom: 24 },
+  modalButtons: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
+  modalBtnCancel: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: '#334155', alignItems: 'center' },
+  modalBtnCancelText: { color: '#fff', fontSize: 15, fontWeight: 'bold' },
+  modalBtnConfirm: { flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
+  modalBtnConfirmText: { color: '#fff', fontSize: 15, fontWeight: 'bold' },
+  
+  modalLabel: { color: '#94a3b8', fontSize: 13, marginBottom: 6, alignSelf: 'flex-start', marginTop: 12 },
+  modalInput: { backgroundColor: '#0f172a', width: '100%', borderRadius: 12, padding: 14, color: '#fff', fontSize: 15, borderWidth: 1, borderColor: '#334155' }
 });

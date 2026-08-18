@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDispatch } from 'react-redux';
-import { loginSuccess } from '../../src/features/auth/authSlice';
+import { setCredentials } from '../../src/features/auth/authSlice';
 import { setSecureItem } from '../../src/core/storage/secureStore';
 import { theme } from '../../src/theme/tokens';
 import { axiosClient } from '../../src/core/api/axiosClient';
@@ -22,7 +22,7 @@ export default function OTPVerifyScreen() {
       const user = data.user || data.data?.user;
       
       await setSecureItem('accessToken', token);
-      dispatch(loginSuccess({ user, token }));
+      dispatch(setCredentials({ user, token }));
       router.replace('/(tabs)' as any);
     } catch (error: any) {
       Alert.alert('Verification Error', error.response?.data?.message || error.message);
@@ -30,13 +30,14 @@ export default function OTPVerifyScreen() {
       const dummyToken = 'mock_jwt_access_token_12345';
       const dummyUser = {
         _id: 'u_101',
+        id: 'u_101',
         email: 'bekajames@gmail.com',
         handle: 'hehe_beka',
         name: 'Shahid Beka',
       };
 
       await setSecureItem('accessToken', dummyToken);
-      dispatch(loginSuccess({ user: dummyUser, token: dummyToken }));
+      dispatch(setCredentials({ user: dummyUser, token: dummyToken }));
       router.replace('/(tabs)' as any);
     }
   };

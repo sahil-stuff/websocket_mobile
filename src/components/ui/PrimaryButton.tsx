@@ -1,46 +1,33 @@
 import React from 'react';
-import { TouchableOpacity, Text, ActivityIndicator } from 'react-native';
-import { colors, radius } from '../../theme/tokens';
+import { TouchableOpacity, Text, StyleSheet, TouchableOpacityProps } from 'react-native';
+import { theme } from '../../theme/tokens';
 
-interface PrimaryButtonProps {
-  title: string;
-  onPress: () => void;
-  loading?: boolean;
-  disabled?: boolean;
-  variant?: 'primary' | 'dating' | 'muted';
+export interface PrimaryButtonProps extends TouchableOpacityProps {
+  label: string;
 }
 
-export function PrimaryButton({
-  title,
-  onPress,
-  loading = false,
-  disabled = false,
-  variant = 'primary',
-}: PrimaryButtonProps) {
-  const getBgColor = () => {
-    if (disabled) return colors.bg.surfaceRaised;
-    if (variant === 'dating') return colors.accent.dating;
-    if (variant === 'muted') return colors.accent.primaryMuted;
-    return colors.accent.primary;
-  };
-
+export const PrimaryButton: React.FC<PrimaryButtonProps> = ({ label, style, ...props }) => {
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={disabled || loading}
-      style={{
-        backgroundColor: getBgColor(),
-        paddingVertical: 16,
-        borderRadius: radius.md,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      {loading ? (
-        <ActivityIndicator color={colors.text.primary} />
-      ) : (
-        <Text style={{ color: colors.text.primary, fontWeight: 'bold', fontSize: 16 }}>{title}</Text>
-      )}
+    <TouchableOpacity style={[styles.button, style]} activeOpacity={0.8} {...props}>
+      <Text style={styles.label}>{label}</Text>
     </TouchableOpacity>
   );
-}
+};
+
+const styles = StyleSheet.create({
+  button: {
+    backgroundColor: theme.colors.accent.primary,
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    borderRadius: theme.radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  label: {
+    color: theme.colors.text.primary,
+    fontFamily: theme.typography.body.family,
+    fontSize: theme.typography.body.size,
+    lineHeight: theme.typography.body.lineHeight,
+    fontWeight: '600',
+  },
+});

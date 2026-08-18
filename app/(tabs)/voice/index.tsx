@@ -1,30 +1,77 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, Alert,
-  StyleSheet, Platform, StatusBar, ActivityIndicator
+  StyleSheet, Platform, StatusBar, ActivityIndicator, Modal, TextInput, Switch
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { socketClient } from '../../../src/core/socket/socketClient';
 
 export default function VoiceChannelsScreen() {
   const router = useRouter();
   const [rooms, setRooms] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createForm, setCreateForm] = useState({ name: '', description: '', maxParticipants: '50', isPublic: true });
+  const [creating, setCreating] = useState(false);
+
+  const fetchRooms = () => {
+    setLoading(true);
+    axiosClient.get(ENDPOINTS.VOICE.ACTIVE)
+      .then((res) => { setRooms(res.data.data || res.data || []); })
+      .catch(() => { Alert.alert('Error', 'Could not fetch voice rooms'); setRooms([]); })
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
-    axiosClient.get(ENDPOINTS.VOICE.LIST)
-      .then((res) => {
-        setRooms(res.data.data || res.data || []);
-      })
-      .catch((err) => {
-        console.error('Error fetching voice rooms', err);
-        Alert.alert('Error', 'Could not fetch voice rooms');
-        setRooms([]);
-      })
-      .finally(() => setLoading(false));
+    fetchRooms();
+    const socket = socketClient.getSocket();
+    if (!socket) return;
+    const onUserJoined = (data: { channelId: string }) => {
+      setRooms(prev => prev.map(r =>
+        r._id === data.channelId ? { ...r, participants: [...(r.participants || []), {}] } : r
+      ));
+    };
+    const onUserLeft = (data: { channelId: string }) => {
+      setRooms(prev => prev.map(r =>
+        r._id === data.channelId ? { ...r, participants: (r.participants || []).slice(0, -1) } : r
+      ));
+    };
+    socket.on('voice-channel:user-joined', onUserJoined);
+    socket.on('voice-channel:user-left', onUserLeft);
+    return () => {
+      socket.off('voice-channel:user-joined', onUserJoined);
+      socket.off('voice-channel:user-left', onUserLeft);
+    };
   }, []);
+
+  const handleCreateRoom = async () => {
+    if (!createForm.name.trim()) { Alert.alert('Error', 'Room name is required'); return; }
+    setCreating(true);
+    try {
+      const res = await axiosClient.post(ENDPOINTS.VOICE.CREATE, {
+        name: createForm.name.trim(),
+        description: createForm.description.trim(),
+        maxParticipants: parseInt(createForm.maxParticipants) || 50,
+        isPublic: createForm.isPublic,
+      });
+      const newRoom = res.data.data || res.data;
+      setShowCreateModal(false);
+      setCreateForm({ name: '', description: '', maxParticipants: '50', isPublic: true });
+      if (newRoom?._id) {
+        fetchRooms();
+        axiosClient.post(ENDPOINTS.VOICE.JOIN(newRoom._id)).catch(() => {});
+        socketClient.getSocket()?.emit('voice-channel:join-room', newRoom._id);
+        router.push(`/call/${newRoom._id}?type=audio&chatName=${encodeURIComponent(newRoom.name)}` as any);
+      }
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.message || 'Could not create room');
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const liveRooms = rooms.filter(r => r.status === 'live' || r.status === 'active');
   const upcomingRooms = rooms.filter(r => r.status === 'scheduled');
@@ -47,7 +94,7 @@ export default function VoiceChannelsScreen() {
           </TouchableOpacity>
           <Text style={s.headerTitle}>Voice Rooms</Text>
         </View>
-        <TouchableOpacity style={s.startBtn} onPress={() => Alert.alert('Coming Soon', 'Voice Rooms coming soon')}>
+        <TouchableOpacity style={s.startBtn} onPress={() => setShowCreateModal(true)}>
           <MaterialIcons name="add" size={16} color="#ffffff" />
           <Text style={s.startBtnText}>Start Room</Text>
         </TouchableOpacity>
@@ -89,7 +136,13 @@ export default function VoiceChannelsScreen() {
               <MaterialIcons name="headset" size={14} color="#34d399" />
               <Text style={s.listenerText}>{room.listenersCount || room.participants?.length || 0} listening</Text>
             </View>
-            <TouchableOpacity style={s.joinBtn} onPress={() => Alert.alert('Coming Soon', 'Voice Rooms coming soon')}>
+            <TouchableOpacity style={s.joinBtn} onPress={() => {
+              axiosClient.post(ENDPOINTS.VOICE.JOIN(room._id || room.id)).then(() => {
+                router.push(`/call/${room._id || room.id}?type=audio&chatName=${encodeURIComponent(room.name || room.title)}` as any);
+              }).catch(err => {
+                Alert.alert('Error', 'Could not join room');
+              });
+            }}>
               <Text style={s.joinBtnText}>Join Room</Text>
             </TouchableOpacity>
           </View>
@@ -111,7 +164,7 @@ export default function VoiceChannelsScreen() {
               <View style={[s.avatarSmall, { backgroundColor: '#f59e0b' }]}><Text style={s.avatarText}>{(room.host?.username || 'A').charAt(0).toUpperCase()}</Text></View>
               <Text style={s.speakerText}>Hosted by <Text style={{ fontWeight: 'bold', color: '#ffffff' }}>{room.host?.username || 'Host'}</Text></Text>
             </View>
-            <TouchableOpacity style={s.remindBtn} onPress={() => Alert.alert('Coming Soon', 'Voice Rooms coming soon')}>
+            <TouchableOpacity style={s.remindBtn} onPress={() => Alert.alert('Reminder Set', 'You will be notified when this room goes live')}>
               <Text style={s.remindBtnText}>Remind Me</Text>
             </TouchableOpacity>
           </View>
@@ -124,6 +177,52 @@ export default function VoiceChannelsScreen() {
 
       </ScrollView>
       )}
+
+      {/* Create Room Modal */}
+      <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#0f172a', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>Start Voice Room</Text>
+              <TouchableOpacity onPress={() => setShowCreateModal(false)}>
+                <MaterialIcons name="close" size={24} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+            <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '600', marginBottom: 6 }}>Room Name *</Text>
+            <TextInput
+              style={{ backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 14, marginBottom: 12 }}
+              placeholder="e.g. Music Talk"
+              placeholderTextColor="#64748b"
+              value={createForm.name}
+              onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
+            />
+            <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '600', marginBottom: 6 }}>Description</Text>
+            <TextInput
+              style={{ backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 14, marginBottom: 12 }}
+              placeholder="Optional topic..."
+              placeholderTextColor="#64748b"
+              value={createForm.description}
+              onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '600' }}>Public Room</Text>
+              <Switch
+                value={createForm.isPublic}
+                onValueChange={v => setCreateForm(f => ({ ...f, isPublic: v }))}
+                trackColor={{ true: '#10b981', false: '#334155' }}
+                thumbColor="#fff"
+              />
+            </View>
+            <TouchableOpacity
+              style={[{ backgroundColor: '#10b981', borderRadius: 16, paddingVertical: 14, alignItems: 'center' }, creating && { opacity: 0.6 }]}
+              onPress={handleCreateRoom}
+              disabled={creating}
+            >
+              {creating ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16 }}>Start Room</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

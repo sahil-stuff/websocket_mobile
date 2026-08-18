@@ -1,45 +1,39 @@
 import React from 'react';
-import { View, Text, Modal, TouchableOpacity } from 'react-native';
-import { colors, radius } from '../../theme/tokens';
+import { View, StyleSheet, ViewProps } from 'react-native';
+import { theme } from '../../theme/tokens';
 
-interface BottomSheetProps {
-  visible: boolean;
-  onClose: () => void;
-  title?: string;
+export interface BottomSheetProps extends ViewProps {
   children: React.ReactNode;
 }
 
-export function BottomSheet({ visible, onClose, title, children }: BottomSheetProps) {
+export const BottomSheet: React.FC<BottomSheetProps> = ({ children, style, ...props }) => {
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <TouchableOpacity
-        activeOpacity={1}
-        onPress={onClose}
-        style={{ flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.6)', justifyContent: 'flex-end' }}
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          style={{
-            backgroundColor: colors.bg.surface,
-            borderTopLeftRadius: radius.lg,
-            borderTopRightRadius: radius.lg,
-            borderWidth: 1,
-            borderColor: colors.bg.glassBorder,
-            padding: 20,
-            maxHeight: '80%',
-          }}
-        >
-          {title && (
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
-              <Text style={{ color: colors.text.primary, fontSize: 18, fontWeight: 'bold' }}>{title}</Text>
-              <TouchableOpacity onPress={onClose}>
-                <Text style={{ color: colors.text.secondary, fontSize: 16 }}>✕</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          {children}
-        </TouchableOpacity>
-      </TouchableOpacity>
-    </Modal>
+    <View style={[styles.container, style]} {...props}>
+      <View style={styles.handle} />
+      {children}
+    </View>
   );
-}
+};
+
+const styles = StyleSheet.create({
+  container: {
+    backgroundColor: theme.colors.bg.surfaceRaised,
+    borderTopLeftRadius: theme.radius.lg,
+    borderTopRightRadius: theme.radius.lg,
+    padding: theme.spacing.lg,
+    paddingTop: theme.spacing.sm,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 10,
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    backgroundColor: theme.colors.bg.glassBorder,
+    borderRadius: theme.radius.pill,
+    alignSelf: 'center',
+    marginBottom: theme.spacing.lg,
+  },
+});

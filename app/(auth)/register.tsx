@@ -54,7 +54,7 @@ export default function RegisterScreen() {
         handle: form.handle,
         email: form.email,
         password: form.password,
-        dob: form.dob,
+        dateOfBirth: new Date(form.dob).toISOString(),
         gender: form.gender,
         securityQuestions: [
           { question: form.securityQuestion1, answer: form.securityAnswer1 },
@@ -71,7 +71,7 @@ export default function RegisterScreen() {
   };
 
   const renderDropdown = (label: string, value: string, options: string[], show: boolean, setShow: (s: boolean) => void, onChange: (v: string) => void) => (
-    <View style={styles.fieldContainer} zIndex={show ? 1000 : 1}>
+    <View style={[styles.fieldContainer, { zIndex: show ? 1000 : 1 }]}>
       <Text style={styles.label}>{label}</Text>
       <TouchableOpacity style={styles.dropdownBtn} onPress={() => setShow(!show)}>
         <Text style={[styles.dropdownBtnText, !value && { color: '#64748b' }]}>{value || 'Select option'}</Text>

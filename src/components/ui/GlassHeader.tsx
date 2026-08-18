@@ -1,39 +1,34 @@
 import React from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
-import { colors } from '../../theme/tokens';
+import { View, StyleSheet, ViewProps, Text } from 'react-native';
+import { theme } from '../../theme/tokens';
 
-interface GlassHeaderProps {
+export interface GlassHeaderProps extends ViewProps {
   title: string;
-  onBack?: () => void;
-  rightAction?: React.ReactNode;
 }
 
-export function GlassHeader({ title, onBack, rightAction }: GlassHeaderProps) {
+export const GlassHeader: React.FC<GlassHeaderProps> = ({ title, style, ...props }) => {
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingTop: 48,
-        paddingBottom: 14,
-        paddingHorizontal: 16,
-        backgroundColor: colors.bg.surface,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.bg.glassBorder,
-      }}
-    >
-      {onBack ? (
-        <TouchableOpacity onPress={onBack}>
-          <Text style={{ color: colors.accent.primary, fontSize: 16, fontWeight: 'bold' }}>← Back</Text>
-        </TouchableOpacity>
-      ) : (
-        <View style={{ width: 40 }} />
-      )}
-
-      <Text style={{ color: colors.text.primary, fontSize: 18, fontWeight: 'bold' }}>{title}</Text>
-
-      {rightAction ? rightAction : <View style={{ width: 40 }} />}
+    <View style={[styles.container, style]} {...props}>
+      <Text style={styles.title}>{title}</Text>
     </View>
   );
-}
+};
+
+const styles = StyleSheet.create({
+  container: {
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    borderBottomColor: theme.colors.bg.glassBorder,
+    borderBottomWidth: theme.glass.borderWidth,
+    paddingTop: theme.spacing.xl,
+    paddingBottom: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    color: theme.colors.text.primary,
+    fontFamily: theme.typography.h1.family,
+    fontSize: theme.typography.h1.size,
+    lineHeight: theme.typography.h1.lineHeight,
+  },
+});

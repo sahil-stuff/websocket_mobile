@@ -26,7 +26,7 @@ export default function LoginScreen() {
       const cleanPassword = password.trim();
 
       const response = await axiosClient.post(ENDPOINTS.AUTH.LOGIN, {
-        identifier: cleanEmail,
+        email: cleanEmail,
         password: cleanPassword,
       });
       

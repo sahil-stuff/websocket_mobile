@@ -8,7 +8,6 @@ export default function LocationLayout() {
 
   const subTabs = [
     { name: 'Map Engine', path: '/(tabs)/location', icon: '📍' },
-    { name: 'Dating', path: '/(tabs)/location/dating', icon: '💕' },
     { name: 'Events', path: '/(tabs)/location/events', icon: '🎉' },
     { name: 'Geofences', path: '/(tabs)/location/geofences', icon: '🏢' },
   ];
@@ -53,7 +52,6 @@ export default function LocationLayout() {
 
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="dating" />
         <Stack.Screen name="events" />
         <Stack.Screen name="geofences" />
       </Stack>

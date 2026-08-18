@@ -28,7 +28,7 @@ export default function StoryViewerScreen() {
 
   const loadStories = async () => {
     try {
-      const response = await axiosClient.get(ENDPOINTS.STORIES.GET_ALL);
+      const response = await axiosClient.get(ENDPOINTS.STORIES.ACTIVE);
       if (response.data.success) {
         const storiesData = response.data.stories || [];
         // Group stories by user (simplified for mock parity)

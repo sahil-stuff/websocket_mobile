@@ -1,11 +1,13 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
-interface User {
-  id: string;
-  handle: string;
+export interface User {
+  _id?: string;
+  id?: string;
   email: string;
   name?: string;
+  handle?: string;
   avatar?: string;
+  blockedUsers?: string[];
 }
 
 interface AuthState {
@@ -45,6 +47,11 @@ export const authSlice = createSlice({
       state.isLoading = false;
       state.error = null;
     },
+    updateUser: (state, action: PayloadAction<Partial<User>>) => {
+      if (state.user) {
+        state.user = { ...state.user, ...action.payload };
+      }
+    },
     setLoading: (state, action: PayloadAction<boolean>) => {
       state.isLoading = action.payload;
     },
@@ -55,5 +62,5 @@ export const authSlice = createSlice({
   },
 });
 
-export const { setCredentials, logout, setLoading, setError } = authSlice.actions;
+export const { setCredentials, logout, updateUser, setLoading, setError } = authSlice.actions;
 export default authSlice.reducer;

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, Modal, FlatList,
-  SafeAreaView, Platform, StatusBar, Alert
+  SafeAreaView, Platform, StatusBar, Alert, Image
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
@@ -12,7 +12,15 @@ import { logout } from '../../src/features/auth/authSlice';
 import { removeSecureItem } from '../../src/core/storage/secureStore';
 import { socketClient } from '../../src/core/socket/socketClient';
 import { axiosClient } from '../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { ENDPOINTS, SOCKET_SERVER_URL } from '../../src/core/api/endpoints';
+import { usePresence } from '../../src/hooks/usePresence';
+
+const getMediaUrl = (url: string) => {
+  if (!url) return '';
+  if (url.startsWith('http')) return url;
+  if (url.startsWith('/')) return `${SOCKET_SERVER_URL}${url}`;
+  return `${SOCKET_SERVER_URL}/${url}`;
+};
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -24,6 +32,7 @@ export default function HomeScreen() {
   const [showMoreDrawer, setShowMoreDrawer] = useState(false);
   const [showActiveUsersModal, setShowActiveUsersModal] = useState(false);
   const [storyGroups, setStoryGroups] = useState<any[]>([]);
+  const { isOnline } = usePresence();
 
   useEffect(() => {
     dispatch(fetchFeed());
@@ -92,7 +101,11 @@ export default function HomeScreen() {
         <View style={s.userRow}>
           <View style={s.avatarWrap}>
             <View style={s.avatar}>
-              <Text style={s.avatarText}>{initials(authUser?.name || 'JB')}</Text>
+              {authUser?.avatar ? (
+                <Image source={{ uri: getMediaUrl(authUser.avatar.url || authUser.avatar) }} style={{ width: '100%', height: '100%', borderRadius: 20 }} />
+              ) : (
+                <Text style={s.avatarText}>{initials(authUser?.name || 'JB')}</Text>
+              )}
             </View>
             <View style={s.presenceDot} />
           </View>
@@ -106,7 +119,7 @@ export default function HomeScreen() {
           <TouchableOpacity style={s.iconBtn} onPress={handleLogout}>
             <Feather name="log-out" size={18} color="#94a3b8" />
           </TouchableOpacity>
-          <TouchableOpacity style={s.iconBtn} onPress={() => Alert.alert('Notifications', 'Coming soon!')}>
+          <TouchableOpacity style={s.iconBtn} onPress={() => router.push('/(tabs)/notifications' as any)}>
             <MaterialIcons name="notifications-none" size={20} color="#94a3b8" />
             <View style={s.notifDot} />
           </TouchableOpacity>
@@ -140,13 +153,17 @@ export default function HomeScreen() {
             {/* Create Story (Always first) */}
             <TouchableOpacity 
               style={s.storyRow}
-              onPress={() => router.push('/(tabs)/vlogging' as any)}
+              onPress={() => router.push('/stories/create' as any)}
             >
               <View style={{ alignItems: 'center', gap: 4 }}>
                 <View style={s.storyAvatarWrap}>
                   <View style={s.storyRing}>
                     <View style={s.storyAvatar}>
-                      <Text style={s.storyAvatarText}>{initials(authUser?.name || 'JB')}</Text>
+                      {authUser?.avatar ? (
+                        <Image source={{ uri: getMediaUrl(authUser.avatar.url || authUser.avatar) }} style={{ width: '100%', height: '100%', borderRadius: 30 }} />
+                      ) : (
+                        <Text style={s.storyAvatarText}>{initials(authUser?.name || 'JB')}</Text>
+                      )}
                     </View>
                   </View>
                   <View style={s.storyPlusBadge}>
@@ -164,14 +181,23 @@ export default function HomeScreen() {
                 style={{ alignItems: 'center', gap: 4 }}
                 onPress={() => router.push(`/stories/viewer?initialUserId=${group.user?._id}` as any)}
               >
-                <View style={{
-                  width: 64, height: 64, borderRadius: 32,
-                  borderWidth: 2, borderColor: '#ec4899', // pinkish ring
-                  justifyContent: 'center', alignItems: 'center', padding: 2
-                }}>
-                  <View style={{ width: '100%', height: '100%', borderRadius: 30, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
-                    <Text style={s.storyAvatarText}>{initials(group.user?.name || 'U')}</Text>
+                <View style={{ position: 'relative' }}>
+                  <View style={{
+                    width: 64, height: 64, borderRadius: 32,
+                    borderWidth: 2, borderColor: '#ec4899',
+                    justifyContent: 'center', alignItems: 'center', padding: 2
+                  }}>
+                    <View style={{ width: '100%', height: '100%', borderRadius: 30, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+                      {group.user?.avatar ? (
+                        <Image source={{ uri: getMediaUrl(group.user.avatar.url || group.user.avatar) }} style={{ width: '100%', height: '100%' }} />
+                      ) : (
+                        <Text style={s.storyAvatarText}>{initials(group.user?.name || 'U')}</Text>
+                      )}
+                    </View>
                   </View>
+                  {isOnline(group.user?._id) && (
+                    <View style={{ position: 'absolute', bottom: 2, right: 2, width: 12, height: 12, borderRadius: 6, backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#090d16' }} />
+                  )}
                 </View>
                 <Text style={s.storyUserName}>{group.user?.name || 'User'}</Text>
               </TouchableOpacity>
@@ -199,8 +225,12 @@ export default function HomeScreen() {
             activeUsers.slice(0, 3).map((u: any, i: number) => (
               <View key={u.id || i} style={s.userListRow}>
                 <View style={s.userListLeft}>
-                  <View style={[s.smallAvatar, { backgroundColor: '#0d9488' }]}>
-                    <Text style={s.smallAvatarText}>{u.avatar || initials(u.name || 'U')}</Text>
+                  <View style={[s.smallAvatar, { backgroundColor: '#0d9488', overflow: 'hidden' }]}>
+                    {u.avatar ? (
+                      <Image source={{ uri: getMediaUrl(u.avatar.url || u.avatar) }} style={{ width: '100%', height: '100%' }} />
+                    ) : (
+                      <Text style={s.smallAvatarText}>{initials(u.name || 'U')}</Text>
+                    )}
                   </View>
                   <Text style={s.userListName}>{u.name}</Text>
                 </View>

@@ -1,27 +1,26 @@
 import React from 'react';
-import { View, ViewStyle, StyleProp } from 'react-native';
-import { colors, radius } from '../../theme/tokens';
+import { View, StyleSheet, ViewProps } from 'react-native';
+import { theme } from '../../theme/tokens';
 
-interface GlassCardProps {
+export interface GlassCardProps extends ViewProps {
   children: React.ReactNode;
-  style?: StyleProp<ViewStyle>;
 }
 
-export function GlassCard({ children, style }: GlassCardProps) {
+export const GlassCard: React.FC<GlassCardProps> = ({ children, style, ...props }) => {
   return (
-    <View
-      style={[
-        {
-          backgroundColor: colors.bg.surface,
-          borderRadius: radius.lg,
-          borderWidth: 1,
-          borderColor: colors.bg.glassBorder,
-          padding: 16,
-        },
-        style,
-      ]}
-    >
+    <View style={[styles.container, style]} {...props}>
       {children}
     </View>
   );
-}
+};
+
+const styles = StyleSheet.create({
+  container: {
+    backgroundColor: 'rgba(15, 23, 42, 0.7)',
+    borderColor: theme.colors.bg.glassBorder,
+    borderWidth: theme.glass.borderWidth,
+    borderRadius: theme.radius.lg,
+    padding: theme.spacing.md,
+    overflow: 'hidden',
+  },
+});

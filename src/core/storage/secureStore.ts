@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
 export async function setSecureItem(key: string, value: string): Promise<void> {
@@ -9,9 +9,9 @@ export async function setSecureItem(key: string, value: string): Promise<void> {
       }
       return;
     }
-    await SecureStore.setItemAsync(key, value);
+    await AsyncStorage.setItem(key, value);
   } catch (error) {
-    console.error(`[SecureStore] Error setting key "${key}":`, error);
+    console.error(`[SecureStore/AsyncStorage] Error setting key "${key}":`, error);
   }
 }
 
@@ -23,9 +23,9 @@ export async function getSecureItem(key: string): Promise<string | null> {
       }
       return null;
     }
-    return await SecureStore.getItemAsync(key);
+    return await AsyncStorage.getItem(key);
   } catch (error) {
-    console.error(`[SecureStore] Error getting key "${key}":`, error);
+    console.error(`[SecureStore/AsyncStorage] Error getting key "${key}":`, error);
     return null;
   }
 }
@@ -38,8 +38,8 @@ export async function removeSecureItem(key: string): Promise<void> {
       }
       return;
     }
-    await SecureStore.deleteItemAsync(key);
+    await AsyncStorage.removeItem(key);
   } catch (error) {
-    console.error(`[SecureStore] Error removing key "${key}":`, error);
+    console.error(`[SecureStore/AsyncStorage] Error removing key "${key}":`, error);
   }
 }

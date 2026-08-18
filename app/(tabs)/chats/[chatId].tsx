@@ -1,30 +1,163 @@
-import React, { useState } from 'react';
-import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image } from 'react-native';
+import React, { useState, useRef, useCallback } from 'react';
+import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, Alert, StyleSheet, ActivityIndicator } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../../../src/store';
-import { fetchMessages, sendMessage } from '../../../src/features/chat/chatSlice';
+import { fetchMessages, sendMessage, messageDeleted, reactionUpdated, messageReceived, userTyping } from '../../../src/features/chat/chatSlice';
+import MessageActionMenu from '../../../src/components/chat/MessageActionMenu';
+import ChatProfilePanel from '../../../src/components/chat/ChatProfilePanel';
+import { SOCKET_SERVER_URL, ENDPOINTS } from '../../../src/core/api/endpoints';
+import { axiosClient } from '../../../src/core/api/axiosClient';
+import { socketClient } from '../../../src/core/socket/socketClient';
+import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
+import { uploadMedia } from '../../../src/core/api/uploadMedia';
 
 export default function DirectChatWindowScreen() {
   const { chatId } = useLocalSearchParams();
   const router = useRouter();
   const dispatch = useDispatch<any>();
-
+  const inputRef = React.useRef<any>(null);
   const [inputContent, setInputContent] = useState('');
-  const { messagesByChat } = useSelector((state: RootState) => state.chat);
+  const [selectedMessage, setSelectedMessage] = useState<any>(null);
+  const [replyingToMessage, setReplyingToMessage] = useState<any>(null);
+  const [forwardingMessage, setForwardingMessage] = useState<any>(null);
+  const [isProfilePanelVisible, setProfilePanelVisible] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const flatListRef = useRef<FlatList>(null);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { messagesByChat, conversations, typingStatus } = useSelector((state: RootState) => state.chat);
+  const currentUser = useSelector((state: RootState) => state.auth.user);
+  const { onlineUsers = {} } = useSelector((state: RootState) => state.presence as any);
+  
+  const currentChat = conversations.find((c: any) => c._id === chatId);
+  // @ts-ignore
+  const otherUser = currentChat?.participants?.find((p: any) => p._id !== currentUser?._id) || currentChat?.participants?.[0] || {};
+  const chatName = currentChat?.isGroup ? currentChat.name : (otherUser?.name || 'User');
+  const initials = chatName ? chatName.substring(0, 2).toUpperCase() : 'U';
+  const isOnline = onlineUsers[otherUser?._id] || false;
+  const isBlocked = currentUser?.blockedUsers?.includes(otherUser?._id) || false;
+
+  const getFullAvatarUrl = (path: string) => {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    return `${SOCKET_SERVER_URL}/${path}`;
+  };
+
   const messages = messagesByChat[chatId as string] || [];
+  const reversedMessages = [...messages].reverse();
+
+  const formatDateBadge = (dateString: string) => {
+    if (!dateString) return '';
+    const d = new Date(dateString);
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    
+    const diffTime = today.getTime() - d.getTime();
+    const diffDays = diffTime / (1000 * 60 * 60 * 24); 
+    
+    if (diffDays < 7) {
+      return d.toLocaleDateString(undefined, { weekday: 'long' });
+    }
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  };
 
   React.useEffect(() => {
-    if (chatId) {
-      dispatch(fetchMessages(chatId as string));
-    }
+    if (!chatId) return;
+    dispatch(fetchMessages(chatId as string));
+
+    const socket = socketClient.getSocket();
+    if (!socket) return;
+
+    socket.emit('chat:join', chatId);
+
+    const onNewMessage = (data: any) => {
+      const msg = data.message ?? data;
+      const msgChatId = data.chatId ?? msg.chat;
+      if (msgChatId === chatId || !msgChatId) {
+        dispatch(messageReceived({ chatId: chatId as string, message: msg }));
+        // emit read receipt
+        if (msg._id && msg.sender?._id !== currentUser?._id) {
+          socket.emit('message:read', { messageId: msg._id, chatId });
+        }
+      }
+    };
+
+    const onTyping = (data: { chatId: string; isTyping: boolean; userId: string; userName?: string }) => {
+      if (data.chatId === chatId && data.userId !== currentUser?._id) {
+        dispatch(userTyping({ chatId: chatId as string, isTyping: data.isTyping, userName: data.userName }));
+      }
+    };
+
+    socket.on('chat:message', onNewMessage);
+    socket.on('chat:typing', onTyping);
+
+    return () => {
+      socket.emit('chat:leave', chatId);
+      socket.off('chat:message', onNewMessage);
+      socket.off('chat:typing', onTyping);
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    };
   }, [chatId, dispatch]);
+
+  const emitTyping = useCallback((isTyping: boolean) => {
+    socketClient.getSocket()?.emit('chat:typing', { chatId, isTyping });
+  }, [chatId]);
+
+  const handleInputChange = (text: string) => {
+    setInputContent(text);
+    emitTyping(true);
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = setTimeout(() => emitTyping(false), 1500);
+  };
 
   const handleSendMessage = () => {
     if (!inputContent.trim()) return;
-    dispatch(sendMessage({ chatId: chatId as string, content: inputContent.trim() }));
+    emitTyping(false);
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    dispatch(sendMessage({ 
+      chatId: chatId as string, 
+      content: inputContent.trim(),
+      replyTo: replyingToMessage?._id 
+    }));
     setInputContent('');
+    setReplyingToMessage(null);
+  };
+
+  const handleAttachMedia = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+      });
+      
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        setIsUploading(true);
+        const uri = result.assets[0].uri;
+        const response = await uploadMedia(uri);
+        
+        // Handle varying backend response structures
+        const fileUrl = response.fileUrl || response.url || response.filePath || response; 
+        
+        dispatch(sendMessage({ 
+          chatId: chatId as string, 
+          content: 'Sent an image',
+          fileUrl: fileUrl,
+          type: 'image'
+        }));
+      }
+    } catch (error) {
+      Alert.alert('Upload Failed', 'There was an error uploading your image.');
+      console.error(error);
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   return (
@@ -64,46 +197,47 @@ export default function DirectChatWindowScreen() {
         </TouchableOpacity>
 
         {/* User Info Pill */}
-        <TouchableOpacity 
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
-          onPress={() => {
-            // @ts-ignore
-            const uid = typeof otherUser !== 'undefined' ? otherUser?._id : 'unknown';
-            router.push(`/(tabs)/profile/${uid}` as any);
-          }}
-        >
+        <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} onPress={() => setProfilePanelVisible(true)}>
           <View style={{ position: 'relative' }}>
-            <View
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                backgroundColor: '#3b82f6',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 13 }}>YA</Text>
-            </View>
-            <View
-              style={{
-                position: 'absolute',
-                bottom: 0,
-                right: 0,
-                width: 10,
-                height: 10,
-                borderRadius: 5,
-                backgroundColor: '#22c55e',
-                borderWidth: 2,
-                borderColor: '#090d16',
-              }}
-            />
+            {otherUser?.avatar ? (
+              <Image source={{ uri: getFullAvatarUrl(otherUser.avatar) }} style={{ width: 44, height: 44, borderRadius: 22 }} />
+            ) : (
+              <View
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  backgroundColor: '#3b82f6',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 13 }}>{initials}</Text>
+              </View>
+            )}
+            {isOnline && !currentChat?.isGroup && (
+              <View
+                style={{
+                  position: 'absolute',
+                  bottom: 0,
+                  right: 0,
+                  width: 10,
+                  height: 10,
+                  borderRadius: 5,
+                  backgroundColor: '#22c55e',
+                  borderWidth: 2,
+                  borderColor: '#090d16',
+                }}
+              />
+            )}
           </View>
           <View>
             <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 15 }}>
-              Yo_Aevin
+              {chatName}
             </Text>
-            <Text style={{ color: '#4ade80', fontSize: 10 }}>● Online</Text>
+            {isOnline && !currentChat?.isGroup && (
+              <Text style={{ color: '#4ade80', fontSize: 10 }}>● Online</Text>
+            )}
           </View>
         </TouchableOpacity>
 
@@ -133,122 +267,352 @@ export default function DirectChatWindowScreen() {
         </View>
       </View>
 
-      {/* Messages List matching glass card styling */}
-      <FlatList
-        data={messages}
-        keyExtractor={(item) => item._id}
-        contentContainerStyle={{ padding: 16, gap: 14 }}
-        renderItem={({ item }) => {
-          const isMe = item.sender === 'me' || item.sender === 'u1'; // 'u1' is current user ID in mock auth
-          return (
-            <View
-              style={{
-                alignSelf: isMe ? 'flex-end' : 'flex-start',
-                backgroundColor: isMe ? '#0d59f2' : 'rgba(255, 255, 255, 0.08)',
-                paddingHorizontal: 16,
-                paddingVertical: 12,
-                borderRadius: 20,
-                borderBottomRightRadius: isMe ? 4 : 20,
-                borderBottomLeftRadius: !isMe ? 4 : 20,
-                borderWidth: 1,
-                borderColor: isMe ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.1)',
-                maxWidth: '82%',
-                shadowColor: isMe ? '#0d59f2' : '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.2,
-                shadowRadius: 8,
-                elevation: 4,
-              }}
-            >
-              <Text style={{ color: '#ffffff', fontSize: 14, lineHeight: 20 }}>{item.content}</Text>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginTop: 6,
-                  gap: 8,
-                }}
-              >
-                <Text style={{ color: isMe ? '#93c5fd' : '#94a3b8', fontSize: 10 }}>{item.createdAt}</Text>
-                {item.reactions && item.reactions.length > 0 && (
-                  <View
-                    style={{
-                      backgroundColor: 'rgba(0, 0, 0, 0.3)',
-                      paddingHorizontal: 8,
-                      paddingVertical: 2,
-                      borderRadius: 10,
-                      borderWidth: 1,
-                      borderColor: 'rgba(255, 255, 255, 0.1)',
-                    }}
-                  >
-                    <Text style={{ fontSize: 11 }}>{item.reactions[0].emoji}</Text>
+      {/* Messages List or Blocked State */}
+      {isBlocked ? (
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: '#090d16' }}>
+          <View style={{ 
+            backgroundColor: '#1e293b', 
+            padding: 30, 
+            borderRadius: 24, 
+            alignItems: 'center',
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.3,
+            shadowRadius: 8,
+            elevation: 5,
+            width: '85%'
+          }}>
+            <View style={{ 
+              width: 64, height: 64, borderRadius: 32, 
+              backgroundColor: 'rgba(239, 68, 68, 0.1)', 
+              justifyContent: 'center', alignItems: 'center',
+              marginBottom: 16
+            }}>
+              <MaterialIcons name="block" size={32} color="#ef4444" />
+            </View>
+            <Text style={{ color: '#fff', fontSize: 20, fontWeight: 'bold', marginBottom: 12 }}>User Blocked</Text>
+            <Text style={{ color: '#94a3b8', fontSize: 14, textAlign: 'center', lineHeight: 22 }}>
+              Messages are hidden. Unblock this user from their profile to view the conversation and send messages.
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <FlatList
+          inverted
+          data={reversedMessages}
+          keyExtractor={(item) => item._id}
+          contentContainerStyle={{ padding: 16, gap: 14 }}
+          renderItem={({ item, index }) => {
+            const senderId = item?.sender?._id ?? item?.sender;
+            const isMe = senderId === 'me' || senderId === currentUser?._id;
+            const isMissedCall = (item.content ?? '').includes('Missed call') || (item.content ?? '').includes('Missed voice call') || (item.content ?? '').includes('Missed video call');
+
+            const currentDate = new Date(item.createdAt).toDateString();
+            const nextItem = reversedMessages[index + 1];
+            const showDateBadge = !nextItem || new Date(nextItem.createdAt).toDateString() !== currentDate;
+
+            let messageBubble;
+
+            if (isMissedCall) {
+              messageBubble = (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onLongPress={() => setSelectedMessage(item)}
+                  delayLongPress={200}
+                  style={{
+                    alignSelf: isMe ? 'flex-end' : 'flex-start',
+                    backgroundColor: '#0a0f18',
+                    paddingHorizontal: 16, paddingVertical: 12,
+                    borderRadius: 20,
+                    borderWidth: 1, borderColor: '#ef4444',
+                    maxWidth: '82%',
+                    flexDirection: 'column', gap: 6
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <MaterialIcons name="phone-missed" size={18} color="#ef4444" />
+                    <Text style={{ color: '#ef4444', fontSize: 15, fontWeight: '500' }}>{item.content}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={{ color: '#94a3b8', fontSize: 11 }}>
+                      {item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Now'}
+                    </Text>
+                    {isMe && <MaterialIcons name="done-all" size={14} color="#94a3b8" />}
+                  </View>
+                </TouchableOpacity>
+              );
+            } else {
+              messageBubble = (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onLongPress={() => setSelectedMessage(item)}
+                  delayLongPress={200}
+                  style={{
+                    alignSelf: isMe ? 'flex-end' : 'flex-start',
+                    backgroundColor: isMe ? '#4f46e5' : '#1e293b',
+                    paddingHorizontal: 16, paddingVertical: 12,
+                    borderRadius: 20,
+                    borderBottomRightRadius: isMe ? 4 : 20,
+                    borderBottomLeftRadius: !isMe ? 4 : 20,
+                    maxWidth: '82%',
+                    minWidth: 120,
+                    elevation: 2,
+                  }}
+                >
+                  {item.replyTo && (
+                    <View style={{
+                      backgroundColor: 'rgba(0,0,0,0.15)', padding: 8, borderRadius: 8, marginBottom: 8,
+                      borderLeftWidth: 3, borderLeftColor: '#f8fafc'
+                    }}>
+                      <Text style={{ color: '#e2e8f0', fontSize: 11, fontWeight: 'bold', marginBottom: 2 }}>
+                        {item.replyTo.sender === currentUser?._id ? 'You' : otherUser?.name || 'User'}
+                      </Text>
+                      <Text style={{ color: '#cbd5e1', fontSize: 12 }} numberOfLines={1}>{item.replyTo.content}</Text>
+                    </View>
+                  )}
+                  <Text style={{ color: '#f8fafc', fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
+                  
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 4, gap: 4 }}>
+                    <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>
+                      {item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Now'}
+                    </Text>
+                    {isMe && <MaterialIcons name="done-all" size={14} color="rgba(255,255,255,0.6)" />}
+                  </View>
+                  {item.reactions && item.reactions.length > 0 && (
+                    <View style={{
+                        position: 'absolute', bottom: -12, right: isMe ? 12 : undefined, left: !isMe ? 12 : undefined,
+                        backgroundColor: '#1e293b', paddingHorizontal: 6, paddingVertical: 2,
+                        borderRadius: 12, borderWidth: 1, borderColor: '#334155',
+                    }}>
+                      <Text style={{ fontSize: 12 }}>{item.reactions[0].emoji}</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            }
+            
+            return (
+              <View>
+                {messageBubble}
+                {showDateBadge && (
+                  <View style={{ alignItems: 'center', marginTop: 16, marginBottom: 8 }}>
+                    <View style={{ backgroundColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 }}>
+                      <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '600' }}>
+                        {formatDateBadge(item.createdAt)}
+                      </Text>
+                    </View>
                   </View>
                 )}
               </View>
+            );
+          }}
+        />
+      )}
+
+      {/* Typing Indicator */}
+      {typingStatus[chatId as string]?.isTyping && (
+        <View style={{ paddingHorizontal: 20, paddingVertical: 4 }}>
+          <Text style={{ color: '#94a3b8', fontSize: 12, fontStyle: 'italic' }}>
+            {typingStatus[chatId as string]?.userName || 'Someone'} is typing...
+          </Text>
+        </View>
+      )}
+
+      {/* Reply Preview Bar */}
+      {replyingToMessage && (
+        <View style={{
+          backgroundColor: '#1e293b',
+          borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.1)',
+          padding: 12, paddingHorizontal: 16,
+          flexDirection: 'row', alignItems: 'center',
+          justifyContent: 'space-between'
+        }}>
+          <View style={{ borderLeftWidth: 3, borderLeftColor: '#4f46e5', paddingLeft: 10 }}>
+            <Text style={{ color: '#4f46e5', fontSize: 12, fontWeight: 'bold', marginBottom: 2 }}>
+              {replyingToMessage.sender === 'me' || replyingToMessage.sender === 'u1' ? 'You' : otherUser?.name || 'User'}
+            </Text>
+            <Text style={{ color: '#94a3b8', fontSize: 13 }} numberOfLines={1}>
+              {replyingToMessage.content}
+            </Text>
+          </View>
+          <TouchableOpacity onPress={() => setReplyingToMessage(null)} style={{ padding: 4 }}>
+            <MaterialIcons name="close" size={20} color="#94a3b8" />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Input Bar or Blocked Notice */}
+      {isBlocked ? (
+        <View
+          style={{
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+            backgroundColor: 'rgba(15, 23, 42, 0.95)',
+            borderTopWidth: 1,
+            borderTopColor: 'rgba(255, 255, 255, 0.1)',
+          }}
+        >
+          <Text style={{ color: '#94a3b8', fontSize: 14 }}>
+            You cannot message a blocked user.
+          </Text>
+        </View>
+      ) : (
+        <>
+          {typingStatus[chatId as string]?.isTyping && (
+            <View style={{ paddingHorizontal: 16, paddingBottom: 8, backgroundColor: 'rgba(15, 23, 42, 0.85)' }}>
+              <Text style={{ color: '#94a3b8', fontSize: 12, fontStyle: 'italic' }}>
+                {typingStatus[chatId as string]?.userName} is typing...
+              </Text>
             </View>
-          );
+          )}
+          <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            padding: 14,
+            backgroundColor: 'rgba(15, 23, 42, 0.85)',
+            borderTopWidth: 1,
+            borderTopColor: 'rgba(255, 255, 255, 0.1)',
+            gap: 10,
+          }}
+        >
+          {isUploading ? (
+            <View style={{ padding: 8 }}>
+              <ActivityIndicator size="small" color="#0d59f2" />
+            </View>
+          ) : (
+            <TouchableOpacity style={{ padding: 8 }} onPress={handleAttachMedia}>
+              <Text style={{ fontSize: 20 }}>📎</Text>
+            </TouchableOpacity>
+          )}
+          
+          <TextInput
+            ref={inputRef}
+            value={inputContent}
+            onChangeText={handleInputChange}
+            placeholder="Type a message..."
+            placeholderTextColor="#64748b"
+            style={{
+              flex: 1,
+              backgroundColor: 'rgba(255, 255, 255, 0.06)',
+              borderColor: 'rgba(255, 255, 255, 0.12)',
+              borderWidth: 1,
+              borderRadius: 24,
+              paddingHorizontal: 18,
+              paddingVertical: 12,
+              color: '#ffffff',
+              fontSize: 14,
+            }}
+          />
+
+          <TouchableOpacity style={{ padding: 8 }}>
+            <Text style={{ fontSize: 20 }}>😊</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleSendMessage}
+            disabled={!inputContent.trim()}
+            style={{
+              backgroundColor: inputContent.trim() ? '#0d59f2' : 'rgba(13, 89, 242, 0.3)',
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              alignItems: 'center',
+              justifyContent: 'center',
+              shadowColor: '#0d59f2',
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.4,
+              shadowRadius: 10,
+              elevation: 6,
+            }}
+          >
+            <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 18 }}>↑</Text>
+          </TouchableOpacity>
+        </View>
+        </>
+      )}
+      
+      <MessageActionMenu
+        visible={!!selectedMessage}
+        onClose={() => setSelectedMessage(null)}
+        isMyMessage={
+          selectedMessage?.sender === 'me' || 
+          (typeof selectedMessage?.sender === 'object' ? selectedMessage?.sender?._id : selectedMessage?.sender) === currentUser?._id
+        }
+        onAction={async (action) => {
+          const msg = selectedMessage;
+          setSelectedMessage(null);
+          
+          if (action === 'reply') {
+            setReplyingToMessage(msg);
+            setTimeout(() => {
+              inputRef.current?.focus();
+            }, 100);
+          } else if (action === 'copy') {
+            await Clipboard.setStringAsync(msg.content);
+            Alert.alert('Copied', 'Message copied to clipboard');
+          } else if (action === 'delete') {
+            try {
+              await axiosClient.delete(ENDPOINTS.CHAT.DELETE(msg._id));
+              dispatch(messageDeleted({ messageId: msg._id, chatId: chatId as string }));
+            } catch (error) {
+              console.error('Failed to delete message:', error);
+            }
+          } else if (action === 'forward') {
+            setForwardingMessage(msg);
+          } else if (action.startsWith('react:')) {
+            const emoji = action.split(':')[1];
+            try {
+              await axiosClient.post(ENDPOINTS.CHAT.REACT(msg._id), { emoji });
+              dispatch(reactionUpdated({ messageId: msg._id, chatId: chatId as string, reactions: [{ user: 'me', emoji }] }));
+            } catch (error) {
+              console.error('Failed to react to message:', error);
+            }
+          }
         }}
       />
 
-      {/* Input Bar matching glass container design */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          padding: 14,
-          backgroundColor: 'rgba(15, 23, 42, 0.85)',
-          borderTopWidth: 1,
-          borderTopColor: 'rgba(255, 255, 255, 0.1)',
-          gap: 10,
-        }}
-      >
-        <TouchableOpacity style={{ padding: 8 }}>
-          <Text style={{ fontSize: 20 }}>📎</Text>
-        </TouchableOpacity>
-        
-        <TextInput
-          value={inputContent}
-          onChangeText={setInputContent}
-          placeholder="Type a message..."
-          placeholderTextColor="#64748b"
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(255, 255, 255, 0.06)',
-            borderColor: 'rgba(255, 255, 255, 0.12)',
-            borderWidth: 1,
-            borderRadius: 24,
-            paddingHorizontal: 18,
-            paddingVertical: 12,
-            color: '#ffffff',
-            fontSize: 14,
-          }}
-        />
+      {/* Forward Modal */}
+      {forwardingMessage && (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.8)', zIndex: 1000, justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ backgroundColor: '#1e293b', width: '85%', borderRadius: 16, overflow: 'hidden' }}>
+            <View style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)', flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>Forward to...</Text>
+              <TouchableOpacity onPress={() => setForwardingMessage(null)}>
+                <MaterialIcons name="close" size={24} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+            <FlatList
+              data={conversations}
+              keyExtractor={(item: any) => item._id}
+              style={{ maxHeight: 300 }}
+              renderItem={({ item }: any) => (
+                <TouchableOpacity
+                  style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)', flexDirection: 'row', alignItems: 'center', gap: 12 }}
+                  onPress={() => {
+                    dispatch(sendMessage({ chatId: item._id, content: forwardingMessage.content }));
+                    setForwardingMessage(null);
+                    Alert.alert('Forwarded', 'Message forwarded successfully.');
+                  }}
+                >
+                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
+                    <Text style={{ color: '#fff', fontWeight: 'bold' }}>{item.name ? item.name.substring(0,2) : 'U'}</Text>
+                  </View>
+                  <Text style={{ color: '#f8fafc', fontSize: 16 }}>{item.isGroup ? item.name : 'User'}</Text>
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        </View>
+      )}
 
-        <TouchableOpacity style={{ padding: 8 }}>
-          <Text style={{ fontSize: 20 }}>😊</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={handleSendMessage}
-          disabled={!inputContent.trim()}
-          style={{
-            backgroundColor: inputContent.trim() ? '#0d59f2' : 'rgba(13, 89, 242, 0.3)',
-            width: 44,
-            height: 44,
-            borderRadius: 22,
-            alignItems: 'center',
-            justifyContent: 'center',
-            shadowColor: '#0d59f2',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.4,
-            shadowRadius: 10,
-            elevation: 6,
-          }}
-        >
-          <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 18 }}>↑</Text>
-        </TouchableOpacity>
-      </View>
+      <ChatProfilePanel 
+        visible={isProfilePanelVisible}
+        onClose={() => setProfilePanelVisible(false)}
+        user={otherUser}
+        chatId={chatId as string}
+      />
     </KeyboardAvoidingView>
   );
 }

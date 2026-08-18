@@ -14,11 +14,17 @@ import authReducer from '../features/auth/authSlice';
 import chatReducer from '../features/chat/chatSlice';
 import locationReducer from '../features/location/locationSlice';
 import postReducer from '../features/post/postSlice';
+import presenceReducer from '../features/presence/presenceSlice';
+import datingReducer from '../features/dating/datingSlice';
+import friendsReducer from '../features/friends/friendsSlice';
+import vlogReducer from '../features/post/vlogSlice';
+import communityReducer from '../features/community/communitySlice';
+import voiceReducer from '../features/voice/voiceSlice';
 
 const persistConfig = {
   key: 'root',
   storage: AsyncStorage,
-  whitelist: ['auth', 'chat'],
+  whitelist: ['auth', 'chat', 'post', 'location'],
 };
 
 const rootReducer = combineReducers({
@@ -26,6 +32,12 @@ const rootReducer = combineReducers({
   chat: chatReducer,
   location: locationReducer,
   post: postReducer,
+  presence: presenceReducer,
+  dating: datingReducer,
+  friends: friendsReducer,
+  vlog: vlogReducer,
+  community: communityReducer,
+  voice: voiceReducer,
 });
 
 const persistedReducer = persistReducer(persistConfig, rootReducer);
@@ -34,9 +46,8 @@ export const store = configureStore({
   reducer: persistedReducer,
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
-      serializableCheck: {
-        ignoredActions: [FLUSH, REHYDRATE, PAUSE, PERSIST, PURGE, REGISTER],
-      },
+      serializableCheck: false,
+      immutableCheck: false,
     }),
 });
 

@@ -9,7 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { getSecureItem, removeSecureItem } from '../src/core/storage/secureStore';
 import { setCredentials, logout } from '../src/features/auth/authSlice';
 import { socketClient } from '../src/core/socket/socketClient';
-import { API_BASE_URL } from '../src/core/api/endpoints';
+import { API_BASE_URL, ENDPOINTS } from '../src/core/api/endpoints';
 
 function AppInitializer() {
   const dispatch = useDispatch();
@@ -22,7 +22,7 @@ function AppInitializer() {
       if (token) {
         try {
           // Validate token with backend
-          const res = await fetch(`${API_BASE_URL}/auth/me`, {
+          const res = await fetch(`${API_BASE_URL}${ENDPOINTS.AUTH.ME}`, {
             headers: { Authorization: `Bearer ${token}` }
           });
           

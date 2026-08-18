@@ -7,7 +7,8 @@ export const fetchFeed = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const response = await axiosClient.get(ENDPOINTS.POSTS.FEED);
-      return response.data.data || response.data;
+      const data = response.data.data || response.data;
+      return data.posts || data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch feed');
     }

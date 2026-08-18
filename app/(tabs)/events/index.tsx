@@ -39,7 +39,7 @@ export default function EventsDiscoverScreen() {
           </TouchableOpacity>
           <Text style={s.headerTitle}>Events</Text>
         </View>
-        <TouchableOpacity style={s.createBtn} onPress={() => Alert.alert('Coming Soon', 'Event creation coming soon')}>
+        <TouchableOpacity style={s.createBtn} onPress={() => router.push('/events/create' as any)}>
           <MaterialIcons name="add" size={16} color="#ffffff" />
           <Text style={s.createBtnText}>Create</Text>
         </TouchableOpacity>
@@ -62,7 +62,7 @@ export default function EventsDiscoverScreen() {
               style={s.searchInput}
             />
           </View>
-          <TouchableOpacity style={s.filterBtn} onPress={() => Alert.alert('Coming Soon', 'Event creation coming soon')}>
+          <TouchableOpacity style={s.filterBtn} onPress={() => console.log('Filter tapped')}>
             <MaterialIcons name="tune" size={20} color="#cbd5e1" />
           </TouchableOpacity>
         </View>
@@ -71,7 +71,7 @@ export default function EventsDiscoverScreen() {
         {featured && (
         <View>
           <Text style={s.sectionTitle}>This Weekend</Text>
-          <View style={s.featuredCard}>
+          <TouchableOpacity style={s.featuredCard} onPress={() => router.push(`/events/${featured._id}` as any)}>
             <View style={s.imageWrapper}>
               <Image 
                 source={{ uri: featured.imageUrl || 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&q=80&w=800' }}
@@ -91,7 +91,7 @@ export default function EventsDiscoverScreen() {
                 <Text style={s.eventSub}>{featured.location?.address || 'Downtown'} • {new Date(featured.date || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
               </View>
             </View>
-          </View>
+          </TouchableOpacity>
         </View>
         )}
 
@@ -100,7 +100,7 @@ export default function EventsDiscoverScreen() {
           <Text style={s.sectionTitle}>Trending Near You</Text>
           
           {trending.map((ev, i) => (
-          <View key={ev._id || i} style={[s.listCard, { marginBottom: 12 }]}>
+          <TouchableOpacity key={ev._id || i} style={[s.listCard, { marginBottom: 12 }]} onPress={() => router.push(`/events/${ev._id}` as any)}>
             <Image 
               source={{ uri: ev.imageUrl || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&q=80&w=200' }}
               style={s.listImage}
@@ -118,10 +118,10 @@ export default function EventsDiscoverScreen() {
                 <Text style={s.listMetaText}>{ev.attendees?.length || 0} going</Text>
               </View>
             </View>
-            <TouchableOpacity style={s.saveBtn} onPress={() => Alert.alert('Coming Soon', 'Event creation coming soon')}>
+            <TouchableOpacity style={s.saveBtn} onPress={(e) => { e.stopPropagation(); axiosClient.post(ENDPOINTS.EVENTS.RSVP(ev._id)).then(() => Alert.alert('Saved!')).catch(() => Alert.alert('Error')); }}>
               <MaterialIcons name="bookmark-border" size={16} color="#cbd5e1" />
             </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
           ))}
           
         </View>

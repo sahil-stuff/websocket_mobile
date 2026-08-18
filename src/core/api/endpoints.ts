@@ -1,9 +1,11 @@
 /**
  * Centralized API Endpoint Constants for Mobile Client
  */
-// Use your computer's actual Wi-Fi IP address so the physical OnePlus phone can connect
-export const API_BASE_URL = 'http://localhost:4000/api';
-export const SOCKET_SERVER_URL = 'http://localhost:4000';
+import { Platform } from 'react-native';
+
+// Connect to live Render backend
+export const API_BASE_URL = 'https://websocket-chat-app-x7xr.onrender.com/api';
+export const SOCKET_SERVER_URL = 'https://websocket-chat-app-x7xr.onrender.com';
 
 export const ENDPOINTS = {
   UPLOAD: '/upload',
@@ -30,18 +32,28 @@ export const ENDPOINTS = {
     REQUEST: '/friends/request',
     ACCEPT: '/friends/accept',
     REJECT: '/friends/reject',
-    REMOVE: (handle: string) => `/friends/${handle}`,
+    REMOVE: '/friends/remove',
   },
   USERS: {
     PROFILE: (handle: string) => `/users/${handle}`,
+    PROFILE_UPDATE: '/users/profile',
+    SETTINGS: '/users/settings',
     FOLLOW: (id: string) => `/users/${id}/follow`,
     UNFOLLOW: (id: string) => `/users/${id}/unfollow`,
+    BLOCK: (id: string) => `/users/${id}/block`,
+    UNBLOCK: (id: string) => `/users/${id}/block`,
     PUSH_TOKEN: '/users/push-token',
   },
   LOCATION: {
     NEARBY: '/map/data',
     UPDATE: '/location/update',
     GEOFENCES: '/geofences',
+  },
+  MAP: {
+    ROUTE: '/map/route',
+  },
+
+  SEARCH: {
     PLACES: '/places',
     ROUTING: '/routing/plan',
   },
@@ -61,9 +73,13 @@ export const ENDPOINTS = {
     FEED: '/posts/feed',
     CREATE: '/posts',
     LIKE: (id: string) => `/posts/${id}/like`,
+    COMMENTS: (postId: string) => `/posts/${postId}/comments`,
+    COMMENT_LIKE: (postId: string, commentId: string) => `/posts/${postId}/comments/${commentId}/like`,
+    COMMENT_REPLY: (postId: string, commentId: string) => `/posts/${postId}/comments/${commentId}/reply`,
   },
   STORIES: {
     GET_ALL: '/stories',
+    ACTIVE: '/stories/active',
     CREATE: '/stories',
     VIEW: '/stories/:id/view',
     DELETE: '/stories/:id'
@@ -84,16 +100,31 @@ export const ENDPOINTS = {
   },
   MEETINGS: {
     LIST: '/meetings',
+    CREATE: '/meetings',
     DETAIL: (id: string) => `/meetings/${id}`,
+    UPDATE: (id: string) => `/meetings/${id}`,
+    DELETE: (id: string) => `/meetings/${id}`,
     JOIN: (id: string) => `/meetings/${id}/join`,
+    LEAVE: (id: string) => `/meetings/${id}/leave`,
+    END: (id: string) => `/meetings/${id}/end`,
+    PARTICIPANTS: (id: string) => `/meetings/${id}/participants`,
+    INVITE: (id: string) => `/meetings/${id}/invite`,
+    RECORDING_START: (id: string) => `/meetings/${id}/recording/start`,
+    RECORDING_STOP: (id: string) => `/meetings/${id}/recording/stop`,
   },
   VLOGS: {
     FEED: '/vlogs',
+    CREATE: '/vlogs',
   },
   BUSINESS: {
     LIST: '/business',
   },
   VOICE: {
     LIST: '/voice-channels',
+    ACTIVE: '/voice-channels/active',
+    CREATE: '/voice-channels',
+    DETAIL: (id: string) => `/voice-channels/${id}`,
+    JOIN: (id: string) => `/voice-channels/${id}/join`,
+    LEAVE: (id: string) => `/voice-channels/${id}/leave`,
   }
 };

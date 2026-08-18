@@ -1,12 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, TextInput,
-  ActivityIndicator, StyleSheet, Platform, StatusBar
+  ActivityIndicator, StyleSheet, Platform, StatusBar, Image, Modal, Alert
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
-import { fetchConversations } from '../../../src/features/chat/chatSlice';
+import { fetchConversations, messageReceived } from '../../../src/features/chat/chatSlice';
+import { SOCKET_SERVER_URL, ENDPOINTS } from '../../../src/core/api/endpoints';
+import { socketClient } from '../../../src/core/socket/socketClient';
+import { axiosClient } from '../../../src/core/api/axiosClient';
+import { usePresence } from '../../../src/hooks/usePresence';
 
 const FILTERS = ['All Messages', 'Unread', 'Groups', 'Direct'];
 
@@ -15,15 +19,69 @@ export default function ChatListScreen() {
   const dispatch = useDispatch<any>();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('All Messages');
+  const [showNewChat, setShowNewChat] = useState(false);
+  const [friends, setFriends] = useState<any[]>([]);
+  const [friendsLoading, setFriendsLoading] = useState(false);
 
   const { conversations, isLoading, error } = useSelector((state: any) => state.chat);
+  const currentUser = useSelector((state: any) => state.auth.user);
+  const { isOnline } = usePresence();
 
   useEffect(() => {
     dispatch(fetchConversations());
+
+    const socket = socketClient.getSocket();
+    if (!socket) return;
+
+    const onNewMessage = (data: any) => {
+      const msg = data.message ?? data;
+      const chatId = data.chatId ?? msg.chat;
+      if (chatId) {
+        dispatch(messageReceived({ chatId, message: msg }));
+        dispatch(fetchConversations()); // refresh last message preview
+      }
+    };
+    socket.on('chat:message', onNewMessage);
+    return () => { socket.off('chat:message', onNewMessage); };
   }, [dispatch]);
 
+  const openNewChat = async () => {
+    setShowNewChat(true);
+    setFriendsLoading(true);
+    try {
+      const res = await axiosClient.get(ENDPOINTS.FRIENDS.ALL);
+      setFriends(res.data.data || res.data || []);
+    } catch {
+      Alert.alert('Error', 'Could not load friends');
+    } finally {
+      setFriendsLoading(false);
+    }
+  };
+
+  const startChat = async (userId: string) => {
+    try {
+      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { recipientId: userId });
+      const chatId = res.data.data?._id || res.data._id || res.data.chatId;
+      setShowNewChat(false);
+      if (chatId) router.push(`/(tabs)/chats/${chatId}` as any);
+    } catch {
+      Alert.alert('Error', 'Could not start conversation');
+    }
+  };
+
+  const getFullAvatarUrl = (path: string) => {
+    if (!path) return null;
+    if (path.startsWith('http')) return path;
+    return `${SOCKET_SERVER_URL}/${path}`;
+  };
+
+  const getOtherUser = (participants: any[]) => {
+    if (!participants) return {};
+    return participants.find((p: any) => p._id !== currentUser?._id) || participants[0] || {};
+  };
+
   const filtered = (conversations || []).filter((c: any) => {
-    const otherUser = c.participants?.[0] || {};
+    const otherUser = getOtherUser(c.participants);
     const name = (c.name || otherUser.name || '').toLowerCase();
     const matchSearch = name.includes(searchQuery.toLowerCase());
     const isGroup = c.isGroup || c.type === 'group';
@@ -43,7 +101,7 @@ export default function ChatListScreen() {
 
   const getName = (item: any) => {
     if (item.isGroup || item.type === 'group') return item.name || 'Group Chat';
-    return item.participants?.[0]?.name || 'Unknown User';
+    return getOtherUser(item.participants).name || 'Unknown User';
   };
 
   const getInitials = (name: string) => name ? name.substring(0, 2).toUpperCase() : 'U';
@@ -51,19 +109,67 @@ export default function ChatListScreen() {
   return (
     <View style={s.root}>
       <View style={s.header}>
-        <Text style={s.title}>Messages</Text>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <TouchableOpacity 
-            style={s.editBtn}
-            onPress={() => router.push('/(tabs)/friends' as any)}
-          >
-            <MaterialIcons name="people" size={18} color="#ffffff" />
-          </TouchableOpacity>
-          <TouchableOpacity style={s.editBtn}>
-            <MaterialIcons name="edit" size={18} color="#ffffff" />
-          </TouchableOpacity>
+        <TouchableOpacity style={s.headerIconBtn} onPress={() => router.back()}>
+          <Feather name="arrow-left" size={24} color="#e2e8f0" />
+        </TouchableOpacity>
+        <View style={s.headerUserSection}>
+          <View style={s.headerAvatarWrap}>
+            {currentUser?.avatar ? (
+              <Image source={{ uri: getFullAvatarUrl(currentUser.avatar) }} style={s.headerAvatar} />
+            ) : (
+              <View style={[s.headerAvatar, { backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }]}>
+                <Text style={{ color: '#fff', fontWeight: 'bold' }}>{getInitials(currentUser?.name)}</Text>
+              </View>
+            )}
+            <View style={s.headerOnlineDot} />
+          </View>
+          <Text style={s.headerUserName}>{currentUser?.name || 'User'}</Text>
         </View>
+        <TouchableOpacity style={s.headerIconBtn} onPress={() => router.push('/(tabs)/index' as any)}>
+          <Feather name="home" size={24} color="#94a3b8" />
+        </TouchableOpacity>
+        <TouchableOpacity style={s.headerIconBtn} onPress={openNewChat}>
+          <Feather name="edit" size={22} color="#3b82f6" />
+        </TouchableOpacity>
       </View>
+
+      {/* New Chat Modal */}
+      <Modal visible={showNewChat} animationType="slide" transparent onRequestClose={() => setShowNewChat(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: '#0f1524', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '70%' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>New Conversation</Text>
+              <TouchableOpacity onPress={() => setShowNewChat(false)}>
+                <Feather name="x" size={24} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+            {friendsLoading ? (
+              <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 20 }} />
+            ) : (
+              <FlatList
+                data={friends}
+                keyExtractor={(item) => item._id}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    onPress={() => startChat(item._id)}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
+                  >
+                    <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
+                      <Text style={{ color: '#fff', fontWeight: 'bold' }}>{(item.name || item.username || 'U').substring(0, 2).toUpperCase()}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: '#fff', fontWeight: 'bold' }}>{item.name || item.username}</Text>
+                      <Text style={{ color: '#64748b', fontSize: 12 }}>@{item.handle || item.username}</Text>
+                    </View>
+                    {isOnline(item._id) && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#22c55e' }} />}
+                  </TouchableOpacity>
+                )}
+                ListEmptyComponent={<Text style={{ color: '#64748b', textAlign: 'center', marginTop: 20 }}>No friends found</Text>}
+              />
+            )}
+          </View>
+        </View>
+      </Modal>
 
       <View style={s.content}>
         {/* Search */}
@@ -83,22 +189,7 @@ export default function ChatListScreen() {
           )}
         </View>
 
-        {/* Filter Chips */}
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          data={FILTERS}
-          keyExtractor={(f) => f}
-          style={s.chipRow}
-          renderItem={({ item: f }) => (
-            <TouchableOpacity
-              onPress={() => setActiveFilter(f)}
-              style={[s.chip, activeFilter === f && s.chipActive]}
-            >
-              <Text style={[s.chipText, activeFilter === f && s.chipTextActive]}>{f}</Text>
-            </TouchableOpacity>
-          )}
-        />
+        {/* Removed Filter Chips to match WebApp minimal design */}
 
         {/* States */}
         {isLoading && <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 40 }} />}
@@ -114,54 +205,58 @@ export default function ChatListScreen() {
         {/* Conversations List */}
         {!isLoading && (
           <FlatList
-            data={filtered}
+            data={filtered.filter(c => !(c.isGroup || c.type === 'group'))}
             keyExtractor={(item) => item._id}
-            contentContainerStyle={{ gap: 8, paddingBottom: 100 }}
+            contentContainerStyle={{ paddingBottom: 20 }}
             renderItem={({ item, index }) => {
               const name = getName(item);
-              const isGroup = item.isGroup || item.type === 'group';
-              const isOnline = item.participants?.[0]?.isOnline || false;
+              const otherUser = getOtherUser(item.participants);
+              const userOnline = isOnline(otherUser?._id);
               const [c1, c2] = getAvatarColors(index);
-
               return (
-                <TouchableOpacity
-                  onPress={() => router.push(`/(tabs)/chats/${item._id}` as any)}
-                  style={s.convRow}
-                >
+                <TouchableOpacity onPress={() => router.push(`/(tabs)/chats/${item._id}` as any)} style={s.convRow}>
                   <View style={s.convAvatarWrap}>
-                    <View style={[s.convAvatar, { backgroundColor: c1 }]}>
-                      <Text style={s.convAvatarText}>{getInitials(name)}</Text>
-                    </View>
-                    {isOnline && !isGroup && <View style={s.onlineDot} />}
-                    {isGroup && (
-                      <View style={s.groupBadge}>
-                        <MaterialIcons name="group" size={8} color="#ffffff" />
+                    {otherUser?.avatar ? (
+                      <Image source={{ uri: getFullAvatarUrl(otherUser.avatar) }} style={s.convAvatarImage} />
+                    ) : (
+                      <View style={[s.convAvatar, { backgroundColor: c1 }]}>
+                        <Text style={s.convAvatarText}>{getInitials(name)}</Text>
                       </View>
                     )}
+                    {userOnline && <View style={s.onlineDot} />}
                   </View>
-
                   <View style={s.convBody}>
-                    <View style={s.convTopRow}>
-                      <Text style={s.convName} numberOfLines={1}>{name}</Text>
-                      <Text style={s.convTime}>
-                        {item.lastMessageAt
-                          ? new Date(item.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                          : ''}
-                      </Text>
-                    </View>
+                    <Text style={s.convName} numberOfLines={1}>{name}</Text>
                     <Text style={s.convPreview} numberOfLines={1}>
-                      {item.lastMessage?.content || 'No messages yet'}
+                      {item.lastMessage?.content || 'Message'}
                     </Text>
                   </View>
-
-                  {item.unreadCount > 0 && (
-                    <View style={s.unreadBadge}>
-                      <Text style={s.unreadText}>{item.unreadCount}</Text>
-                    </View>
-                  )}
+                  <Text style={s.convTime}>
+                    {item.lastMessageAt
+                      ? new Date(item.lastMessageAt).toLocaleDateString([], { day: '2-digit', month: '2-digit', year: 'numeric' })
+                      : 'Just now'}
+                  </Text>
                 </TouchableOpacity>
               );
             }}
+            ListFooterComponent={
+              <View style={{ marginTop: 20 }}>
+                <Text style={s.sectionHeader}>GROUP CHATS</Text>
+                {filtered.filter(c => c.isGroup || c.type === 'group').map(item => (
+                  <TouchableOpacity key={item._id} onPress={() => router.push(`/(tabs)/chats/${item._id}` as any)} style={s.convRow}>
+                    <View style={s.convAvatarWrap}>
+                      <View style={s.groupIconWrap}>
+                        <MaterialIcons name="group" size={24} color="#d946ef" />
+                      </View>
+                    </View>
+                    <View style={s.convBody}>
+                      <Text style={s.convName} numberOfLines={1}>{item.name}</Text>
+                      <Text style={s.convPreview} numberOfLines={1}>{item.participants?.length || 0} members</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            }
           />
         )}
       </View>
@@ -169,72 +264,65 @@ export default function ChatListScreen() {
   );
 }
 
-const GLASS = {
-  backgroundColor: 'rgba(15, 23, 42, 0.75)',
-  borderWidth: 1,
-  borderColor: 'rgba(255, 255, 255, 0.1)',
-};
-
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#090d16' },
+  root: { flex: 1, backgroundColor: '#0f1524' },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 18, paddingBottom: 14,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 8 : 8,
-    backgroundColor: '#090d16',
+    paddingHorizontal: 16, paddingBottom: 16,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 12,
+    backgroundColor: '#161c2d',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.05)',
   },
-  title: { fontSize: 22, fontWeight: 'bold', color: '#ffffff' },
-  editBtn: {
-    width: 38, height: 38, borderRadius: 19,
-    backgroundColor: '#1d4ed8', alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#3b82f6', shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4, shadowRadius: 8, elevation: 6,
+  headerIconBtn: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.05)',
+    justifyContent: 'center', alignItems: 'center',
   },
-  content: { flex: 1, paddingHorizontal: 16, gap: 12 },
+  headerUserSection: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerAvatarWrap: { position: 'relative' },
+  headerAvatar: { width: 44, height: 44, borderRadius: 22 },
+  headerOnlineDot: {
+    position: 'absolute', bottom: 0, right: 0, width: 12, height: 12,
+    borderRadius: 6, backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#161c2d',
+  },
+  headerUserName: { color: '#f8fafc', fontSize: 18, fontWeight: 'bold' },
+  content: { flex: 1, paddingHorizontal: 16 },
   searchBar: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    ...GLASS, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10,
+    backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: 20, 
+    paddingHorizontal: 16, paddingVertical: 12,
+    marginVertical: 16,
   },
-  searchInput: { flex: 1, color: '#ffffff', fontSize: 13 },
-  chipRow: { flexGrow: 0 },
-  chip: {
-    paddingHorizontal: 14, paddingVertical: 7, borderRadius: 14,
-    marginRight: 8, ...GLASS,
-  },
-  chipActive: { backgroundColor: '#1d4ed8', borderColor: '#3b82f6' },
-  chipText: { fontSize: 12, fontWeight: '600', color: '#64748b' },
-  chipTextActive: { color: '#ffffff' },
+  searchInput: { flex: 1, color: '#f8fafc', fontSize: 15 },
   convRow: {
     flexDirection: 'row', alignItems: 'center',
-    ...GLASS, borderRadius: 20, padding: 12, gap: 12,
+    paddingVertical: 12, gap: 16,
   },
   convAvatarWrap: { position: 'relative' },
+  convAvatarImage: { width: 56, height: 56, borderRadius: 28 },
   convAvatar: {
-    width: 50, height: 50, borderRadius: 25,
+    width: 56, height: 56, borderRadius: 28,
     alignItems: 'center', justifyContent: 'center',
   },
-  convAvatarText: { color: '#ffffff', fontWeight: 'bold', fontSize: 16 },
+  convAvatarText: { color: '#ffffff', fontWeight: 'bold', fontSize: 18 },
   onlineDot: {
-    position: 'absolute', bottom: 1, right: 1,
-    width: 13, height: 13, borderRadius: 7,
-    backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#090d16',
+    position: 'absolute', bottom: 2, right: 2,
+    width: 14, height: 14, borderRadius: 7,
+    backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#0f1524',
   },
-  groupBadge: {
-    position: 'absolute', bottom: 0, right: 0,
-    width: 16, height: 16, borderRadius: 8,
-    backgroundColor: '#6366f1', borderWidth: 2, borderColor: '#090d16',
+  groupIconWrap: {
+    width: 56, height: 56, borderRadius: 28,
+    backgroundColor: 'rgba(217, 70, 239, 0.15)',
     alignItems: 'center', justifyContent: 'center',
   },
-  convBody: { flex: 1 },
-  convTopRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  convName: { color: '#ffffff', fontWeight: 'bold', fontSize: 14, flex: 1 },
-  convTime: { color: '#475569', fontSize: 11 },
-  convPreview: { color: '#94a3b8', fontSize: 13 },
-  unreadBadge: {
-    backgroundColor: '#1d4ed8', borderRadius: 12,
-    width: 22, height: 22, alignItems: 'center', justifyContent: 'center',
+  convBody: { flex: 1, justifyContent: 'center', gap: 4 },
+  convName: { color: '#f8fafc', fontWeight: 'bold', fontSize: 16 },
+  convTime: { color: '#64748b', fontSize: 12 },
+  convPreview: { color: '#94a3b8', fontSize: 14 },
+  sectionHeader: {
+    color: '#64748b', fontSize: 12, fontWeight: 'bold', 
+    letterSpacing: 1, marginBottom: 12, marginTop: 10,
   },
-  unreadText: { color: '#ffffff', fontSize: 10, fontWeight: 'bold' },
   errorText: { color: '#f43f5e', textAlign: 'center', marginTop: 20 },
   emptyState: { alignItems: 'center', marginTop: 60, gap: 8 },
   emptyTitle: { color: '#475569', fontSize: 15, fontWeight: 'bold' },

@@ -1,38 +1,39 @@
 import React from 'react';
-import { View, Text } from 'react-native';
-import { colors } from '../../theme/tokens';
-import { PresenceDot } from './PresenceDot';
+import { View, Image, StyleSheet, ViewProps } from 'react-native';
+import { theme } from '../../theme/tokens';
 
-interface AvatarProps {
-  name: string;
+export interface AvatarProps extends ViewProps {
+  source?: any;
   size?: number;
-  isOnline?: boolean;
 }
 
-export function Avatar({ name, size = 48, isOnline = false }: AvatarProps) {
-  const initials = name ? name.substring(0, 2).toUpperCase() : 'US';
-
+export const Avatar: React.FC<AvatarProps> = ({ source, size = 48, style, ...props }) => {
   return (
-    <View style={{ width: size, height: size, position: 'relative' }}>
-      <View
-        style={{
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: colors.accent.primary,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text style={{ color: colors.text.primary, fontWeight: 'bold', fontSize: size * 0.38 }}>
-          {initials}
-        </Text>
-      </View>
-      {isOnline && (
-        <View style={{ position: 'absolute', bottom: 0, right: 0 }}>
-          <PresenceDot size={12} />
-        </View>
+    <View style={[styles.container, { width: size, height: size, borderRadius: size / 2 }, style]} {...props}>
+      {source ? (
+        <Image source={source} style={[styles.image, { borderRadius: size / 2 }]} />
+      ) : (
+        <View style={[styles.placeholder, { borderRadius: size / 2 }]} />
       )}
     </View>
   );
-}
+};
+
+const styles = StyleSheet.create({
+  container: {
+    backgroundColor: theme.colors.bg.surfaceRaised,
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  placeholder: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: theme.colors.bg.glassBorder,
+  },
+});

@@ -5,58 +5,63 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
+import { useDispatch, useSelector } from 'react-redux';
+import { RootState, AppDispatch } from '../../../src/store';
+import { 
+  fetchFriends, fetchFriendRequests, fetchSuggestions, 
+  sendFriendRequest, acceptFriendRequest, rejectFriendRequest 
+} from '../../../src/features/friends/friendsSlice';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { socketClient } from '../../../src/core/socket/socketClient';
+import { usePresence } from '../../../src/hooks/usePresence';
 
 const TABS = ['All Friends', 'Requests', 'Suggestions'];
 const { width } = Dimensions.get('window');
 
 export default function FriendsScreen() {
   const router = useRouter();
+  const dispatch = useDispatch<AppDispatch>();
   const [activeTab, setActiveTab] = useState('All Friends');
   const [searchQuery, setSearchQuery] = useState('');
   
-  const [friends, setFriends] = useState<any[]>([]);
-  const [requests, setRequests] = useState<any[]>([]);
-  const [suggestions, setSuggestions] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { friendsList, friendRequests, suggestions, loading } = useSelector((state: RootState) => state.friends);
+  const { isOnline } = usePresence();
 
   useEffect(() => {
     fetchData();
+    // Request presence data for friends
+    socketClient.getSocket()?.emit('presence:friends');
   }, [activeTab]);
 
   const fetchData = async () => {
-    try {
-      setLoading(true);
-      if (activeTab === 'All Friends') {
-        const res = await axiosClient.get(ENDPOINTS.FRIENDS.ALL);
-        setFriends(res.data.data?.friends || res.data.friends || res.data.data || res.data || []);
-      } else if (activeTab === 'Requests') {
-        const res = await axiosClient.get(ENDPOINTS.FRIENDS.REQUESTS);
-        setRequests(res.data.data?.requests || res.data.requests || res.data.data || res.data || []);
-      } else {
-        // Mock suggestions since it's not implemented on the backend yet
-        setSuggestions([]);
-      }
-    } catch (err) {
-      console.error('Error fetching friends data:', err);
-    } finally {
-      setLoading(false);
+    if (activeTab === 'All Friends') {
+      dispatch(fetchFriends());
+    } else if (activeTab === 'Requests') {
+      dispatch(fetchFriendRequests());
+    } else {
+      dispatch(fetchSuggestions());
     }
   };
 
   const handleAction = async (endpoint: string, userId: string) => {
     try {
-      await axiosClient.post(endpoint, { userId });
+      if (activeTab === 'Requests' && endpoint === ENDPOINTS.FRIENDS.ACCEPT) {
+        await dispatch(acceptFriendRequest(userId)).unwrap();
+      } else if (activeTab === 'Requests' && endpoint === ENDPOINTS.FRIENDS.REJECT) {
+        await dispatch(rejectFriendRequest(userId)).unwrap();
+      } else if (activeTab === 'Suggestions') {
+        await dispatch(sendFriendRequest(userId)).unwrap();
+      }
       fetchData(); // Refresh list
     } catch (err) {
       console.error('Action failed:', err);
     }
   };
 
-  const handleRemove = async (userId: string) => {
+  const handleRemove = async (friendHandle: string) => {
     try {
-      await axiosClient.delete(ENDPOINTS.FRIENDS.REMOVE(userId));
+      await axiosClient.post(ENDPOINTS.FRIENDS.REMOVE, { friendHandle });
       fetchData(); // Refresh list
     } catch (err) {
       console.error('Remove failed:', err);
@@ -76,11 +81,15 @@ export default function FriendsScreen() {
     }
   };
 
-  const currentList = activeTab === 'All Friends' ? friends : activeTab === 'Requests' ? requests : suggestions;
-  const filteredList = currentList.filter(u => 
-    (u?.name?.toLowerCase() || '').includes(searchQuery.toLowerCase()) ||
-    (u?.handle?.toLowerCase() || '').includes(searchQuery.toLowerCase())
-  );
+  const currentList = activeTab === 'All Friends' ? friendsList : activeTab === 'Requests' ? friendRequests : suggestions;
+  const filteredList = currentList.filter(u => {
+    const target = activeTab === 'Requests' ? (u as any).requester : u;
+    return (
+      (target?.name?.toLowerCase() || '').includes(searchQuery.toLowerCase()) ||
+      (target?.handle?.toLowerCase() || '').includes(searchQuery.toLowerCase()) ||
+      (target?.username?.toLowerCase() || '').includes(searchQuery.toLowerCase())
+    );
+  });
 
   return (
     <SafeAreaView style={s.root}>
@@ -122,30 +131,49 @@ export default function FriendsScreen() {
           data={filteredList}
           keyExtractor={(item, idx) => `${item?._id || 'friend'}-${idx}`}
           contentContainerStyle={s.listContent}
-          renderItem={({ item }) => (
+          ListHeaderComponent={activeTab === 'All Friends' && filteredList.filter(f => isOnline(f._id)).length > 0 ? (
+            <View style={{ marginBottom: 12 }}>
+              <Text style={{ color: '#22c55e', fontSize: 12, fontWeight: 'bold', marginBottom: 8 }}>
+                🟢 ONLINE NOW ({filteredList.filter(f => isOnline(f._id)).length})
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {filteredList.filter(f => isOnline(f._id)).map(f => (
+                  <View key={f._id} style={{ alignItems: 'center', gap: 4 }}>
+                    <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#1d4ed8', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#22c55e' }}>
+                      <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{(f.name || 'U').substring(0, 2).toUpperCase()}</Text>
+                    </View>
+                    <Text style={{ color: '#94a3b8', fontSize: 10 }} numberOfLines={1}>{f.name?.split(' ')[0] || 'User'}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+          renderItem={({ item }) => {
+            const target = activeTab === 'Requests' ? (item as any).requester : item;
+            return (
             <TouchableOpacity 
               style={s.userCard}
-              onPress={() => router.push(`/(tabs)/profile/${item?.handle || item?._id}` as any)}
+              onPress={() => router.push(`/(tabs)/profile/${target?.handle || target?._id}` as any)}
             >
               <View style={s.avatarWrap}>
                 <View style={s.avatar}>
-                  <Text style={s.avatarText}>{item?.name ? item?.name?.substring(0, 2).toUpperCase() : 'U'}</Text>
+                  <Text style={s.avatarText}>{target?.name ? target?.name?.substring(0, 2).toUpperCase() : 'U'}</Text>
                 </View>
-                {item?.isOnline && <View style={s.onlineDot} />}
+                {(isOnline(target?._id) || target?.isOnline) && <View style={s.onlineDot} />}
               </View>
               
               <View style={s.userInfo}>
-                <Text style={s.userName}>{item?.name}</Text>
-                <Text style={s.userHandle}>@{item?.handle || item?.username}</Text>
+                <Text style={s.userName}>{target?.name}</Text>
+                <Text style={s.userHandle}>@{target?.handle || target?.username}</Text>
               </View>
 
               <View style={s.actionsRow}>
                 {activeTab === 'All Friends' && (
                   <>
-                    <TouchableOpacity style={s.iconBtn} onPress={() => handleRemove(item?.handle || item?._id)}>
+                    <TouchableOpacity style={s.iconBtn} onPress={() => handleRemove(target?.handle || target?._id)}>
                       <MaterialIcons name="person-remove" size={16} color="#ef4444" />
                     </TouchableOpacity>
-                    <TouchableOpacity style={s.primaryBtn} onPress={() => handleMessage(item?._id)}>
+                    <TouchableOpacity style={s.primaryBtn} onPress={() => handleMessage(target?._id)}>
                       <MaterialIcons name="chat" size={14} color="#ffffff" />
                       <Text style={s.primaryBtnText}>Message</Text>
                     </TouchableOpacity>
@@ -162,14 +190,15 @@ export default function FriendsScreen() {
                   </>
                 )}
                 {activeTab === 'Suggestions' && (
-                  <TouchableOpacity style={s.primaryBtn} onPress={() => handleAction(ENDPOINTS.FRIENDS.REQUEST, item?._id)}>
+                  <TouchableOpacity style={s.primaryBtn} onPress={() => handleAction(ENDPOINTS.FRIENDS.REQUEST, target?._id)}>
                     <MaterialIcons name="person-add" size={14} color="#ffffff" />
                     <Text style={s.primaryBtnText}>Add</Text>
                   </TouchableOpacity>
                 )}
               </View>
             </TouchableOpacity>
-          )}
+            );
+          }}
           ListEmptyComponent={() => (
             <View style={s.emptyBox}>
               <MaterialIcons name="people-outline" size={40} color="#334155" />

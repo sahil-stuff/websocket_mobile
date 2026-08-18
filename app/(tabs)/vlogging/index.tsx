@@ -1,17 +1,20 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Dimensions, Platform, Alert } from 'react-native';
-import { Camera, CameraType } from 'expo-camera';
+import { CameraView, Camera } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { uploadMedia } from '../../../src/core/api/uploadMedia';
+import { axiosClient } from '../../../src/core/api/axiosClient';
+import { ENDPOINTS } from '../../../src/core/api/endpoints';
 
 export default function VloggingScreen() {
   const router = useRouter();
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-  const [type, setType] = useState(CameraType.front);
+  const [type, setType] = useState<'front' | 'back'>('front');
   const [activeFilter, setActiveFilter] = useState('none');
-  const cameraRef = useRef<Camera>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const cameraRef = useRef<CameraView>(null);
 
   useEffect(() => {
     (async () => {
@@ -29,7 +32,7 @@ export default function VloggingScreen() {
   ];
 
   const toggleCameraType = () => {
-    setType(current => (current === CameraType.back ? CameraType.front : CameraType.back));
+    setType(current => (current === 'back' ? 'front' : 'back'));
   };
 
   const pickImage = async () => {
@@ -51,19 +54,28 @@ export default function VloggingScreen() {
     }
   };
 
-  const takePicture = async () => {
+  const toggleRecording = async () => {
     if (cameraRef.current) {
-      try {
-        const photo = await cameraRef.current.takePictureAsync();
-        console.log('Photo taken:', photo.uri);
+      if (isRecording) {
+        setIsRecording(false);
+        cameraRef.current.stopRecording();
+      } else {
         try {
-          await uploadMedia(photo.uri);
-          Alert.alert('Success', 'Photo uploaded successfully!');
-        } catch (uploadError: any) {
-          Alert.alert('Error', uploadError.message || 'Upload failed');
+          setIsRecording(true);
+          const video = await cameraRef.current.recordAsync();
+          if (video) {
+            console.log('Video taken:', video.uri);
+            const uploadRes = await uploadMedia(video.uri);
+            await axiosClient.post(ENDPOINTS.VLOGS.CREATE, {
+              videoUrl: uploadRes,
+              description: 'My new vlog!'
+            });
+            Alert.alert('Success', 'Vlog uploaded successfully!');
+          }
+        } catch (e: any) {
+          setIsRecording(false);
+          Alert.alert('Error', e.message || 'Recording failed');
         }
-      } catch (e) {
-        console.error(e);
       }
     }
   };
@@ -86,10 +98,10 @@ export default function VloggingScreen() {
       </View>
 
       <View style={s.cameraContainer}>
-        <Camera style={s.camera} type={type} ref={cameraRef}>
+        <CameraView style={s.camera} facing={type} ref={cameraRef} mode="video">
           {/* Apply CSS filter mock overlay */}
           <View style={[s.filterOverlay, { backgroundColor: currentFilterColor }]} />
-        </Camera>
+        </CameraView>
       </View>
 
       <View style={s.bottomControls}>
@@ -116,8 +128,8 @@ export default function VloggingScreen() {
             <MaterialIcons name="photo-library" size={28} color="#fff" />
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={takePicture} style={s.captureBtnOuter}>
-            <View style={s.captureBtnInner} />
+          <TouchableOpacity onPress={toggleRecording} style={[s.captureBtnOuter, isRecording && { borderColor: 'red' }]}>
+            <View style={[s.captureBtnInner, isRecording && { backgroundColor: 'red' }]} />
           </TouchableOpacity>
 
           <TouchableOpacity onPress={toggleCameraType} style={s.secondaryBtn}>

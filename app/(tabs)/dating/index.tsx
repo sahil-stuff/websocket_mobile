@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, TouchableOpacity, ImageBackground, Image,
+  View, Text, TouchableOpacity,
   StyleSheet, Platform, StatusBar, Dimensions, ActivityIndicator
 } from 'react-native';
+import { Image, ImageBackground } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { axiosClient } from '../../../src/core/api/axiosClient';
@@ -35,6 +36,27 @@ export default function DatingDiscoverScreen() {
 
   const topProfile = profiles.length > 0 ? profiles[0] : null;
 
+  const handleSwipe = async (action: 'like' | 'pass', isSuperLike = false) => {
+    if (!topProfile) return;
+    
+    const targetId = topProfile._id;
+    const profileToRevert = topProfile;
+    // Optimistic UI update
+    setProfiles(prev => prev.slice(1));
+    
+    try {
+      if (action === 'like') {
+        await axiosClient.post(`${ENDPOINTS.DATING.SWIPE}/like/${targetId}`, { isSuperLike });
+      } else {
+        await axiosClient.post(`${ENDPOINTS.DATING.SWIPE}/pass/${targetId}`);
+      }
+    } catch (error) {
+      console.error('Failed to swipe', error);
+      // Revert optimism
+      setProfiles(prev => [profileToRevert, ...prev]);
+    }
+  };
+
   return (
     <View style={s.root}>
       <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
@@ -47,8 +69,8 @@ export default function DatingDiscoverScreen() {
           </TouchableOpacity>
           <Text style={s.headerTitle}>Discover</Text>
         </View>
-        <TouchableOpacity style={s.iconBtn}>
-          <MaterialIcons name="tune" size={20} color="#ec4899" />
+        <TouchableOpacity style={s.iconBtn} onPress={() => router.push('/(tabs)/dating/matches' as any)}>
+          <MaterialIcons name="forum" size={20} color="#ec4899" />
         </TouchableOpacity>
       </View>
 
@@ -93,19 +115,19 @@ export default function DatingDiscoverScreen() {
 
           {/* Action Buttons */}
           <View style={s.actionRow}>
-            <TouchableOpacity style={s.actionBtnSmall}>
+            <TouchableOpacity style={s.actionBtnSmall} onPress={() => {}}>
               <MaterialIcons name="undo" size={24} color="#eab308" />
             </TouchableOpacity>
             
-            <TouchableOpacity style={s.actionBtnLarge}>
+            <TouchableOpacity style={s.actionBtnLarge} onPress={() => handleSwipe('pass')}>
               <MaterialIcons name="close" size={32} color="#ef4444" />
             </TouchableOpacity>
             
-            <TouchableOpacity style={s.actionBtnLarge}>
+            <TouchableOpacity style={s.actionBtnLarge} onPress={() => handleSwipe('like')}>
               <MaterialIcons name="favorite" size={32} color="#3b82f6" />
             </TouchableOpacity>
             
-            <TouchableOpacity style={s.actionBtnSmall}>
+            <TouchableOpacity style={s.actionBtnSmall} onPress={() => handleSwipe('like', true)}>
               <MaterialIcons name="star" size={24} color="#a855f7" />
             </TouchableOpacity>
           </View>
@@ -195,5 +217,36 @@ const s = StyleSheet.create({
     backgroundColor: '#ec4899',
     alignItems: 'center', justifyContent: 'center',
     shadowColor: '#ec4899', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.6, shadowRadius: 16, elevation: 12
+  },
+  cardContainer: {
+    flex: 1, paddingHorizontal: 16, paddingBottom: 100,
+  },
+  card: {
+    flex: 1, borderRadius: 24, overflow: 'hidden',
+  },
+  cardImage: {
+    flex: 1, justifyContent: 'flex-end',
+  },
+  gradientOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  cardInfo: {
+    padding: 20, gap: 6, zIndex: 10,
+  },
+  onlineDot: {
+    width: 8, height: 8, borderRadius: 4, backgroundColor: '#34d399',
+  },
+  onlineText: {
+    color: '#34d399', fontSize: 10, fontWeight: 'bold', letterSpacing: 1,
+  },
+  nameText: {
+    color: '#ffffff', fontSize: 28, fontWeight: 'bold',
+  },
+  metaRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+  },
+  metaText: {
+    color: '#cbd5e1', fontSize: 14,
   }
 });

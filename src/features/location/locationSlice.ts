@@ -36,6 +36,18 @@ const initialState: LocationState = {
   error: null,
 };
 
+export const updateLocation = createAsyncThunk(
+  'location/updateLocation',
+  async ({ latitude, longitude, accuracy }: { latitude: number; longitude: number; accuracy: number }, { rejectWithValue }) => {
+    try {
+      const response = await axiosClient.post(ENDPOINTS.LOCATION.UPDATE, { latitude, longitude, accuracy });
+      return response.data;
+    } catch (error: any) {
+      return rejectWithValue(error.response?.data?.message || 'Failed to update location');
+    }
+  }
+);
+
 export const fetchNearbyPlaces = createAsyncThunk(
   'location/fetchNearbyPlaces',
   async (params: { lat: number, lng: number }, { rejectWithValue }) => {
