@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { theme } from '../../src/theme/tokens';
-import { axiosClient } from '../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { authApi } from '../../src/services/api';
 import { MaterialIcons } from '@expo/vector-icons';
 
 const GENDER_OPTIONS = ['Male', 'Female', 'Other'];
@@ -49,7 +48,7 @@ export default function RegisterScreen() {
 
     try {
       setLoading(true);
-      const res = await axiosClient.post(ENDPOINTS.AUTH.REGISTER, {
+      const res = await authApi.register({
         name: form.name,
         handle: form.handle,
         email: form.email,
@@ -61,8 +60,31 @@ export default function RegisterScreen() {
           { question: form.securityQuestion2, answer: form.securityAnswer2 },
         ]
       });
-      // WebApp navigates directly to root (Home) without OTP
-      router.push('/(auth)/otp-verify' as any);
+      
+      // Backend returns tokens directly - store them and go to main app
+      const { user, token, refreshToken } = res.data.data || res.data;
+      
+      // Store tokens
+      const { setSecureItem } = await import('../../src/core/storage/secureStore');
+      await setSecureItem('accessToken', token);
+      if (refreshToken) {
+        await setSecureItem('refreshToken', refreshToken);
+      }
+      
+      // Set credentials in Redux
+      const { setCredentials } = await import('../../src/features/auth/authSlice');
+      const store = (await import('../../src/store')).store;
+      store.dispatch(setCredentials({ user, token }));
+      
+      // Connect socket
+      const { socketClient } = await import('../../src/core/socket/socketClient');
+      const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
+      const { store: reduxStore } = await import('../../src/store');
+      socketClient.connect(token);
+      registerSocketEventBus(reduxStore);
+      
+      // Navigate directly to main tabs (Home)
+      router.replace('/(tabs)' as any);
     } catch (err: any) {
       Alert.alert("Registration Failed", err?.response?.data?.message || err.message);
     } finally {

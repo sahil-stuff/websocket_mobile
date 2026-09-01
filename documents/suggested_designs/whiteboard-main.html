@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Whiteboard Canvas - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #0d141f; border-radius: 28px; overflow: hidden; min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: #fff; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #fff; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #fff; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #fff; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .canvas-area { flex: 1; position: relative; background: #0f1623; }
+    .canvas-area canvas { width: 100%; height: 100%; touch-action: none; display: block; }
+    .canvas-bg { position: absolute; inset: 0; background-image: linear-gradient(rgba(13,89,242,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(13,89,242,0.03) 1px, transparent 1px); background-size: 40px 40px; }
+    .top-bar { position: absolute; top: 12px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: center; z-index: 10; }
+    .top-left { display: flex; align-items: center; gap: 12px; }
+    .top-btn { width: 44px; height: 44px; border-radius: 22px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(10px); border: 1px solid #1e2a3a; display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; }
+    .title { font-size: 18px; font-weight: 700; }
+    .connection-status { display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(10px); border: 1px solid #1e2a3a; border-radius: 20px; font-size: 12px; font-weight: 600; }
+    .connection-status .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .connection-status.connected .dot { background: #10b981; box-shadow: 0 0 8px #10b981; }
+    .connection-status.connecting .dot { background: #f59e0b; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .top-right { display: flex; gap: 8px; }
+    .user-color { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #fff; }
+    .left-toolbar { position: absolute; top: 80px; left: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 10; }
+    .tool-btn { width: 48px; height: 48px; border-radius: 14px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(10px); border: 1px solid #1e2a3a; display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; transition: all 0.2s; }
+    .tool-btn.active { background: #0d59f2; border-color: #0d59f2; box-shadow: 0 0 16px rgba(13, 89, 242, 0.4); }
+    .tool-btn.eraser.active { background: #ef4444; border-color: #ef4444; }
+    .tool-btn.shape.active { background: #10b981; border-color: #10b981; }
+    .tool-btn.sticky.active { background: #f59e0b; border-color: #f59e0b; color: #000; }
+    .tool-btn.pan.active { background: #8b5cf6; border-color: #8b5cf6; }
+    .bottom-toolbar { position: absolute; bottom: 0; left: 0; right: 0; padding: 16px 20px 34px; background: linear-gradient(180deg, transparent 0%, rgba(15,22,35,0.95) 30%, #0f1623 100%); z-index: 10; }
+    .color-palette { display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; }
+    .color-btn { width: 32px; height: 32px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; transition: all 0.2s; }
+    .color-btn.active { border-color: #fff; transform: scale(1.2); box-shadow: 0 0 0 3px rgba(13, 89, 242, 0.3); }
+    .tool-options { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+    .size-row { display: flex; gap: 12px; justify-content: center; }
+    .size-btn { width: 40px; height: 40px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid #1e2a3a; display: flex; align-items: center; justify-content: center; font-weight: 600; color: #fff; font-size: 12px; }
+    .size-btn.active { background: #0d59f2; border-color: #0d59f2; }
+    .action-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .action-btn { padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 600; border: none; }
+    .action-btn.primary { background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; }
+    .action-btn.secondary { background: rgba(255,255,255,0.05); color: #fff; border: 1px solid #1e2a3a; }
+    .action-btn.danger { background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .status-bar-bottom { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; background: rgba(15, 22, 35, 0.9); backdrop-filter: blur(20px); border: 1px solid #1e2a3a; border-radius: 24px; padding: 8px 16px; z-index: 10; }
+    .status-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #a0aec0; }
+    .status-item .dot { width: 6px; height: 6px; border-radius: 50%; background: #10b981; }
+    .participants-bar { position: absolute; top: 80px; right: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 10; }
+    .participant-avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #0d59f2, #7c3aed); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 12px; color: #fff; border: 2px solid #0f1623; }
+    .participant-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <div class="canvas-area"><div class="canvas-bg"></div><canvas id="wbCanvas"></canvas>
+        <div class="top-bar">
+          <div class="top-left"><button class="top-btn" aria-label="Close">✕</button><span class="title">Design Session</span></div>
+          <div class="connection-status connected"><span class="dot"></span><span>Connected</span></div>
+          <div class="top-right"><div class="user-color" style="background: #ec4899;"></div></div>
+        </div>
+        <div class="left-toolbar" role="radiogroup" aria-label="Tools">
+          <button class="tool-btn active" aria-label="Select" role="radio" aria-checked="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="M13 13l6 6"/></svg></button>
+          <button class="tool-btn" aria-label="Pan" role="radio" aria-checked="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/></svg></button>
+          <button class="tool-btn" aria-label="Pen" role="radio" aria-checked="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg></button>
+          <button class="tool-btn" aria-label="Text" role="radio" aria-checked="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></button>
+          <button class="tool-btn shape" aria-label="Shapes" role="radio" aria-checked="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></button>
+          <button class="tool-btn sticky" aria-label="Sticky Note" role="radio" aria-checked="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><polyline points="17 3 17 9 23 9"/></svg></button>
+          <button class="tool-btn eraser" aria-label="Eraser" role="radio" aria-checked="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20H7c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h13a2 2 0 0 1 2 2v13c0 1.1-.9 2-2 2v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2c0-1.1.9-2 2-2"/><path d="M19 19v-8.3"/></svg></button>
+          <button class="tool-btn pan" aria-label="Pan" role="radio" aria-checked="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></button>
+        </div>
+        <div class="participants-bar">
+          <div class="participant-avatar"><img src="https://i.pravatar.cc/40?u=1"></div>
+          <div class="participant-avatar"><img src="https://i.pravatar.cc/40?u=2"></div>
+          <div class="participant-avatar"><img src="https://i.pravatar.cc/40?u=3"></div>
+          <div class="participant-avatar" style="background: #3a4455; color: #6b7c93;">+3</div>
+        </div>
+        <div class="bottom-toolbar">
+          <div class="color-palette" role="radiogroup" aria-label="Colors">
+            <button class="color-btn active" style="background: #000000;" role="radio" aria-checked="true" aria-label="Black"></button>
+            <button class="color-btn" style="background: #ef4444;" role="radio" aria-checked="false" aria-label="Red"></button>
+            <button class="color-btn" style="background: #f59e0b;" role="radio" aria-checked="false" aria-label="Amber"></button>
+            <button class="color-btn" style="background: #10b981;" role="radio" aria-checked="false" aria-label="Green"></button>
+            <button class="color-btn" style="background: #3b82f6;" role="radio" aria-checked="false" aria-label="Blue"></button>
+            <button class="color-btn" style="background: #ec4899;" role="radio" aria-checked="false" aria-label="Pink"></button>
+            <button class="color-btn" style="background: #8b5cf6;" role="radio" aria-checked="false" aria-label="Purple"></button>
+            <button class="color-btn" style="background: #06b6d4;" role="radio" aria-checked="false" aria-label="Cyan"></button>
+            <button class="color-btn" style="background: #fff; border-color: #3a4455;" role="radio" aria-checked="false" aria-label="White"></button>
+          </div>
+          <div class="tool-options">
+            <div class="size-row" role="radiogroup" aria-label="Brush size">
+              <button class="size-btn active" role="radio" aria-checked="true" aria-label="Small">2px</button>
+              <button class="size-btn" role="radio" aria-checked="false" aria-label="Medium">5px</button>
+              <button class="size-btn" role="radio" aria-checked="false" aria-label="Large">10px</button>
+              <button class="size-btn" role="radio" aria-checked="false" aria-label="X-Large">20px</button>
+            </div>
+            <div class="action-row">
+              <button class="action-btn danger" aria-label="Clear canvas">Clear</button>
+              <button class="action-btn secondary" aria-label="Undo">Undo</button>
+              <button class="action-btn secondary" aria-label="Redo">Redo</button>
+              <button class="action-btn primary" aria-label="Invite">Invite</button>
+            </div>
+          </div>
+        </div>
+        <div class="status-bar-bottom">
+          <div class="status-item"><span class="dot"></span><span>3 users</span></div>
+          <div class="status-item"><span>📐</span><span>1920×1080</span></div>
+          <div class="status-item"><span>🔍</span><span>100%</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('wbCanvas');
+    const ctx = canvas.getContext('2d');
+    let isDrawing = false;
+    let currentColor = '#000000';
+    let currentSize = 2;
+    let currentTool = 'select';
+    
+    function resizeCanvas() {
+      canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+      canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    
+    function draw(e) {
+      if (!isDrawing || currentTool !== 'pen') return;
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX || e.touches[0].clientX) - rect.left;
+      const y = (e.clientY || e.touches[0].clientY) - rect.top;
+      
+      ctx.lineWidth = currentSize;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = currentColor;
+      ctx.globalCompositeOperation = 'source-over';
+      
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+    }
+    
+    function startDrawing(e) {
+      if (currentTool !== 'pen') return;
+      isDrawing = true;
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX || e.touches[0].clientX) - rect.left;
+      const y = (e.clientY || e.touches[0].clientY) - rect.top;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+    }
+    
+    function stopDrawing() { isDrawing = false; }
+    
+    canvas.addEventListener('mousedown', startDrawing);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', stopDrawing);
+    canvas.addEventListener('mouseleave', stopDrawing);
+    canvas.addEventListener('touchstart', startDrawing, { passive: false });
+    canvas.addEventListener('touchmove', draw, { passive: false });
+    canvas.addEventListener('touchend', stopDrawing);
+    
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTool = btn.getAttribute('aria-label').toLowerCase();
+      });
+    });
+    
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentColor = btn.style.background;
+      });
+    });
+    
+    document.querySelectorAll('.size-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentSize = parseInt(btn.textContent);
+      });
+    });
+  </script>
+</body>
+</html>

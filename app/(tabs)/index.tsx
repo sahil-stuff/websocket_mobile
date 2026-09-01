@@ -4,7 +4,7 @@ import {
   StyleSheet, ActivityIndicator, Modal, FlatList,
   SafeAreaView, Platform, StatusBar, Alert, Image
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { fetchFeed } from '../../src/features/post/postSlice';
@@ -34,34 +34,38 @@ export default function HomeScreen() {
   const [storyGroups, setStoryGroups] = useState<any[]>([]);
   const { isOnline } = usePresence();
 
+  const fetchStories = async () => {
+    try {
+      const response = await axiosClient.get(ENDPOINTS.STORIES.GET_ALL);
+      const storiesData = response.data?.stories || response.data?.data?.stories || [];
+      if (Array.isArray(storiesData)) {
+        const groups: any[] = [];
+        storiesData.forEach((st: any) => {
+          if (!st?.user?._id) return;
+          let group = groups.find(g => g.user._id === st.user._id);
+          if (!group) {
+            group = { user: st.user, stories: [] };
+            groups.push(group);
+          }
+          group.stories.push(st);
+        });
+        setStoryGroups(groups);
+      } else {
+        setStoryGroups([]);
+      }
+    } catch (err) {
+      console.error('Failed to fetch stories', err);
+    }
+  };
+
+  // Refresh stories every time this screen comes into focus (e.g. after creating a story)
+  useFocusEffect(
+    React.useCallback(() => { fetchStories(); }, [])
+  );
+
   useEffect(() => {
     dispatch(fetchFeed());
-    const fetchStories = async () => {
-      try {
-        const response = await axiosClient.get(ENDPOINTS.STORIES.GET_ALL);
-        const storiesData = response.data?.stories || response.data?.data?.stories || [];
-        
-        if (Array.isArray(storiesData)) {
-          const groups: any[] = [];
-          storiesData.forEach((st: any) => {
-            if (!st?.user?._id) return;
-            let group = groups.find(g => g.user._id === st.user._id);
-            if (!group) {
-              group = { user: st.user, stories: [] };
-              groups.push(group);
-            }
-            group.stories.push(st);
-          });
-          setStoryGroups(groups);
-        } else {
-          setStoryGroups([]);
-        }
-      } catch (err) {
-        console.error('Failed to fetch stories', err);
-      }
-    };
-    fetchStories();
-
+    // Only fetch feed on mount; stories are handled by useFocusEffect above
     const socket = socketClient.getSocket();
     if (socket) {
       socket.on('presence:update', (data: any) => {
@@ -271,6 +275,36 @@ export default function HomeScreen() {
           </View>
         </View>
 
+        {/* App Hub / Services */}
+        <View style={s.card}>
+          <View style={s.cardTitleRow}>
+            <MaterialIcons name="apps" size={16} color="#3b82f6" />
+            <Text style={s.cardTitle}>App Hub</Text>
+          </View>
+          <View style={s.servicesGrid}>
+            <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/voice' as any)}>
+              <View style={[s.serviceIconBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
+                <MaterialIcons name="headset-mic" size={24} color="#ef4444" />
+              </View>
+              <Text style={s.serviceLabel}>Voice Channels</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/meetings' as any)}>
+              <View style={[s.serviceIconBox, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
+                <MaterialIcons name="videocam" size={24} color="#3b82f6" />
+              </View>
+              <Text style={s.serviceLabel}>Meetings</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/communities' as any)}>
+              <View style={[s.serviceIconBox, { backgroundColor: 'rgba(34, 197, 94, 0.15)' }]}>
+                <MaterialIcons name="groups" size={24} color="#22c55e" />
+              </View>
+              <Text style={s.serviceLabel}>Communities</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {/* Live Feed */}
         <View style={s.cardHeader}>
           <View style={s.cardTitleRow}>
@@ -281,41 +315,55 @@ export default function HomeScreen() {
 
         {feedLoading ? (
           <ActivityIndicator size="small" color="#3b82f6" style={{ marginTop: 12 }} />
-        ) : feed.length === 0 ? (
-          <Text style={s.emptyText}>No posts yet.</Text>
         ) : (
-          feed.map((post: any) => (
-            <View key={post._id} style={s.postCard}>
-              <View style={s.postHead}>
-                <View style={s.userListLeft}>
-                  <View style={[s.smallAvatar, { backgroundColor: '#3b82f6' }]}>
-                    <Text style={s.smallAvatarText}>
-                      {post.author?.name ? initials(post.author.name) : 'U'}
-                    </Text>
+          <FlatList
+            data={feed}
+            scrollEnabled={false}
+            keyExtractor={(item) => item.id || item._id}
+            ListEmptyComponent={() => (
+              <View style={s.glassEmptyState}>
+                <MaterialIcons name="dynamic-feed" size={44} color="#3b82f6" />
+                <Text style={s.emptyTitle}>No posts yet</Text>
+                <Text style={s.emptySubtitle}>Be the first to share something with the community</Text>
+                <TouchableOpacity style={s.emptyActionBtn} onPress={() => dispatch(fetchFeed())}>
+                  <MaterialIcons name="refresh" size={16} color="#ffffff" />
+                  <Text style={s.emptyActionText}>Refresh Feed</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            renderItem={({ item: post }) => (
+              <View style={[s.postCard, { marginBottom: 10 }]}>
+                <View style={s.postHead}>
+                  <View style={s.userListLeft}>
+                    <View style={[s.smallAvatar, { backgroundColor: '#3b82f6' }]}>
+                      <Text style={s.smallAvatarText}>
+                        {post.author?.name ? initials(post.author.name) : 'U'}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text style={s.userListName}>{post.author?.name || 'Unknown'}</Text>
+                      <Text style={s.postTime}>{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</Text>
+                    </View>
                   </View>
-                  <View>
-                    <Text style={s.userListName}>{post.author?.name || 'Unknown'}</Text>
-                    <Text style={s.postTime}>{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</Text>
-                  </View>
+                  <Feather name="more-horizontal" size={18} color="#475569" />
                 </View>
-                <Feather name="more-horizontal" size={18} color="#475569" />
+                <Text style={s.postBody}>{post.content || ''}</Text>
+                <View style={s.postActions}>
+                  <TouchableOpacity style={s.postActionBtn}>
+                    <Feather name="heart" size={14} color="#64748b" />
+                    <Text style={s.postActionText}>{post.likes?.length || 0}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.postActionBtn}>
+                    <Feather name="message-circle" size={14} color="#64748b" />
+                    <Text style={s.postActionText}>{post.comments?.length || 0}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.postActionBtn}>
+                    <Feather name="share-2" size={14} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
               </View>
-              <Text style={s.postBody}>{post.content || ''}</Text>
-              <View style={s.postActions}>
-                <TouchableOpacity style={s.postActionBtn}>
-                  <Feather name="heart" size={14} color="#64748b" />
-                  <Text style={s.postActionText}>{post.likes?.length || 0}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.postActionBtn}>
-                  <Feather name="message-circle" size={14} color="#64748b" />
-                  <Text style={s.postActionText}>{post.comments?.length || 0}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.postActionBtn}>
-                  <Feather name="share-2" size={14} color="#64748b" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))
+            )}
+          />
         )}
         <View style={{ height: 100 }} />
       </ScrollView>
@@ -496,6 +544,27 @@ const s = StyleSheet.create({
   userListName: { fontSize: 12, fontWeight: '600', color: '#e2e8f0' },
   onlineText: { fontSize: 10, color: '#22c55e', fontWeight: 'bold' },
   emptyText: { color: '#475569', fontSize: 12, textAlign: 'center', paddingVertical: 8 },
+  glassEmptyState: {
+    ...GLASS,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    marginTop: 10,
+  },
+  emptyTitle: { color: '#f8fafc', fontSize: 16, fontWeight: 'bold' },
+  emptySubtitle: { color: '#94a3b8', fontSize: 13, textAlign: 'center', marginBottom: 8 },
+  emptyActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#3b82f6',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  emptyActionText: { color: '#ffffff', fontSize: 13, fontWeight: 'bold' },
   grid2: { flexDirection: 'row', gap: 12 },
   gridCard: { flex: 1, gap: 6 },
   gridLabel: { fontSize: 11, color: '#64748b', fontWeight: '600' },

@@ -8,6 +8,15 @@ export interface User {
   handle?: string;
   avatar?: string;
   blockedUsers?: string[];
+  theme?: 'light' | 'dark';
+  notificationSettings?: {
+    push?: boolean;
+    email?: boolean;
+  };
+  privacySettings?: {
+    profileVisibility?: 'public' | 'private';
+    showMessagePreview?: boolean;
+  };
 }
 
 interface AuthState {
@@ -59,8 +68,13 @@ export const authSlice = createSlice({
       state.error = action.payload;
       state.isLoading = false;
     },
+    tokenExpired: (state) => {
+      state.user = null;
+      state.token = null;
+      state.isAuthenticated = false;
+    },
   },
 });
 
-export const { setCredentials, logout, updateUser, setLoading, setError } = authSlice.actions;
+export const { setCredentials, logout, updateUser, setLoading, setError, tokenExpired } = authSlice.actions;
 export default authSlice.reducer;

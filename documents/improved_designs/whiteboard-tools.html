@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Whiteboard Tool Settings - WebSocket Mobile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #080c14;
+      --bg-elevated: #0d131d;
+      --surface: #111926;
+      --surface-hover: #162032;
+      --border: #1e2a3a;
+      --border-light: #2a3a4f;
+      --primary: #0d59f2;
+      --primary-dim: rgba(13, 89, 242, 0.15);
+      --secondary: #7c3aed;
+      --accent: #ec4899;
+      --accent-dim: rgba(236, 72, 153, 0.15);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f0f3f8;
+      --text-muted: #8b9cb3;
+      --text-dim: #5a6d85;
+      --shadow-glow: 0 0 24px rgba(13, 89, 242, 0.25);
+      --radius-full: 9999px;
+      --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @media (prefers-color-scheme: light) { :root { --bg: #f8fafc; --bg-elevated: #ffffff; --surface: #f1f5f9; --surface-hover: #e2e8f0; --border: #e2e8f0; --text: #0f172a; --text-muted: #64748b; --text-dim: #94a3b8; } }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { font-size: 16px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .screen { width: 375px; margin: 0 auto; background: var(--bg); min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: white; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: white; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid white; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: white; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: var(--success); border-radius: 2px; width: 72%; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .header .btn { padding: 8px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; border: none; }
+    .header .btn.secondary { background: rgba(255,255,255,0.1); color: white; }
+    .content { flex: 1; overflow-y: auto; padding: 20px; }
+    .section { margin-bottom: 32px; }
+    .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .section-header h2 { font-size: 18px; font-weight: 700; }
+    .tool-category { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+    .category-title { font-size: 14px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px; }
+    .tool-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .tool-item { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; text-align: center; transition: all 150ms; }
+    .tool-item:hover { border-color: var(--primary); background: var(--primary-dim); transform: translateY(-2px); }
+    .tool-icon { width: 48px; height: 48px; border-radius: 12px; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+    .tool-icon.pen { background: linear-gradient(135deg, #8b5cf6, #a855f7); }
+    .tool-icon.eraser { background: linear-gradient(135deg, var(--danger), #f97316); }
+    .tool-icon.shape { background: linear-gradient(135deg, var(--success), #34d399); }
+    .tool-icon.sticky { background: linear-gradient(135deg, var(--warning), #fbbf24); }
+    .tool-icon.text { background: linear-gradient(135deg, var(--primary), var(--secondary)); }
+    .tool-icon.select { background: linear-gradient(135deg, #3b82f6, #60a5fa); }
+    .tool-icon.pan { background: linear-gradient(135deg, #8b5cf6, #a855f7); }
+    .tool-icon.image { background: linear-gradient(135deg, var(--accent), #f43f5e); }
+    .tool-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    .tool-desc { font-size: 11px; color: var(--text-muted); }
+    .settings-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--border); }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-info { flex: 1; }
+    .setting-name { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+    .setting-desc { font-size: 12px; color: var(--text-muted); }
+    .toggle { width: 52px; height: 28px; background: var(--border); border-radius: 14px; position: relative; border: none; }
+    .toggle.active { background: linear-gradient(135deg, var(--primary), var(--secondary)); }
+    .toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; background: white; border-radius: 50%; box-shadow: 0 2px 6px rgba(0,0,0,0.2); transition: transform 0.2s; }
+    .toggle.active::after { transform: translateX(24px); }
+    .slider-row { padding: 16px 0; }
+    .slider-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+    .slider-row input { width: 100%; -webkit-appearance: none; height: 4px; border-radius: 2px; background: var(--border); outline: none; }
+    .slider-row input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); cursor: pointer; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: var(--text-muted); font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="screen">
+    <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level" style="width: 72%"></div></div></div></div>
+    <header class="header"><h1>Tool Settings</h1><button class="btn secondary" aria-label="Done">Done</button></header>
+    <div class="content">
+      <div class="section"><div class="section-header"><h2>Drawing Tools</h2></div>
+        <div class="tool-category">
+          <div class="category-title">Primary Tools</div>
+          <div class="tool-grid">
+            <div class="tool-item"><div class="tool-icon pen"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="2"/></svg></div><div class="tool-name">Pen</div><div class="tool-desc">Freehand drawing</div></div>
+            <div class="tool-item"><div class="tool-icon eraser"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20H7c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h13a2 2 0 0 1 2 2v13c0 1.1-.9 2-2 2v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2c0-1.1.9-2 2-2"/><path d="M19 19v-8.3"/></svg></div><div class="tool-name">Eraser</div><div class="tool-desc">Remove strokes</div></div>
+            <div class="tool-item"><div class="tool-icon shape"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></div><div class="tool-name">Shapes</div><div class="tool-desc">Rect, circle, arrow</div></div>
+            <div class="tool-item"><div class="tool-icon sticky"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><polyline points="17 3 17 9 23 9"/></svg></div><div class="tool-name">Sticky</div><div class="tool-desc">Notes & annotations</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="section"><div class="section-header"><h2>Navigation & Text</h2></div>
+        <div class="tool-category">
+          <div class="category-title">Canvas Navigation</div>
+          <div class="tool-grid">
+            <div class="tool-item"><div class="tool-icon select"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="M13 13l6 6"/></svg></div><div class="tool-name">Select</div><div class="tool-desc">Move & resize objects</div></div>
+            <div class="tool-item"><div class="tool-icon pan"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div><div class="tool-name">Pan</div><div class="tool-desc">Navigate canvas</div></div>
+            <div class="tool-item"><div class="tool-icon text"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg></div><div class="tool-name">Text</div><div class="tool-desc">Add text boxes</div></div>
+            <div class="tool-item"><div class="tool-icon image"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div><div class="tool-name">Image</div><div class="tool-desc">Upload images</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="section"><div class="section-header"><h2>Pen Settings</h2></div>
+        <div class="settings-panel">
+          <div class="setting-row"><div class="setting-info"><div class="setting-name">Pressure Sensitivity</div><div class="setting-desc">Vary stroke width with pressure</div></div><button class="toggle active" aria-label="Pressure sensitivity enabled"></button></div>
+          <div class="setting-row"><div class="setting-info"><div class="setting-name">Smoothing</div><div class="setting-desc">Auto-smooth drawn paths</div></div><button class="toggle active" aria-label="Smoothing enabled"></button></div>
+          <div class="setting-row"><div class="setting-info"><div class="setting-name">Snap to Grid</div><div class="setting-desc">Align strokes to grid</div></div><button class="toggle" aria-label="Snap to grid disabled"></button></div>
+          <div class="slider-row"><div class="setting-info"><div class="setting-name">Default Brush Size</div><div class="setting-desc">Base size for new strokes</div></div></div><input type="range" min="1" max="50" value="5" oninput="document.getElementById('brushSizeVal').textContent = this.value + 'px'"><div class="slider-label"><span>1px</span><span id="brushSizeVal">5px</span><span>50px</span></div>
+          <div class="slider-row" style="margin-top: 16px;"><div class="setting-info"><div class="setting-name">Smoothing Level</div><div class="setting-desc">Higher = smoother curves</div></div></div><input type="range" min="0" max="100" value="50" oninput="document.getElementById('smoothVal').textContent = this.value + '%'"><div class="slider-label"><span>0%</span><span id="smoothVal">50%</span><span>100%</span></div>
+        </div>
+      </div>
+      <div class="section"><div class="section-header"><h2>Eraser Settings</h2></div>
+        <div class="settings-panel">
+          <div class="slider-row"><div class="setting-info"><div class="setting-name">Eraser Size</div><div class="setting-desc">Width of eraser tool</div></div></div><input type="range" min="5" max="100" value="30" oninput="document.getElementById('eraserSizeVal').textContent = this.value + 'px'"><div class="slider-label"><span>5px</span><span id="eraserSizeVal">30px</span><span>100px</span></div>
+          <div class="setting-row" style="margin-top: 16px;"><div class="setting-info"><div class="setting-name">Erase Whole Strokes</div><div class="setting-desc">Tap to delete entire path</div></div><button class="toggle" aria-label="Erase whole strokes disabled"></button></div>
+          <div class="setting-row"><div class="setting-info"><div class="setting-name">Object Eraser</div><div class="setting-desc">Tap to remove entire objects</div></div><button class="toggle active" aria-label="Object eraser enabled"></button></div>
+        </div>
+      </div>
+      <div class="section"><div class="section-header"><h2>Canvas Settings</h2></div>
+        <div class="settings-panel">
+          <div class="setting-row"><div class="setting-info"><div class="setting-name">Grid</div><div class="setting-desc">Show alignment grid</div></div><button class="toggle" aria-label="Grid disabled"></button></div>
+          <div class="setting-row"><div class="setting-info"><div class="setting-name">Background</div><div class="setting-desc">Canvas background color</div></div><button class="btn secondary" style="padding: 8px 16px; font-size: 13px;">Choose</button></div>
+          <div class="setting-row"><div class="setting-info"><div class="setting-name">Auto-save</div><div class="setting-desc">Automatically save changes</div></div><button class="toggle active" aria-label="Auto-save enabled"></button></div>
+          <div class="setting-row"><div class="setting-info"><div class="setting-name">Collaboration Cursors</div><div class="setting-desc">Show other users' cursors</div></div><button class="toggle active" aria-label="Collaboration cursors enabled"></button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

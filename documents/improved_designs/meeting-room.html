@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Meeting Room - WebSocket Mobile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #080c14;
+      --bg-elevated: #0d131d;
+      --surface: #111926;
+      --surface-hover: #162032;
+      --border: #1e2a3a;
+      --border-light: #2a3a4f;
+      --primary: #0d59f2;
+      --primary-dim: rgba(13, 89, 242, 0.15);
+      --secondary: #7c3aed;
+      --accent: #ec4899;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f0f3f8;
+      --text-muted: #8b9cb3;
+      --text-dim: #5a6d85;
+      --shadow-glow: 0 0 24px rgba(13, 89, 242, 0.25);
+      --radius-full: 9999px;
+      --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @media (prefers-color-scheme: light) { :root { --bg: #f8fafc; --bg-elevated: #ffffff; --surface: #f1f5f9; --surface-hover: #e2e8f0; --border: #e2e8f0; --text: #0f172a; --text-muted: #64748b; --text-dim: #94a3b8; } }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { font-size: 16px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .screen { width: 375px; margin: 0 auto; background: var(--bg); min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: white; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: white; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid white; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: white; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: var(--success); border-radius: 2px; width: 72%; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .header-btn { width: 40px; height: 40px; border-radius: 8px; background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; font-size: 18px; color: white; border: none; }
+    .meeting-title { font-size: 18px; font-weight: 700; flex: 1; text-align: center; }
+    .header-right { display: flex; gap: 8px; }
+    .video-grid { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px; overflow-y: auto; }
+    .video-tile { background: var(--surface); border-radius: 16px; overflow: hidden; position: relative; min-height: 200px; }
+    .video-tile.large { grid-column: span 2; }
+    .video-tile video { width: 100%; height: 100%; object-fit: cover; }
+    .video-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--surface); color: var(--text-muted); }
+    .video-placeholder .avatar { width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--secondary)); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 28px; color: white; margin-bottom: 12px; }
+    .video-placeholder .name { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
+    .video-placeholder .status { font-size: 12px; color: var(--success); }
+    .video-overlay { position: absolute; bottom: 8px; left: 8px; right: 8px; background: rgba(0,0,0,0.5); border-radius: 8px; padding: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+    .controls { display: flex; justify-content: center; align-items: center; gap: 16px; padding: 20px; background: var(--surface); border-top: 1px solid var(--border); }
+    .ctrl-btn { width: 52px; height: 52px; border-radius: 26px; background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; font-size: 22px; color: white; border: none; transition: all 0.2s; }
+    .ctrl-btn.off { background: var(--danger); }
+    .ctrl-btn.leave { width: 60px; height: 60px; border-radius: 30px; background: var(--danger); font-size: 24px; }
+    .bottom-bar { display: flex; gap: 16px; padding: 16px; background: var(--surface); border-top: 1px solid var(--border); }
+    .bar-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: rgba(255,255,255,0.05); border-radius: 12px; font-size: 11px; font-weight: 600; color: var(--text-muted); border: none; }
+    .bar-btn.active { color: var(--primary); background: var(--primary-dim); }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; justify-content: flex-end; z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+    .modal-overlay.open { opacity: 1; pointer-events: auto; }
+    .modal { width: 280px; height: 100%; background: var(--surface); padding: 24px; overflow-y: auto; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .modal-title { font-size: 18px; font-weight: 700; }
+    .modal-close { width: 40px; height: 40px; border-radius: 8px; background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; font-size: 18px; color: white; border: none; }
+    .participant { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 8px; background: rgba(255,255,255,0.05); border-radius: 12px; }
+    .participant-avatar { width: 40px; height: 40px; border-radius: 20px; background: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; color: white; }
+    .participant-info { flex: 1; }
+    .participant-name { font-weight: 600; font-size: 14px; }
+    .participant-role { font-size: 12px; color: var(--text-muted); }
+    .participant-action { width: 36px; height: 36px; border-radius: 8px; background: rgba(239, 68, 68, 0.1); color: var(--danger); display: flex; align-items: center; justify-content: center; border: none; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: var(--text-muted); font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="screen">
+    <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level" style="width: 72%"></div></div></div></div>
+    <header class="header"><div class="header-left"><button class="header-btn" aria-label="Back">←</button><span class="meeting-title">Design Review</span></div><div class="header-right"><button class="header-btn" aria-label="More" id="moreBtn">⋯</button><button class="header-btn" aria-label="Participants" id="participantsBtn">👥</button></div></header>
+    <div class="video-grid" id="videoGrid">
+      <div class="video-tile large"><div class="video-placeholder"><div class="avatar">YOU</div><div class="name">You (Host)</div><div class="status">🎥 On · 🎤 On</div></div><div class="video-overlay">Screen Sharing</div></div>
+      <div class="video-tile"><div class="video-placeholder"><div class="avatar">SC</div><div class="name">Sarah Chen</div><div class="status">🎥 On · 🎤 Muted</div></div></div>
+      <div class="video-tile"><div class="video-placeholder"><div class="avatar">MJ</div><div class="name">Marcus Johnson</div><div class="status">🎥 Off · 🎤 On</div></div></div>
+      <div class="video-tile"><div class="video-placeholder"><div class="avatar">EP</div><div class="name">Emily Park</div><div class="status">🎥 On · 🎤 On</div></div></div>
+    </div>
+    <div class="controls">
+      <button class="ctrl-btn" aria-label="Mute" id="muteBtn">🎤</button>
+      <button class="ctrl-btn" aria-label="Video" id="videoBtn">🎥</button>
+      <button class="ctrl-btn leave" aria-label="Leave meeting">✕</button>
+      <button class="ctrl-btn" aria-label="Screen Share" id="shareBtn">📤</button>
+      <button class="ctrl-btn" aria-label="Whiteboard" id="whiteboardBtn">📝</button>
+    </div>
+    <div class="bottom-bar">
+      <button class="bar-btn active" id="chatTab" aria-label="Chat"><span>💬</span><span>Chat</span></button>
+      <button class="bar-btn" id="participantsTab" aria-label="Participants"><span>👥</span><span>People</span></button>
+      <button class="bar-btn" id="whiteboardTab" aria-label="Whiteboard"><span>📝</span><span>Whiteboard</span></button>
+      <button class="bar-btn" id="reactionsTab" aria-label="Reactions"><span>😊</span><span>React</span></button>
+    </div>
+    <div class="modal-overlay" id="participantsModal" aria-hidden="true"><div class="modal"><div class="modal-header"><span class="modal-title">Participants (4)</span><button class="modal-close" aria-label="Close" id="closeParticipants">✕</button></div><div class="participants-list"><div class="participant"><div class="participant-avatar">YOU</div><div class="participant-info"><div class="participant-name">You</div><div class="participant-role">Host</div></div></div><div class="participant"><div class="participant-avatar">SC</div><div class="participant-info"><div class="participant-name">Sarah Chen</div><div class="participant-role">Presenter</div></div></div><div class="participant"><div class="participant-avatar">MJ</div><div class="participant-info"><div class="participant-name">Marcus Johnson</div><div class="participant-role">Attendee</div></div></div><div class="participant"><div class="participant-avatar">EP</div><div class="participant-info"><div class="participant-name">Emily Park</div><div class="participant-role">Attendee</div></div></div></div></div></div>
+  </div>
+  <script>
+    const muteBtn = document.getElementById('muteBtn');
+    const videoBtn = document.getElementById('videoBtn');
+    const shareBtn = document.getElementById('shareBtn');
+    const participantsModal = document.getElementById('participantsModal');
+    const participantsBtn = document.getElementById('participantsBtn');
+    const closeParticipants = document.getElementById('closeParticipants');
+    const tabBtns = document.querySelectorAll('.bar-btn');
+    
+    let muted = false, videoOff = false, sharing = false;
+    
+    muteBtn.addEventListener('click', () => { muted = !muted; muteBtn.textContent = muted ? '🔇' : '🎤'; muteBtn.classList.toggle('off', muted); });
+    videoBtn.addEventListener('click', () => { videoOff = !videoOff; videoBtn.textContent = videoOff ? '📷' : '🎥'; videoBtn.classList.toggle('off', videoOff); });
+    shareBtn.addEventListener('click', () => { sharing = !sharing; shareBtn.classList.toggle('off', !sharing); });
+    
+    participantsBtn.addEventListener('click', () => participantsModal.classList.add('open'));
+    closeParticipants.addEventListener('click', () => participantsModal.classList.remove('open'));
+    participantsModal.addEventListener('click', (e) => { if (e.target === participantsModal) participantsModal.classList.remove('open'); });
+    
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>

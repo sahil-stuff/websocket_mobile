@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Nearby People - WebSocket Mobile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #080c14;
+      --bg-elevated: #0d131d;
+      --surface: #111926;
+      --surface-hover: #162032;
+      --border: #1e2a3a;
+      --border-light: #2a3a4f;
+      --primary: #0d59f2;
+      --primary-dim: rgba(13, 89, 242, 0.15);
+      --secondary: #7c3aed;
+      --accent: #ec4899;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f0f3f8;
+      --text-muted: #8b9cb3;
+      --text-dim: #5a6d85;
+      --shadow-glow: 0 0 24px rgba(13, 89, 242, 0.25);
+      --radius-full: 9999px;
+      --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @media (prefers-color-scheme: light) { :root { --bg: #f8fafc; --bg-elevated: #ffffff; --surface: #f1f5f9; --surface-hover: #e2e8f0; --border: #e2e8f0; --text: #0f172a; --text-muted: #64748b; --text-dim: #94a3b8; } }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { font-size: 16px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .screen { width: 375px; margin: 0 auto; background: var(--bg); min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; }
+    .time { color: var(--text); }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: var(--text); border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid var(--text); border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: var(--text); border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: var(--success); border-radius: 2px; width: 72%; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 10; }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .icon-btn { width: 44px; height: 44px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--text-muted); cursor: pointer; transition: all 150ms; }
+    .icon-btn:hover { background: var(--surface-hover); border-color: var(--primary); color: var(--primary); }
+    .tabs { display: flex; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab { padding: 8px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; background: var(--surface); color: var(--text-muted); border: 1px solid transparent; white-space: nowrap; }
+    .tab.active { background: linear-gradient(135deg, var(--primary), var(--secondary)); color: white; }
+    .content { flex: 1; overflow-y: auto; padding: 16px 20px; }
+    .section { margin-bottom: 24px; }
+    .section-title { font-size: 14px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; padding: 0 4px; }
+    .people-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .person-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .person-image { width: 100%; aspect-ratio: 1; background: linear-gradient(135deg, #1e2a3a 0%, #0d141f 100%); position: relative; }
+    .person-image img { width: 100%; height: 100%; object-fit: cover; }
+    .distance-badge { position: absolute; bottom: 8px; right: 8px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(10px); padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; color: var(--primary); border: 1px solid rgba(13, 89, 242, 0.3); }
+    .person-info { padding: 12px; }
+    .person-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+    .person-handle { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+    .person-meta { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); }
+    .person-meta span { display: flex; align-items: center; gap: 4px; }
+    .person-actions { display: flex; gap: 8px; padding: 0 12px 12px; }
+    .person-btn { flex: 1; padding: 10px; border-radius: 10px; font-size: 12px; font-weight: 600; border: none; }
+    .person-btn.primary { background: linear-gradient(135deg, var(--primary), var(--secondary)); color: white; }
+    .person-btn.secondary { background: var(--surface); color: var(--text-muted); border: 1px solid var(--border); }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: var(--text-muted); font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="screen">
+    <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level" style="width: 72%"></div></div></div></div>
+    <header class="header"><h1>Nearby</h1><button class="icon-btn" aria-label="Filter">🔍</button></header>
+    <div class="tabs" role="tablist"><button class="tab active" role="tab" aria-selected="true">Friends</button><button class="tab" role="tab" aria-selected="false">Events</button><button class="tab" role="tab" aria-selected="false">Places</button><button class="tab" role="tab" aria-selected="false">Groups</button></div>
+    <div class="content">
+      <div class="section"><div class="section-title">Friends Nearby</div>
+        <div class="people-grid">
+          <article class="person-card"><div class="person-image"><img src="https://i.pravatar.cc/200?u=1" alt="Sarah Chen"><span class="distance-badge">0.3 km</span></div><div class="person-info"><div class="person-name">Sarah Chen</div><div class="person-handle">@sarahchen</div><div class="person-meta"><span>📍 Mission District</span><span>🟢 Active now</span></div></div><div class="person-actions"><button class="person-btn primary">Message</button><button class="person-btn secondary">Wave</button></div></article>
+          <article class="person-card"><div class="person-image"><img src="https://i.pravatar.cc/200?u=2" alt="Marcus Johnson"><span class="distance-badge">1.2 km</span></div><div class="person-info"><div class="person-name">Marcus Johnson</div><div class="person-handle">@marcusj</div><div class="person-meta"><span>📍 SOMA</span><span>🟢 5 min ago</span></div></div><div class="person-actions"><button class="person-btn primary">Message</button><button class="person-btn secondary">Wave</button></div></article>
+          <article class="person-card"><div class="person-image"><img src="https://i.pravatar.cc/200?u=3" alt="Emily Park"><span class="distance-badge">2.1 km</span></div><div class="person-info"><div class="person-name">Emily Park</div><div class="person-handle">@emilypark</div><div class="person-meta"><span>📍 Marina</span><span>🟡 1h ago</span></div></div><div class="person-actions"><button class="person-btn primary">Message</button><button class="person-btn secondary">Wave</button></div></article>
+          <article class="person-card"><div class="person-image"><img src="https://i.pravatar.cc/200?u=4" alt="David Kim"><span class="distance-badge">3.5 km</span></div><div class="person-info"><div class="person-name">David Kim</div><div class="person-handle">@davidkim</div><div class="person-meta"><span>📍 Castro</span><span>🟢 10 min ago</span></div></div><div class="person-actions"><button class="person-btn primary">Message</button><button class="person-btn secondary">Wave</button></div></article>
+        </div>
+      </div>
+      <div class="section"><div class="section-title">New People</div>
+        <div class="people-grid">
+          <article class="person-card"><div class="person-image"><img src="https://i.pravatar.cc/200?u=5" alt="Lisa Wong"><span class="distance-badge">0.8 km</span></div><div class="person-info"><div class="person-name">Lisa Wong</div><div class="person-handle">@lisawong</div><div class="person-meta"><span>📍 Mission District</span><span>🟢 Active now</span></div></div><div class="person-actions"><button class="person-btn primary">Connect</button><button class="person-btn secondary">View</button></div></article>
+          <article class="person-card"><div class="person-image"><img src="https://i.pravatar.cc/200?u=6" alt="Alex Rivera"><span class="distance-badge">1.5 km</span></div><div class="person-info"><div class="person-name">Alex Rivera</div><div class="person-handle">@alexr</div><div class="person-meta"><span>📍 SOMA</span><span>🟢 2 min ago</span></div></div><div class="person-actions"><button class="person-btn primary">Connect</button><button class="person-btn secondary">View</button></div></article>
+          <article class="person-card"><div class="person-image"><img src="https://i.pravatar.cc/200?u=7" alt="Jordan Lee"><span class="distance-badge">2.7 km</span></div><div class="person-info"><div class="person-name">Jordan Lee</div><div class="person-handle">@jordanlee</div><div class="person-meta"><span>📍 Mission Bay</span><span>🟡 15 min ago</span></div></div><div class="person-actions"><button class="person-btn primary">Connect</button><button class="person-btn secondary">View</button></div></article>
+          <article class="person-card"><div class="person-image"><img src="https://i.pravatar.cc/200?u=8" alt="Taylor Chen"><span class="distance-badge">3.2 km</span></div><div class="person-info"><div class="person-name">Taylor Chen</div><div class="person-handle">@taylorc</div><div class="person-meta"><span>📍 Dogpatch</span><span>🟢 20 min ago</span></div></div><div class="person-actions"><button class="person-btn primary">Connect</button><button class="person-btn secondary">View</button></div></article>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

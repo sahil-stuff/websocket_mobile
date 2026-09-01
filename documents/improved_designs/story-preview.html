@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Story Preview & Post - WebSocket Mobile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #080c14;
+      --bg-elevated: #0d131d;
+      --surface: #111926;
+      --surface-hover: #162032;
+      --border: #1e2a3a;
+      --border-light: #2a3a4f;
+      --primary: #0d59f2;
+      --primary-dim: rgba(13, 89, 242, 0.15);
+      --secondary: #7c3aed;
+      --accent: #ec4899;
+      --accent-dim: rgba(236, 72, 153, 0.15);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f0f3f8;
+      --text-muted: #8b9cb3;
+      --text-dim: #5a6d85;
+      --shadow-glow: 0 0 24px rgba(13, 89, 242, 0.25);
+      --radius-full: 9999px;
+      --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @media (prefers-color-scheme: light) { :root { --bg: #f8fafc; --bg-elevated: #ffffff; --surface: #f1f5f9; --surface-hover: #e2e8f0; --border: #e2e8f0; --text: #0f172a; --text-muted: #64748b; --text-dim: #94a3b8; } }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { font-size: 16px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .screen { width: 375px; margin: 0 auto; background: var(--bg); min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: white; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: white; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid white; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: white; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: var(--success); border-radius: 2px; width: 72%; }
+    .preview { flex: 1; position: relative; background: var(--bg); }
+    .preview img { width: 100%; height: 100%; object-fit: cover; }
+    .preview-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    .preview-placeholder .icon { font-size: 48px; margin-bottom: 16px; }
+    .preview-placeholder p { font-size: 16px; color: rgba(255,255,255,0.8); }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; }
+    .header h1 { font-size: 20px; font-weight: 700; color: white; }
+    .header .btn { padding: 10px 20px; border-radius: 24px; font-size: 14px; font-weight: 600; border: none; }
+    .header .btn.primary { background: linear-gradient(135deg, var(--primary), var(--secondary)); color: white; }
+    .header .btn.secondary { background: rgba(255,255,255,0.1); color: white; }
+    .bottom-sheet { position: absolute; bottom: 0; left: 0; right: 0; background: var(--surface); border-radius: 24px 24px 0 0; padding: 16px 20px 34px; max-height: 85vh; overflow-y: auto; }
+    .sheet-handle { width: 40px; height: 5px; background: var(--border-light); border-radius: 3px; margin: 0 auto 20px; }
+    .section { margin-bottom: 24px; }
+    .section-title { font-size: 14px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px; }
+    .audience-option { display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 12px; }
+    .audience-option input { display: none; }
+    .audience-option label { flex: 1; cursor: pointer; display: flex; align-items: center; gap: 12px; }
+    .audience-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .audience-icon.public { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+    .audience-icon.friends { background: var(--primary-dim); color: var(--primary); }
+    .audience-icon.close-friends { background: var(--accent-dim); color: var(--accent); }
+    .audience-icon.custom { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+    .audience-info { flex: 1; }
+    .audience-name { font-weight: 600; font-size: 15px; }
+    .audience-desc { font-size: 12px; color: var(--text-muted); }
+    .radio-custom { width: 24px; height: 24px; border: 2px solid var(--border-light); border-radius: 50%; position: relative; }
+    .radio-custom::after { content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 10px; height: 10px; background: var(--primary); border-radius: 50%; opacity: 0; transition: opacity 0.2s; }
+    .audience-option input:checked + label .radio-custom { border-color: var(--primary); }
+    .audience-option input:checked + label .radio-custom::after { opacity: 1; }
+    .tag-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tag-input { flex: 1; min-width: 120px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; color: var(--text); font-size: 14px; }
+    .tag-chip { background: var(--primary-dim); color: var(--primary); padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .tag-chip button { background: none; border: none; color: inherit; font-size: 14px; cursor: pointer; }
+    .location-row { display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+    .location-icon { width: 44px; height: 44px; border-radius: 12px; background: var(--primary-dim); color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .location-info { flex: 1; }
+    .location-name { font-weight: 600; font-size: 15px; }
+    .location-address { font-size: 12px; color: var(--text-muted); }
+    .music-row { display: flex; align-items: center; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+    .music-cover { width: 52px; height: 52px; border-radius: 10px; background: linear-gradient(135deg, var(--primary), var(--secondary)); display: flex; align-items: center; justify-content: center; font-size: 20px; }
+    .music-info { flex: 1; }
+    .music-title { font-weight: 600; font-size: 14px; }
+    .music-artist { font-size: 12px; color: var(--text-muted); }
+    .music-play { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); display: flex; align-items: center; justify-content: center; color: white; font-size: 16px; border: none; }
+    .post-btn { width: 100%; padding: 16px; border-radius: 14px; background: linear-gradient(135deg, var(--primary), var(--secondary)); color: white; font-size: 16px; font-weight: 700; border: none; margin-top: 16px; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: var(--text-muted); font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="screen">
+    <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level" style="width: 72%"></div></div></div></div>
+    <div class="preview"><img src="https://picsum.photos/seed/storyfinal/750/1334.jpg" alt="Story preview"></div>
+    <header class="header"><h1>Preview</h1><button class="btn secondary" aria-label="Back to editor"><</button></header>
+    <div class="bottom-sheet">
+      <div class="sheet-handle"></div>
+      <div class="section"><div class="section-title">Who can see this?</div>
+        <div class="audience-option"><input type="radio" name="audience" id="public" checked><label for="public"><div class="audience-icon public">🌍</div><div class="audience-info"><div class="audience-name">Public</div><div class="audience-desc">Anyone can see this</div></div><div class="radio-custom"></div></label></div>
+        <div class="audience-option"><input type="radio" name="audience" id="friends"><label for="friends"><div class="audience-icon friends">👥</div><div class="audience-info"><div class="audience-name">Friends</div><div class="audience-desc">Your friends only</div></div><div class="radio-custom"></div></label></div>
+        <div class="audience-option"><input type="radio" name="audience" id="close-friends"><label for="close-friends"><div class="audience-icon close-friends">⭐</div><div class="audience-info"><div class="audience-name">Close Friends</div><div class="audience-desc">Your close friends list</div></div><div class="radio-custom"></div></label></div>
+        <div class="audience-option"><input type="radio" name="audience" id="custom"><label for="custom"><div class="audience-icon custom">🔒</div><div class="audience-info"><div class="audience-name">Custom</div><div class="audience-desc">Choose specific people</div></div><div class="radio-custom"></div></label></div>
+      </div>
+      <div class="section"><div class="section-title">Add Tags</div>
+        <div class="tag-row"><input type="text" class="tag-input" placeholder="Search or add tags..." aria-label="Add tag"><div class="tag-chip">#sanfrancisco <button aria-label="Remove">×</button></div><div class="tag-chip">#sunset <button aria-label="Remove">×</button></div><div class="tag-chip">#goldengate <button aria-label="Remove">×</button></div></div>
+      </div>
+      <div class="section"><div class="section-title">Location</div>
+        <div class="location-row"><div class="location-icon">📍</div><div class="location-info"><div class="location-name">Mission District</div><div class="location-address">San Francisco, CA</div></div><button class="btn secondary" style="padding: 8px 16px; font-size: 13px;">Change</button></div>
+      </div>
+      <div class="section"><div class="section-title">Music</div>
+        <div class="music-row"><div class="music-cover">🎵</div><div class="music-info"><div class="music-title">Midnight City</div><div class="music-artist">M83</div></div><button class="music-play" aria-label="Play">▶</button></div>
+      </div>
+      <button class="post-btn" aria-label="Post story">Share to Story</button>
+    </div>
+  </div>
+</body>
+</html>

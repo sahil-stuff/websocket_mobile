@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Story Drawing - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #000; border-radius: 28px; overflow: hidden; min-height: 812px; position: relative; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: #fff; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #fff; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #fff; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #fff; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .drawing-canvas { flex: 1; position: relative; background: #fff; }
+    .drawing-canvas canvas { width: 100%; height: 100%; touch-action: none; }
+    .canvas-bg { position: absolute; inset: 0; background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); }
+    .top-toolbar { position: absolute; top: 12px; left: 16px; right: 16px; display: flex; justify-content: space-between; z-index: 10; }
+    .toolbar-btn { width: 44px; height: 44px; border-radius: 22px; background: rgba(0,0,0,0.5); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; border: none; }
+    .toolbar-btn-group { display: flex; gap: 8px; }
+    .bottom-toolbar { position: absolute; bottom: 0; left: 0; right: 0; padding: 16px 20px 34px; background: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.8) 100%); z-index: 10; }
+    .tool-row { display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; }
+    .tool-btn { width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,0.1); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; border: none; transition: all 0.2s; }
+    .tool-btn.active { background: #0d59f2; }
+    .tool-btn.eraser.active { background: #ef4444; }
+    .color-row { display: flex; gap: 10px; justify-content: center; margin-bottom: 16px; }
+    .color-btn { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; transition: all 0.2s; }
+    .color-btn.active { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 0 3px rgba(13, 89, 242, 0.3); }
+    .size-row { display: flex; gap: 16px; justify-content: center; align-items: center; margin-bottom: 16px; }
+    .size-btn { width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; font-weight: 600; color: #fff; border: none; }
+    .size-btn.active { background: #0d59f2; }
+    .size-btn span { font-size: 18px; }
+    .action-row { display: flex; gap: 12px; justify-content: center; }
+    .action-btn { flex: 1; max-width: 140px; padding: 12px 20px; border-radius: 12px; font-size: 14px; font-weight: 600; border: none; }
+    .action-btn.primary { background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; }
+    .action-btn.secondary { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); }
+    .action-btn.danger { background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <div class="drawing-canvas"><div class="canvas-bg"></div><canvas id="drawCanvas"></canvas></div>
+      <div class="top-toolbar"><button class="toolbar-btn" aria-label="Close">✕</button><div class="toolbar-btn-group"><button class="toolbar-btn" aria-label="Undo" id="undoBtn">↶</button><button class="toolbar-btn" aria-label="Redo" id="redoBtn">↷</button></div></div>
+      <div class="bottom-toolbar">
+        <div class="tool-row" role="radiogroup" aria-label="Drawing tools">
+          <button class="tool-btn active" aria-label="Brush" role="radio" aria-checked="true"><span style="font-size: 20px;">🖌️</span></button>
+          <button class="tool-btn" aria-label="Eraser" role="radio" aria-checked="false"><span style="font-size: 20px;">🧽</span></button>
+          <button class="tool-btn" aria-label="Shapes" role="radio" aria-checked="false"><span style="font-size: 20px;">🔷</span></button>
+          <button class="tool-btn" aria-label="Eyedropper" role="radio" aria-checked="false"><span style="font-size: 20px;">💧</span></button>
+        </div>
+        <div class="color-row" role="radiogroup" aria-label="Colors">
+          <button class="color-btn active" style="background: #000000;" role="radio" aria-checked="true" aria-label="Black"></button>
+          <button class="color-btn" style="background: #ef4444;" role="radio" aria-checked="false" aria-label="Red"></button>
+          <button class="color-btn" style="background: #f59e0b;" role="radio" aria-checked="false" aria-label="Amber"></button>
+          <button class="color-btn" style="background: #10b981;" role="radio" aria-checked="false" aria-label="Green"></button>
+          <button class="color-btn" style="background: #3b82f6;" role="radio" aria-checked="false" aria-label="Blue"></button>
+          <button class="color-btn" style="background: #ec4899;" role="radio" aria-checked="false" aria-label="Pink"></button>
+          <button class="color-btn" style="background: #8b5cf6;" role="radio" aria-checked="false" aria-label="Purple"></button>
+          <button class="color-btn" style="background: #06b6d4;" role="radio" aria-checked="false" aria-label="Cyan"></button>
+          <button class="color-btn" style="background: #fff; border-color: #3a4455;" role="radio" aria-checked="false" aria-label="White"></button>
+        </div>
+        <div class="size-row" role="radiogroup" aria-label="Brush size">
+          <button class="size-btn active" role="radio" aria-checked="true" aria-label="Small"><span>2px</span></button>
+          <button class="size-btn" role="radio" aria-checked="false" aria-label="Medium"><span>5px</span></button>
+          <button class="size-btn" role="radio" aria-checked="false" aria-label="Large"><span>10px</span></button>
+          <button class="size-btn" role="radio" aria-checked="false" aria-label="X-Large"><span>20px</span></button>
+        </div>
+        <div class="action-row">
+          <button class="action-btn danger" aria-label="Clear canvas">Clear</button>
+          <button class="action-btn secondary" aria-label="Save drawing">Save</button>
+          <button class="action-btn primary" aria-label="Done">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById('drawCanvas');
+    const ctx = canvas.getContext('2d');
+    let isDrawing = false;
+    let currentColor = '#000000';
+    let currentSize = 2;
+    let currentTool = 'brush';
+    const history = [];
+    const historyIndex = -1;
+    
+    function resizeCanvas() {
+      canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+      canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    
+    function draw(e) {
+      if (!isDrawing) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX || e.touches[0].clientX) - rect.left;
+      const y = (e.clientY || e.touches[0].clientY) - rect.top;
+      
+      ctx.lineWidth = currentSize;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = currentTool === 'eraser' ? '#fff' : currentColor;
+      ctx.globalCompositeOperation = currentTool === 'eraser' ? 'destination-out' : 'source-over';
+      
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+    }
+    
+    function startDrawing(e) {
+      isDrawing = true;
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX || e.touches[0].clientX) - rect.left;
+      const y = (e.clientY || e.touches[0].clientY) - rect.top;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+    }
+    
+    function stopDrawing() {
+      if (isDrawing) {
+        isDrawing = false;
+        saveState();
+      }
+    }
+    
+    function saveState() {
+      history.splice(historyIndex + 1);
+      history.push(canvas.toDataURL());
+      historyIndex = history.length - 1;
+    }
+    
+    function undo() {
+      if (historyIndex > 0) {
+        historyIndex--;
+        const img = new Image();
+        img.src = history[historyIndex];
+        img.onload = () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0);
+        };
+      }
+    }
+    
+    function redo() {
+      if (historyIndex < history.length - 1) {
+        historyIndex++;
+        const img = new Image();
+        img.src = history[historyIndex];
+        img.onload = () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0);
+        };
+      }
+    }
+    
+    function clearCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      saveState();
+    }
+    
+    canvas.addEventListener('mousedown', startDrawing);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', stopDrawing);
+    canvas.addEventListener('mouseleave', stopDrawing);
+    canvas.addEventListener('touchstart', startDrawing, { passive: false });
+    canvas.addEventListener('touchmove', draw, { passive: false });
+    canvas.addEventListener('touchend', stopDrawing);
+    
+    document.getElementById('undoBtn').addEventListener('click', undo);
+    document.getElementById('redoBtn').addEventListener('click', redo);
+    
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTool = btn.getAttribute('aria-label').toLowerCase();
+      });
+    });
+    
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentColor = btn.style.background;
+      });
+    });
+    
+    document.querySelectorAll('.size-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentSize = parseInt(btn.querySelector('span').textContent);
+      });
+    });
+    
+    document.querySelector('.action-btn.danger').addEventListener('click', clearCanvas);
+    
+    saveState();
+  </script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Story Editor - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #000; border-radius: 28px; overflow: hidden; min-height: 812px; position: relative; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: #fff; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #fff; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #fff; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #fff; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .canvas { width: 100%; height: 100%; position: relative; background: #1a1a2e; }
+    .canvas img { width: 100%; height: 100%; object-fit: cover; }
+    .canvas-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    .canvas-placeholder .icon { font-size: 48px; margin-bottom: 16px; }
+    .canvas-placeholder p { font-size: 16px; color: rgba(255,255,255,0.8); }
+    .overlay-element { position: absolute; user-select: none; }
+    .overlay-text { font-weight: bold; text-align: center; text-shadow: 2px 2px 8px rgba(0,0,0,0.8); cursor: move; }
+    .overlay-sticker { font-size: 48px; cursor: move; }
+    .overlay-gif { border-radius: 12px; cursor: move; }
+    .overlay-music { background: rgba(0,0,0,0.6); padding: 8px 12px; border-radius: 20px; display: flex; align-items: center; gap: 8px; cursor: move; }
+    .overlay-music .icon { font-size: 18px; }
+    .overlay-music .info { display: flex; flex-direction: column; }
+    .overlay-music .title { font-weight: 600; font-size: 13px; }
+    .overlay-music .artist { font-size: 11px; color: #a0aec0; }
+    .overlay-location { background: #0d59f2; padding: 8px 12px; border-radius: 20px; display: flex; align-items: center; gap: 6px; color: #fff; font-weight: 600; font-size: 13px; cursor: move; }
+    .overlay-mention { background: rgba(13, 89, 242, 0.2); padding: 6px 12px; border-radius: 20px; color: #0d59f2; font-weight: 600; cursor: move; }
+    .resize-handle { position: absolute; bottom: -10px; right: -10px; width: 20px; height: 20px; background: #0d59f2; border: 2px solid #fff; border-radius: 50%; cursor: se-resize; }
+    .delete-zone { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); width: 80px; height: 80px; border-radius: 50%; background: rgba(239, 68, 68, 0.2); border: 2px dashed #ef4444; display: flex; align-items: center; justify-content: center; color: #ef4444; font-size: 24px; opacity: 0; pointer-events: none; transition: all 0.2s; z-index: 100; }
+    .delete-zone.active { opacity: 1; transform: translateX(-50%) scale(1.1); }
+    .top-toolbar { position: absolute; top: 12px; left: 16px; right: 16px; display: flex; justify-content: space-between; z-index: 10; }
+    .toolbar-btn { width: 44px; height: 44px; border-radius: 22px; background: rgba(0,0,0,0.5); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; border: none; }
+    .right-toolbar { position: absolute; top: 100px; right: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 10; }
+    .right-toolbar .toolbar-btn { background: rgba(0,0,0,0.5); }
+    .right-toolbar .toolbar-btn.active { background: #0d59f2; }
+    .bottom-toolbar { position: absolute; bottom: 0; left: 0; right: 0; padding: 16px 20px 34px; display: flex; flex-direction: column; gap: 16px; z-index: 10; }
+    .filter-row { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px; justify-content: center; }
+    .filter-row::-webkit-scrollbar { display: none; }
+    .filter-circle { width: 56px; height: 56px; border-radius: 50%; border: 3px solid transparent; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s; }
+    .filter-circle img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+    .filter-circle.color { background: var(--color); }
+    .filter-circle.gradient { background: var(--gradient); }
+    .filter-circle.active { border-color: #fff; transform: scale(1.1); box-shadow: 0 0 0 3px rgba(13, 89, 242, 0.3); }
+    .toolbar-row { display: flex; gap: 8px; justify-content: center; }
+    .tool-btn { width: 48px; height: 48px; border-radius: 14px; background: rgba(0,0,0,0.5); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; border: none; transition: all 0.2s; }
+    .tool-btn.active { background: #0d59f2; }
+    .tool-btn.primary { background: linear-gradient(135deg, #0d59f2, #7c3aed); width: auto; padding: 0 24px; font-size: 14px; font-weight: 600; color: #fff; }
+    .trash-hint { position: fixed; bottom: 180px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); padding: 8px 16px; border-radius: 20px; font-size: 12px; color: #a0aec0; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    .trash-hint.visible { opacity: 1; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <div class="canvas"><img src="https://picsum.photos/seed/story1/750/1334.jpg" alt="Story background">
+        <div class="overlay-element overlay-text" style="top: 15%; left: 10%; right: 10%; transform: translateX(-50%);" style="--x: 50%; --y: 15%;"><span style="font-size: 32px; color: #fff;">San Francisco Vibes ✨</span><div class="resize-handle"></div></div>
+        <div class="overlay-element overlay-sticker" style="top: 35%; left: 70%;" style="--x: 70%; --y: 35%">🌉</div>
+        <div class="overlay-element overlay-sticker" style="top: 55%; left: 15%;" style="--x: 15%; --y: 55%">☕</div>
+        <div class="overlay-element overlay-music" style="top: 70%; left: 10%; right: 10%;"><span class="icon">🎵</span><div class="info"><span class="title">Midnight City - M83</span><span class="artist">Electronic</span></div></div>
+        <div class="overlay-element overlay-location" style="bottom: 20%; left: 50%; transform: translateX(-50%)">📍 Mission District</div>
+        <div class="overlay-element overlay-mention" style="bottom: 12%; left: 50%; transform: translateX(-50%)">@sarahchen @marcusj</div>
+      </div>
+      <div class="top-toolbar"><button class="toolbar-btn" aria-label="Close">✕</button><div><button class="toolbar-btn" aria-label="Undo">↶</button><button class="toolbar-btn" aria-label="Redo">↷</button></div></div>
+      <div class="right-toolbar"><button class="toolbar-btn" aria-label="Text" title="Text">Aa</button><button class="toolbar-btn" aria-label="Stickers" title="Stickers">😊</button><button class="toolbar-btn" aria-label="GIFs" title="GIFs">🎞️</button><button class="toolbar-btn" aria-label="Music" title="Music">🎵</button><button class="toolbar-btn" aria-label="Location" title="Location">📍</button><button class="toolbar-btn" aria-label="Mentions" title="Mentions">@</button><button class="toolbar-btn" aria-label="Draw" title="Draw">✏️</button></div>
+      <div class="bottom-toolbar">
+        <div class="filter-row" role="list" aria-label="Filters">
+          <div class="filter-circle color" style="--color: #fff;" role="listitem" aria-label="White"></div>
+          <div class="filter-circle color" style="--color: #ef4444;" role="listitem" aria-label="Red"></div>
+          <div class="filter-circle color" style="--color: #3b82f6;" role="listitem" aria-label="Blue"></div>
+          <div class="filter-circle color" style="--color: #10b981;" role="listitem" aria-label="Green"></div>
+          <div class="filter-circle color" style="--color: #f59e0b;" role="listitem" aria-label="Amber"></div>
+          <div class="filter-circle color" style="--color: #ec4899;" role="listitem" aria-label="Pink"></div>
+          <div class="filter-circle gradient" style="--gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);" role="listitem" aria-label="Purple Gradient"></div>
+          <div class="filter-circle gradient" style="--gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);" role="listitem" aria-label="Pink Gradient"></div>
+          <div class="filter-circle gradient" style="--gradient: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);" role="listitem" aria-label="Blue Gradient"></div>
+        </div>
+        <div class="toolbar-row"><button class="tool-btn" aria-label="Text"><span style="font-weight: bold;">Aa</span></button><button class="tool-btn" aria-label="Stickers">😊</button><button class="tool-btn" aria-label="GIFs">🎞️</button><button class="tool-btn" aria-label="Music">🎵</button><button class="tool-btn" aria-label="Location">📍</button><button class="tool-btn" aria-label="Mentions">@</button><button class="tool-btn primary" aria-label="Next">Next</button></div>
+      </div>
+      <div class="delete-zone" id="deleteZone">🗑️</div>
+      <div class="trash-hint" id="trashHint">Drag here to delete</div>
+    </div>
+  </div>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const deleteZone = document.getElementById('deleteZone');
+      const trashHint = document.getElementById('trashHint');
+      document.querySelectorAll('.overlay-element').forEach(el => {
+        el.addEventListener('dragstart', () => {
+          deleteZone.classList.add('active');
+          trashHint.classList.add('visible');
+        });
+        el.addEventListener('dragend', () => {
+          deleteZone.classList.remove('active');
+          trashHint.classList.remove('visible');
+        });
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Onboarding - WebSocket Mobile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #080c14;
+      --bg-elevated: #0d131d;
+      --surface: #111926;
+      --surface-hover: #162032;
+      --border: #1e2a3a;
+      --border-light: #2a3a4f;
+      --primary: #0d59f2;
+      --primary-dim: rgba(13, 89, 242, 0.15);
+      --secondary: #7c3aed;
+      --accent: #ec4899;
+      --accent-dim: rgba(236, 72, 153, 0.15);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f0f3f8;
+      --text-muted: #8b9cb3;
+      --text-dim: #5a6d85;
+      --shadow-glow: 0 0 24px rgba(13, 89, 242, 0.25);
+      --radius-full: 9999px;
+      --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @media (prefers-color-scheme: light) { :root { --bg: #f8fafc; --bg-elevated: #ffffff; --surface: #f1f5f9; --surface-hover: #e2e8f0; --border: #e2e8f0; --text: #0f172a; --text-muted: #64748b; --text-dim: #94a3b8; } }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { font-size: 16px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .screen { width: 375px; margin: 0 auto; background: var(--bg); min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: white; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: white; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid white; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: white; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: var(--success); border-radius: 2px; width: 72%; }
+    .onboarding { flex: 1; display: flex; flex-direction: column; }
+    .slide { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 40px 32px; text-align: center; }
+    .slide.active { display: flex; }
+    .slide-icon { font-size: 80px; margin-bottom: 32px; animation: float 3s ease-in-out infinite; }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    .slide h1 { font-size: 28px; font-weight: 700; margin-bottom: 16px; background: linear-gradient(135deg, var(--text) 0%, var(--text-muted) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .slide p { font-size: 16px; color: var(--text-muted); line-height: 1.6; max-width: 280px; margin-bottom: 40px; }
+    .features { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 280px; margin-bottom: 40px; }
+    .feature { display: flex; align-items: flex-start; gap: 16px; text-align: left; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+    .feature-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+    .feature-icon.blue { background: var(--primary-dim); color: var(--primary); }
+    .feature-icon.purple { background: rgba(124, 58, 237, 0.15); color: var(--secondary); }
+    .feature-icon.pink { background: var(--accent-dim); color: var(--accent); }
+    .feature-icon.green { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+    .feature-text h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+    .feature-text p { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+    .dots { display: flex; gap: 8px; margin-bottom: 32px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-light); transition: all 0.3s; }
+    .dot.active { background: var(--primary); width: 24px; border-radius: 4px; }
+    .btn-group { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 280px; }
+    .btn-primary { width: 100%; padding: 16px; border-radius: 14px; background: linear-gradient(135deg, var(--primary), var(--secondary)); color: white; font-size: 16px; font-weight: 600; border: none; }
+    .btn-secondary { width: 100%; padding: 16px; border-radius: 14px; background: var(--surface); color: var(--text-muted); font-size: 16px; font-weight: 600; border: 1px solid var(--border); }
+    .skip { color: var(--text-muted); font-size: 14px; text-decoration: none; margin-top: 16px; display: inline-block; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: var(--text-muted); font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="screen">
+    <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level" style="width: 72%"></div></div></div></div>
+    <div class="onboarding">
+      <div class="slide active" id="slide1">
+        <div class="slide-icon">🌐</div>
+        <h1>Welcome to WebSocket</h1>
+        <p>Your all-in-one social platform for connecting with friends, discovering events, and sharing moments.</        </p>
+        <div class="features">
+          <div class="feature"><div class="feature-icon blue">💬</div><div class="feature-text"><h3>Real-time Chat</h3><p>Instant messaging with reactions, replies, and media sharing</p></div></div>
+          <div class="feature"><div class="feature-icon purple">📍</div><div class="feature-text"><h3>Location Sharing</h3><p>Find friends nearby, share live location, discover places</p></div></div>
+          <div class="feature"><div class="feature-icon pink">📝</div><div class="feature-text"><h3>Collaborative Whiteboard</h3><p>Draw, brainstorm, and create together in real-time</p></div></div>
+          <div class="feature"><div class="feature-icon green">🎪</div><div class="feature-text"><h3>Events & Meetups</h3><p>Discover local events, create your own, RSVP with friends</p></div></div>
+        </div>
+        <div class="dots"><div class="dot active"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+        <div class="btn-group"><button class="btn-primary" id="next1">Get Started</button><a href="#" class="skip" id="skip1">Skip</a></div>
+      </div>
+      <div class="slide" id="slide2">
+        <div class="slide-icon">📍</div>
+        <h1>Enable Location</h1>
+        <p>Share your location to discover nearby friends, events, and places tailored for you. You have full control over who sees your location.</p>
+        <div class="features">
+          <div class="feature"><div class="feature-icon blue">👥</div><div class="feature-text"><h3>Friends Nearby</h3><p>See who's around you and connect instantly</p></div></div>
+          <div class="feature"><div class="feature-icon purple">🎪</div><div class="feature-text"><h3>Local Events</h3><p>Never miss happenings in your area</p></div></div>
+          <div class="feature"><div class="feature-icon green">🔒</div><div class="feature-text"><h3>Privacy First</h3><p>Share only with who you choose, anytime</p></div></div>
+        </div>
+        <div class="dots"><div class="dot"></div><div class="dot active"></div><div class="dot"></div><div class="dot"></div></div>
+        <div class="btn-group"><button class="btn-primary" id="allowLocation">Allow Location</button><button class="btn-secondary" id="notNow2">Not Now</button></div>
+      </div>
+      <div class="slide" id="slide3">
+        <div class="slide-icon">🔔</div>
+        <h1>Stay Updated</h1>
+        <p>Get notified about messages, events nearby, friend activities, and more. You can customize notifications anytime in settings.</        </p>
+        <div class="features">
+          <div class="feature"><div class="feature-icon blue">💬</div><div class="feature-text"><h3>Messages</h3><p>New messages and mentions</p></div></div>
+          <div class="feature"><div class="feature-icon purple">🎪</div><div class="feature-text"><h3>Events</h3><p>Nearby events and RSVPs</p></div></div>
+          <div class="feature"><div class="feature-icon pink">👥</div><div class="feature-text"><h3>Friends</h3><p>Friend requests and activities</p></div></div>
+          <div class="feature"><div class="feature-icon green">📍</div><div class="feature-text"><h3>Location</h3><p>Friends nearby and live sharing</p></div></div>
+        </div>
+        <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot active"></div><div class="dot"></div></div>
+        <div class="btn-group"><button class="btn-primary" id="allowNotifs">Enable Notifications</button><button class="btn-secondary" id="notNow3">Not Now</button></div>
+      </div>
+      <div class="slide" id="slide4">
+        <div class="slide-icon">✨</div>
+        <h1>You're All Set!</h1>
+        <p>Start exploring, connecting, and creating. Welcome to the WebSocket community.</p>
+        <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot active"></div></div>
+        <div class="btn-group"><button class="btn-primary" id="finish">Continue to App</button></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const slides = document.querySelectorAll('.slide');
+    const dots = document.querySelectorAll('.dot');
+    let current = 0;
+    function showSlide(n) { slides.forEach((s,i) => { s.classList.toggle('active', i===n); dots[i].classList.toggle('active', i===n); }); current = n; }
+    document.getElementById('next1').addEventListener('click', () => showSlide(1));
+    document.getElementById('skip1').addEventListener('click', (e) => { e.preventDefault(); showSlide(3); });
+    document.getElementById('allowLocation').addEventListener('click', () => showSlide(2));
+    document.getElementById('notNow2').addEventListener('click', () => showSlide(2));
+    document.getElementById('allowNotifs').addEventListener('click', () => showSlide(3));
+    document.getElementById('notNow3').addEventListener('click', () => showSlide(3));
+    document.getElementById('finish').addEventListener('click', () => alert('Welcome to WebSocket!'));
+    setInterval(() => { if(current < 3) showSlide(current + 1); }, 8000);
+  </script>
+</body>
+</html>

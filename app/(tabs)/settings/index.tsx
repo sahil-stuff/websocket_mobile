@@ -13,7 +13,7 @@ import {
   EmailUpdateModal, 
   TwoFactorModal, 
   BlockedUsersModal 
-} from './SettingsModals';
+} from '../../../src/components/settings/SettingsModals';
 
 export default function SettingsScreen() {
   const dispatch = useDispatch();

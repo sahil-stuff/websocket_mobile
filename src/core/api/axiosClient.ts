@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { InternalAxiosRequestConfig, AxiosError } from 'axios';
 import { API_BASE_URL, ENDPOINTS } from './endpoints';
 import { getSecureItem, setSecureItem, removeSecureItem } from '../storage/secureStore';
 
@@ -7,30 +7,30 @@ export const axiosClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  timeout: 30000,
 });
 
 // Request Interceptor: Attach bearer token from SecureStore
 axiosClient.interceptors.request.use(
-  async (config) => {
+  async (config: InternalAxiosRequestConfig) => {
     const token = await getSecureItem('accessToken');
-    if (token) {
+    if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
   },
-  (error) => Promise.reject(error)
+  (error: AxiosError) => Promise.reject(error)
 );
 
 // Response Interceptor: Handle 401 Silent Token Refresh
 let isRefreshing = false;
-let failedQueue: Array<{ resolve: (value?: unknown) => void; reject: (reason?: unknown) => void }> = [];
+let failedQueue: Array<{ resolve: (token: string) => void; reject: (error: Error) => void }> = [];
 
-const processQueue = (error: unknown, token: string | null = null) => {
+const processQueue = (error: Error | null, token: string | null = null) => {
   failedQueue.forEach((prom) => {
     if (error) {
       prom.reject(error);
-    } else {
+    } else if (token) {
       prom.resolve(token);
     }
   });
@@ -39,16 +39,18 @@ const processQueue = (error: unknown, token: string | null = null) => {
 
 axiosClient.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
+  async (error: AxiosError) => {
+    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url?.includes(ENDPOINTS.AUTH.LOGIN)) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })
           .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
+            if (originalRequest.headers) {
+              originalRequest.headers.Authorization = `Bearer ${token}`;
+            }
             return axiosClient(originalRequest);
           })
           .catch((err) => Promise.reject(err));
@@ -67,19 +69,21 @@ axiosClient.interceptors.response.use(
           refreshToken,
         });
 
-        const { accessToken, newRefreshToken } = res.data;
+        const { accessToken, refreshToken: newRefreshToken } = res.data.data || res.data;
         await setSecureItem('accessToken', accessToken);
         if (newRefreshToken) {
           await setSecureItem('refreshToken', newRefreshToken);
         }
 
         axiosClient.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+        if (originalRequest.headers) {
+          originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+        }
         processQueue(null, accessToken);
 
         return axiosClient(originalRequest);
       } catch (refreshErr) {
-        processQueue(refreshErr, null);
+        processQueue(refreshErr as Error, null);
         await removeSecureItem('accessToken');
         await removeSecureItem('refreshToken');
         return Promise.reject(refreshErr);
@@ -87,7 +91,7 @@ axiosClient.interceptors.response.use(
         isRefreshing = false;
       }
     }
-
+    console.error(`[AxiosError] ${error.response?.status} on ${originalRequest?.url}`);
     return Promise.reject(error);
   }
 );

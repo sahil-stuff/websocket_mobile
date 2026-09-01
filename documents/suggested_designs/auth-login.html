@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Auth Screens - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #0a0f1a; border-radius: 28px; overflow: hidden; min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: #fff; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #fff; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #fff; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #fff; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .auth-container { flex: 1; display: flex; flex-direction: column; }
+    .auth-screen { flex: 1; display: none; flex-direction: column; padding: 40px 24px; }
+    .auth-screen.active { display: flex; }
+    .auth-header { text-align: center; margin-bottom: 40px; }
+    .logo { width: 64px; height: 64px; background: linear-gradient(135deg, #0d59f2, #7c3aed); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; margin: 0 auto 24px; }
+    .auth-header h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+    .auth-header p { color: #6b7c93; font-size: 16px; }
+    .form-group { margin-bottom: 20px; }
+    .form-label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+    .form-input { width: 100%; background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 12px; padding: 16px; color: #fff; font-size: 16px; }
+    .form-input:focus { outline: none; border-color: #0d59f2; }
+    .form-input::placeholder { color: #6b7c93; }
+    .form-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .remember { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #a0aec0; cursor: pointer; }
+    .remember input { display: none; }
+    .remember .checkmark { width: 20px; height: 20px; border: 2px solid #3a4455; border-radius: 4px; position: relative; }
+    .remember input:checked + .checkmark { background: #0d59f2; border-color: #0d59f2; }
+    .remember input:checked + .checkmark::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+    .forgot { color: #0d59f2; font-size: 14px; text-decoration: none; }
+    .btn-primary { width: 100%; padding: 16px; border-radius: 14px; background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; font-size: 16px; font-weight: 600; border: none; margin-bottom: 16px; }
+    .divider { display: flex; align-items: center; gap: 16px; margin: 24px 0; }
+    .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: #1e2a3a; }
+    .divider span { color: #6b7c93; font-size: 13px; }
+    .social-btn { width: 100%; padding: 14px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid #1e2a3a; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 15px; font-weight: 600; color: #fff; margin-bottom: 12px; }
+    .social-btn svg { width: 20px; height: 20px; }
+    .switch { text-align: center; margin-top: 24px; font-size: 14px; color: #6b7c93; }
+    .switch a { color: #0d59f2; font-weight: 600; text-decoration: none; }
+    .otp-inputs { display: flex; gap: 12px; justify-content: center; margin-bottom: 24px; }
+    .otp-input { width: 56px; height: 64px; background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 12px; text-align: center; font-size: 24px; font-weight: 700; color: #fff; }
+    .otp-input:focus { outline: none; border-color: #0d59f2; }
+    .resend { text-align: center; font-size: 14px; color: #6b7c93; margin-top: 16px; }
+    .resend a { color: #0d59f2; font-weight: 600; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <div class="auth-container">
+        <div class="auth-screen active" id="login">
+          <div class="auth-header"><div class="logo">WS</div><h1>Welcome Back</h1><p>Sign in to continue to WebSocket</p></div>
+          <form>
+            <div class="form-group"><label class="form-label" for="email">Email or Username</label><input type="text" class="form-input" id="email" placeholder="Enter your email or username"></div>
+            <div class="form-group"><label class="form-label" for="password">Password</label><input type="password" class="form-input" id="password" placeholder="Enter your password"></div>
+            <div class="form-row"><label class="remember"><input type="checkbox" id="remember"><span class="checkmark"></span>Remember me</label><a href="#" class="forgot" id="forgotLink">Forgot Password?</a></div>
+            <button type="submit" class="btn-primary" id="loginBtn">Sign In</button>
+            <div class="divider"><span>or continue with</span></div>
+            <button type="button" class="social-btn"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg><span>Google</span></button>
+            <button type="button" class="social-btn"><svg viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.075v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg><span>Facebook</span></button>
+            <button type="button" class="social-btn"><svg viewBox="0 0 24 24" fill="#000"><path d="M12 0C5.374 0 0 5.373 0 12c0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.536-1.524.117-3.176 0 0 1.008-.322 3.301 1.23A11.509 11.509 0 0112 5.803c1.02.005 2.047.138 3.006.404 2.291-1.062 3.286-1.23 3.286-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576C20.566 21.797 24 17.3 24 12c0-6.627-5.373-12-12-12z"/></svg><span>GitHub</span></button>
+            <div class="switch">Don't have an account? <a href="#" id="switchToRegister">Sign up</a></div>
+          </form>
+        </div>
+        <div class="auth-screen" id="register">
+          <div class="auth-header"><div class="logo">WS</div><h1>Create Account</h1><p>Join WebSocket and start connecting</p></div>
+          <form>
+            <div class="form-group"><label class="form-label" for="regName">Full Name</label><input type="text" class="form-input" id="regName" placeholder="Enter your name"></div>
+            <div class="form-group"><label class="form-label" for="regUsername">Username</label><input type="text" class="form-input" id="regUsername" placeholder="Choose a username"></div>
+            <div class="form-group"><label class="form-label" for="regEmail">Email</label><input type="email" class="form-input" id="regEmail" placeholder="Enter your email"></div>
+            <div class="form-group"><label class="form-label" for="regPassword">Password</label><input type="password" class="form-input" id="regPassword" placeholder="Create a password"></div>
+            <button type="submit" class="btn-primary" id="registerBtn">Create Account</button>
+            <div class="divider"><span>or sign up with</span></div>
+            <button type="button" class="social-btn"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg><span>Google</span></button>
+            <button type="button" class="social-btn"><svg viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.075v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg><span>Facebook</span></button>
+            <div class="switch">Already have an account? <a href="#" id="switchToLogin">Sign in</a></div>
+          </form>
+        </div>
+        <div class="auth-screen" id="forgot">
+          <div class="auth-header"><div class="logo">WS</div><h1>Forgot Password</h1><p>Enter your email to reset your password</p></div>
+          <form><div class="form-group"><label class="form-label" for="forgotEmail">Email</label><input type="email" class="form-input" id="forgotEmail" placeholder="Enter your email"></div><button type="submit" class="btn-primary" id="resetBtn">Send Reset Link</button><div class="switch"><a href="#" id="backToLogin">Back to Sign In</a></div></form>
+        </div>
+        <div class="auth-screen" id="otp">
+          <div class="auth-header"><div class="logo">WS</div><h1>Verify Your Email</h1><p>Enter the 6-digit code sent to your email</p></div>
+          <form><div class="otp-inputs"><input type="text" class="otp-input" maxlength="1" inputmode="numeric"><input type="text" class="otp-input" maxlength="1" inputmode="numeric"><input type="text" class="otp-input" maxlength="1" inputmode="numeric"><input type="text" class="otp-input" maxlength="1" inputmode="numeric"><input type="text" class="otp-input" maxlength="1" inputmode="numeric"><input type="text" class="otp-input" maxlength="1" inputmode="numeric"></div><button type="submit" class="btn-primary" id="verifyBtn">Verify</button><div class="resend">Didn't receive code? <a href="#">Resend</a></div></form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const screens = document.querySelectorAll('.auth-screen');
+    function showScreen(id) { screens.forEach(s => s.classList.toggle('active', s.id === id)); }
+    document.getElementById('forgotLink').addEventListener('click', (e) => { e.preventDefault(); showScreen('forgot'); });
+    document.getElementById('switchToRegister').addEventListener('click', (e) => { e.preventDefault(); showScreen('register'); });
+    document.getElementById('switchToLogin').addEventListener('click', (e) => { e.preventDefault(); showScreen('login'); });
+    document.getElementById('backToLogin').addEventListener('click', (e) => { e.preventDefault(); showScreen('login'); });
+    document.querySelectorAll('.otp-input').forEach((input, i, arr) => {
+      input.addEventListener('input', () => { if(input.value && i < arr.length - 1) arr[i + 1].focus(); });
+      input.addEventListener('keydown', (e) => { if(e.key === 'Backspace' && !input.value && i > 0) arr[i - 1].focus(); });
+    });
+    document.getElementById('loginBtn')?.addEventListener('click', (e) => { e.preventDefault(); alert('Login successful!'); });
+    document.getElementById('registerBtn')?.addEventListener('click', (e) => { e.preventDefault(); showScreen('otp'); });
+    document.getElementById('forgotLink').addEventListener('click', (e) => { e.preventDefault(); showScreen('forgot'); });
+    document.getElementById('switchToRegister').addEventListener('click', (e) => { e.preventDefault(); showScreen('register'); });
+    document.getElementById('switchToLogin').addEventListener('click', (e) => { e.preventDefault(); showScreen('login'); });
+    document.getElementById('backToLogin').addEventListener('click', (e) => { e.preventDefault(); showScreen('login'); });
+    document.getElementById('resetBtn')?.addEventListener('click', (e) => { e.preventDefault(); showScreen('otp'); });
+    document.getElementById('verifyBtn')?.addEventListener('click', (e) => { e.preventDefault(); alert('Verified! Welcome to WebSocket.'); });
+  </script>
+</body>
+</html>

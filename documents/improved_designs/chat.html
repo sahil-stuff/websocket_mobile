@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Chat & Messages - WebSocket Mobile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #080c14;
+      --bg-elevated: #0d131d;
+      --surface: #111926;
+      --surface-hover: #162032;
+      --border: #1e2a3a;
+      --border-light: #2a3a4f;
+      --primary: #0d59f2;
+      --primary-dim: rgba(13, 89, 242, 0.15);
+      --secondary: #7c3aed;
+      --accent: #ec4899;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f0f3f8;
+      --text-muted: #8b9cb3;
+      --text-dim: #5a6d85;
+      --shadow-glow: 0 0 24px rgba(13, 89, 242, 0.25);
+      --radius-full: 9999px;
+      --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @media (prefers-color-scheme: light) { :root { --bg: #f8fafc; --bg-elevated: #ffffff; --surface: #f1f5f9; --surface-hover: #e2e8f0; --border: #e2e8f0; --text: #0f172a; --text-muted: #64748b; --text-dim: #94a3b8; } }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { font-size: 16px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .screen { width: 375px; margin: 0 auto; background: var(--bg); min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: white; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: white; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid white; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: white; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: var(--success); border-radius: 2px; width: 72%; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 10; }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .icon-btn { width: 44px; height: 44px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--text-muted); cursor: pointer; transition: all 150ms; }
+    .icon-btn:hover { background: var(--surface-hover); border-color: var(--primary); color: var(--primary); }
+    .chat-list { flex: 1; overflow-y: auto; }
+    .chat-item { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); transition: background 150ms; }
+    .chat-item:hover { background: var(--surface-hover); }
+    .chat-avatar { width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--secondary)); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 16px; color: white; overflow: hidden; flex-shrink: 0; }
+    .chat-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .chat-info { flex: 1; min-width: 0; }
+    .chat-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .chat-name { font-weight: 600; font-size: 15px; }
+    .chat-time { font-size: 12px; color: var(--text-muted); }
+    .chat-preview { display: flex; justify-content: space-between; align-items: center; }
+    .chat-text { font-size: 13px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+    .chat-badge { width: 20px; height: 20px; border-radius: 10px; background: var(--primary); color: white; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: 8px; }
+    .chat-item.pinned { background: var(--primary-dim); }
+    .chat-item.pinned .chat-name::before { content: '📌 '; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: var(--text-muted); font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="screen">
+    <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level" style="width: 72%"></div></div></div></div>
+    <header class="header"><h1>Messages</h1><button class="icon-btn" aria-label="New message">✏️</button></header>
+    <div class="chat-list">
+      <div class="chat-item pinned"><div class="chat-avatar"><img src="https://i.pravatar.cc/80?u=1"></div><div class="chat-info"><div class="chat-header"><span class="chat-name">Sarah Chen</span><span class="chat-time">2m</span></div><div class="chat-preview"><span class="chat-text">Hey! Are we still on for dinner tonight?</span><span class="chat-badge">1</span></div></div></div>
+      <div class="chat-item"><div class="chat-avatar"><img src="https://i.pravatar.cc/80?u=2"></div><div class="chat-info"><div class="chat-header"><span class="chat-name">Marcus Johnson</span><span class="chat-time">15m</span></div><div class="chat-preview"><span class="chat-text">Just sent you the design files 📎</span></div></div></div>
+      <div class="chat-item"><div class="chat-avatar"><img src="https://i.pravatar.cc/80?u=3"></div><div class="chat-info"><div class="chat-header"><span class="chat-name">Emily Park</span><span class="chat-time">1h</span></div><div class="chat-preview"><span class="chat-text">Loved your latest story! 🔥</span><span class="chat-badge">2</span></div></div></div>
+      <div class="chat-item"><div class="chat-avatar" style="background: linear-gradient(135deg, #ef4444, #f97316);">👥</div><div class="chat-info"><div class="chat-header"><span class="chat-name">Design Team</span><span class="chat-time">3h</span></div><div class="chat-preview"><span class="chat-text">Marcus: @here meeting in 10 mins</span><span class="chat-badge">5</span></div></div></div>
+      <div class="chat-item"><div class="chat-avatar"><img src="https://i.pravatar.cc/80?u=4"></div><div class="chat-info"><div class="chat-header"><span class="chat-name">David Kim</span><span class="chat-time">Yesterday</span></div><div class="chat-preview"><span class="chat-text">Thanks for the feedback!</span></div></div></div>
+      <div class="chat-item"><div class="chat-avatar"><img src="https://i.pravatar.cc/80?u=5"></div><div class="chat-info"><div class="chat-header"><span class="chat-name">Lisa Wong</span><span class="chat-time">Yesterday</span></div><div class="chat-preview"><span class="chat-text">Are you coming to the meetup?</span></div></div></div>
+      <div class="chat-item"><div class="chat-avatar"><img src="https://i.pravatar.cc/80?u=6"></div><div class="chat-info"><div class="chat-header"><span class="chat-name">Alex Rivera</span><span class="chat-time">Mon</span></div><div class="chat-preview"><span class="chat-text">Check out this article 📖</span></div></div></div>
+      <div class="chat-item"><div class="chat-avatar" style="background: linear-gradient(135deg, #8b5cf6, #a855f7);">📢</div><div class="chat-info"><div class="chat-header"><span class="chat-name">WebSocket Announcements</span><span class="chat-time">Mon</span></div><div class="chat-preview"><span class="chat-text">New features rolling out this week! 🚀</span></div></div></div>
+    </div>
+  </div>
+</body>
+</html>

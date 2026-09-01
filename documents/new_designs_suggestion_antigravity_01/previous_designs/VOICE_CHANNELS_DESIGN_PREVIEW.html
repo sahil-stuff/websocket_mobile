@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Channels - Design Preview</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            min-height: 100vh;
+            padding: 2rem;
+            color: white;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+
+        .header p {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 1rem;
+        }
+
+        .create-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            border-radius: 1rem;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: transform 0.2s;
+        }
+
+        .create-btn:hover {
+            transform: scale(1.05);
+        }
+
+        /* Search and Filters */
+        .search-filters {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 1.5rem;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+        }
+
+        .search-box {
+            position: relative;
+            margin-bottom: 1rem;
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 1rem 1rem 1rem 3rem;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 1rem;
+            color: white;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        .search-box input::placeholder {
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .search-box .material-symbols-outlined {
+            position: absolute;
+            left: 1rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .category-filters {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .category-btn {
+            padding: 0.75rem 1.5rem;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 0.75rem;
+            color: white;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        .category-btn:hover,
+        .category-btn.active {
+            background: rgba(102, 126, 234, 0.5);
+            border-color: rgba(102, 126, 234, 0.8);
+        }
+
+        /* Section Headers */
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+
+        .section-header .material-symbols-outlined {
+            font-size: 1.8rem;
+        }
+
+        /* Channel Grid */
+        .channels-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+
+        /* Channel Card */
+        .channel-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 1.5rem;
+            padding: 1.5rem;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .channel-card:hover {
+            transform: translateY(-4px) scale(1.02);
+            box-shadow: 0 12px 40px 0 rgba(31, 38, 135, 0.5);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 1rem;
+        }
+
+        .card-title {
+            flex: 1;
+        }
+
+        .card-title h3 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .card-creator {
+            font-size: 0.875rem;
+            color: rgba(255, 255, 255, 0.7);
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        .bookmark-btn {
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.6);
+            cursor: pointer;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .bookmark-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fbbf24;
+        }
+
+        .bookmark-btn.bookmarked {
+            color: #fbbf24;
+        }
+
+        .card-description {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 0.875rem;
+            margin-bottom: 1rem;
+            line-height: 1.5;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .card-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .tag {
+            padding: 0.25rem 0.75rem;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 0.5rem;
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .card-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .category-badge {
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            border: 1px solid;
+        }
+
+        .category-gaming {
+            background: rgba(168, 85, 247, 0.2);
+            color: #c084fc;
+            border-color: rgba(168, 85, 247, 0.3);
+        }
+
+        .category-study {
+            background: rgba(59, 130, 246, 0.2);
+            color: #60a5fa;
+            border-color: rgba(59, 130, 246, 0.3);
+        }
+
+        .category-music {
+            background: rgba(236, 72, 153, 0.2);
+            color: #f9a8d4;
+            border-color: rgba(236, 72, 153, 0.3);
+        }
+
+        .category-social {
+            background: rgba(34, 197, 94, 0.2);
+            color: #86efac;
+            border-color: rgba(34, 197, 94, 0.3);
+        }
+
+        .category-work {
+            background: rgba(249, 115, 22, 0.2);
+            color: #fdba74;
+            border-color: rgba(249, 115, 22, 0.3);
+        }
+
+        .participant-count {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            font-size: 0.875rem;
+        }
+
+        .join-btn {
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(168, 85, 247, 0.2) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            padding: 0.5rem 1.5rem;
+            border-radius: 0.75rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .join-btn:hover {
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.3) 0%, rgba(168, 85, 247, 0.3) 100%);
+            transform: scale(1.05);
+        }
+
+        .join-btn.full {
+            background: rgba(107, 114, 128, 0.2);
+            color: rgba(255, 255, 255, 0.5);
+            cursor: not-allowed;
+        }
+
+        .join-btn.full:hover {
+            transform: none;
+        }
+
+        /* Online Friends */
+        .friends-list {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 1.5rem;
+            padding: 1.5rem;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            margin-bottom: 2rem;
+        }
+
+        .friend-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            transition: background 0.2s;
+            margin-bottom: 0.5rem;
+        }
+
+        .friend-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .friend-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .friend-avatar {
+            width: 2.5rem;
+            height: 2.5rem;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 1rem;
+        }
+
+        .friend-details h4 {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .friend-status {
+            font-size: 0.875rem;
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        .friend-join-btn {
+            background: rgba(59, 130, 246, 0.2);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            color: #60a5fa;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .friend-join-btn:hover {
+            background: rgba(59, 130, 246, 0.3);
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .tab-btn {
+            padding: 1rem 2rem;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 1rem;
+            color: white;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .tab-btn:hover,
+        .tab-btn.active {
+            background: rgba(102, 126, 234, 0.3);
+            border-color: rgba(102, 126, 234, 0.5);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .channels-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 1rem;
+            }
+
+            .category-filters {
+                overflow-x: auto;
+                flex-wrap: nowrap;
+                padding-bottom: 0.5rem;
+            }
+        }
+
+        /* Animation */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .channel-card {
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        .channel-card:nth-child(1) { animation-delay: 0.1s; }
+        .channel-card:nth-child(2) { animation-delay: 0.2s; }
+        .channel-card:nth-child(3) { animation-delay: 0.3s; }
+        .channel-card:nth-child(4) { animation-delay: 0.4s; }
+        .channel-card:nth-child(5) { animation-delay: 0.5s; }
+        .channel-card:nth-child(6) { animation-delay: 0.6s; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <div>
+                <h1>Voice Channels</h1>
+                <p>Discover and join voice channels</p>
+            </div>
+            <button class="create-btn" onclick="alert('Create Channel Modal would open here!')">
+                <span class="material-symbols-outlined">add</span>
+                Create Channel
+            </button>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab-btn active">Browse</button>
+            <button class="tab-btn">Bookmarks</button>
+            <button class="tab-btn">My Channels</button>
+        </div>
+
+        <!-- Search and Filters -->
+        <div class="search-filters">
+            <div class="search-box">
+                <span class="material-symbols-outlined">search</span>
+                <input type="text" placeholder="Search channels...">
+            </div>
+            <div class="category-filters">
+                <button class="category-btn active">All</button>
+                <button class="category-btn">Gaming</button>
+                <button class="category-btn">Study</button>
+                <button class="category-btn">Music</button>
+                <button class="category-btn">Social</button>
+                <button class="category-btn">Work</button>
+                <button class="category-btn">Other</button>
+            </div>
+        </div>
+
+        <!-- Online Friends -->
+        <div class="friends-list">
+            <div class="section-header">
+                <span class="material-symbols-outlined" style="color: #86efac;">group</span>
+                Friends Online (3)
+            </div>
+            <div class="friend-item">
+                <div class="friend-info">
+                    <div class="friend-avatar">A</div>
+                    <div class="friend-details">
+                        <h4>Aevin Black</h4>
+                        <p class="friend-status">in Gaming Lounge</p>
+                    </div>
+                </div>
+                <button class="friend-join-btn">Join</button>
+            </div>
+            <div class="friend-item">
+                <div class="friend-info">
+                    <div class="friend-avatar">S</div>
+                    <div class="friend-details">
+                        <h4>Sarah Johnson</h4>
+                        <p class="friend-status">in Study Group</p>
+                    </div>
+                </div>
+                <button class="friend-join-btn">Join</button>
+            </div>
+            <div class="friend-item">
+                <div class="friend-info">
+                    <div class="friend-avatar">M</div>
+                    <div class="friend-details">
+                        <h4>Mike Chen</h4>
+                        <p class="friend-status">in Music Jam</p>
+                    </div>
+                </div>
+                <button class="friend-join-btn">Join</button>
+            </div>
+        </div>
+
+        <!-- Active Channels -->
+        <div class="section-header">
+            <span class="material-symbols-outlined" style="color: #60a5fa;">campaign</span>
+            Active Channels (12)
+        </div>
+
+        <div class="channels-grid">
+            <!-- Channel Card 1 -->
+            <div class="channel-card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <h3>Gaming Lounge</h3>
+                        <p class="card-creator">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">person</span>
+                            by @hehe_beka
+                        </p>
+                    </div>
+                    <button class="bookmark-btn">
+                        <span class="material-symbols-outlined">bookmark_border</span>
+                    </button>
+                </div>
+                <p class="card-description">
+                    Chill gaming session with friends. Playing various games and having fun. Everyone welcome!
+                </p>
+                <div class="card-tags">
+                    <span class="tag">#gaming</span>
+                    <span class="tag">#chill</span>
+                    <span class="tag">#multiplayer</span>
+                </div>
+                <div class="card-footer">
+                    <div class="card-info">
+                        <span class="category-badge category-gaming">Gaming</span>
+                        <div class="participant-count">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">group</span>
+                            <span>8/20</span>
+                        </div>
+                    </div>
+                    <button class="join-btn">Join</button>
+                </div>
+            </div>
+
+            <!-- Channel Card 2 -->
+            <div class="channel-card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <h3>Study Together</h3>
+                        <p class="card-creator">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">person</span>
+                            by @yo_aevin
+                        </p>
+                    </div>
+                    <button class="bookmark-btn bookmarked">
+                        <span class="material-symbols-outlined">bookmark</span>
+                    </button>
+                </div>
+                <p class="card-description">
+                    Focused study session. Pomodoro technique. Mics muted during study time.
+                </p>
+                <div class="card-tags">
+                    <span class="tag">#study</span>
+                    <span class="tag">#pomodoro</span>
+                    <span class="tag">#focus</span>
+                </div>
+                <div class="card-footer">
+                    <div class="card-info">
+                        <span class="category-badge category-study">Study</span>
+                        <div class="participant-count">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">group</span>
+                            <span>5/15</span>
+                        </div>
+                    </div>
+                    <button class="join-btn">Join</button>
+                </div>
+            </div>
+
+            <!-- Channel Card 3 -->
+            <div class="channel-card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <h3>Music Jam Session</h3>
+                        <p class="card-creator">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">person</span>
+                            by @music_lover
+                        </p>
+                    </div>
+                    <button class="bookmark-btn">
+                        <span class="material-symbols-outlined">bookmark_border</span>
+                    </button>
+                </div>
+                <p class="card-description">
+                    Live music collaboration. Bring your instruments and let's create something amazing!
+                </p>
+                <div class="card-tags">
+                    <span class="tag">#music</span>
+                    <span class="tag">#live</span>
+                    <span class="tag">#collaboration</span>
+                </div>
+                <div class="card-footer">
+                    <div class="card-info">
+                        <span class="category-badge category-music">Music</span>
+                        <div class="participant-count">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">group</span>
+                            <span>12/25</span>
+                        </div>
+                    </div>
+                    <button class="join-btn">Join</button>
+                </div>
+            </div>
+
+            <!-- Channel Card 4 -->
+            <div class="channel-card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <h3>Coffee Chat</h3>
+                        <p class="card-creator">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">person</span>
+                            by @coffee_addict
+                        </p>
+                    </div>
+                    <button class="bookmark-btn">
+                        <span class="material-symbols-outlined">bookmark_border</span>
+                    </button>
+                </div>
+                <p class="card-description">
+                    Casual conversation over virtual coffee. Talk about anything and everything!
+                </p>
+                <div class="card-tags">
+                    <span class="tag">#social</span>
+                    <span class="tag">#casual</span>
+                    <span class="tag">#coffee</span>
+                </div>
+                <div class="card-footer">
+                    <div class="card-info">
+                        <span class="category-badge category-social">Social</span>
+                        <div class="participant-count">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">group</span>
+                            <span>6/10</span>
+                        </div>
+                    </div>
+                    <button class="join-btn">Join</button>
+                </div>
+            </div>
+
+            <!-- Channel Card 5 -->
+            <div class="channel-card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <h3>Project Planning</h3>
+                        <p class="card-creator">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">person</span>
+                            by @team_lead
+                        </p>
+                    </div>
+                    <button class="bookmark-btn bookmarked">
+                        <span class="material-symbols-outlined">bookmark</span>
+                    </button>
+                </div>
+                <p class="card-description">
+                    Team meeting for project planning and brainstorming. Bring your ideas!
+                </p>
+                <div class="card-tags">
+                    <span class="tag">#work</span>
+                    <span class="tag">#planning</span>
+                    <span class="tag">#team</span>
+                </div>
+                <div class="card-footer">
+                    <div class="card-info">
+                        <span class="category-badge category-work">Work</span>
+                        <div class="participant-count">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">group</span>
+                            <span>10/10</span>
+                        </div>
+                    </div>
+                    <button class="join-btn full">Full</button>
+                </div>
+            </div>
+
+            <!-- Channel Card 6 -->
+            <div class="channel-card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <h3>Late Night Vibes</h3>
+                        <p class="card-creator">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">person</span>
+                            by @night_owl
+                        </p>
+                    </div>
+                    <button class="bookmark-btn">
+                        <span class="material-symbols-outlined">bookmark_border</span>
+                    </button>
+                </div>
+                <p class="card-description">
+                    For all the night owls out there. Chill music, deep conversations, and good vibes.
+                </p>
+                <div class="card-tags">
+                    <span class="tag">#social</span>
+                    <span class="tag">#chill</span>
+                    <span class="tag">#nighttime</span>
+                </div>
+                <div class="card-footer">
+                    <div class="card-info">
+                        <span class="category-badge category-social">Social</span>
+                        <div class="participant-count">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">group</span>
+                            <span>4/12</span>
+                        </div>
+                    </div>
+                    <button class="join-btn">Join</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Add interactivity
+        document.querySelectorAll('.category-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.category-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+
+        document.querySelectorAll('.bookmark-btn').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                this.classList.toggle('bookmarked');
+                const icon = this.querySelector('.material-symbols-outlined');
+                icon.textContent = this.classList.contains('bookmarked') ? 'bookmark' : 'bookmark_border';
+            });
+        });
+
+        document.querySelectorAll('.channel-card').forEach(card => {
+            card.addEventListener('click', function() {
+                alert('Opening channel room...');
+            });
+        });
+
+        document.querySelectorAll('.join-btn').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                if (!this.classList.contains('full')) {
+                    alert('Joining channel...');
+                }
+            });
+        });
+    </script>
+</body>
+</html>

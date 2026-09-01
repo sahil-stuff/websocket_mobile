@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, TextInput,
-  StyleSheet, ActivityIndicator, Platform, StatusBar, Alert
+  StyleSheet, ActivityIndicator, Platform, StatusBar, Alert, Modal
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -16,6 +16,40 @@ export default function CommunitiesScreen() {
   const [communities, setCommunities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [searchInputText, setSearchInputText] = useState('');
+  const searchTimeout = useRef<any>(null);
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createForm, setCreateForm] = useState({ name: '', description: '', topic: '' });
+  const [creating, setCreating] = useState(false);
+
+  const handleCreateCommunity = async () => {
+    if (!createForm.name.trim()) { Alert.alert('Error', 'Name is required'); return; }
+    setCreating(true);
+    try {
+      await axiosClient.post(ENDPOINTS.COMMUNITIES.LIST, {
+        name: createForm.name.trim(),
+        description: createForm.description.trim(),
+        topic: createForm.topic.trim()
+      });
+      setShowCreateModal(false);
+      setCreateForm({ name: '', description: '', topic: '' });
+      Alert.alert('Success', 'Community created!');
+      fetchCommunities();
+    } catch (err: any) {
+      Alert.alert('Error', err.response?.data?.message || 'Could not create community');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleSearchChange = (text: string) => {
+    setSearchInputText(text);
+    if (searchTimeout.current) clearTimeout(searchTimeout.current);
+    searchTimeout.current = setTimeout(() => {
+      setSearch(text);
+    }, 300);
+  };
 
   const fetchCommunities = useCallback(async () => {
     try {
@@ -38,7 +72,7 @@ export default function CommunitiesScreen() {
   const handleJoin = async (id: string, isJoined: boolean) => {
     try {
       if (isJoined) {
-        await axiosClient.post(ENDPOINTS.COMMUNITIES.LEAVE(id));
+        await axiosClient.delete(ENDPOINTS.COMMUNITIES.LEAVE(id));
       } else {
         await axiosClient.post(ENDPOINTS.COMMUNITIES.JOIN(id));
       }
@@ -70,7 +104,7 @@ export default function CommunitiesScreen() {
           <Text style={s.title}>Communities</Text>
           <Text style={s.subtitle}>Explore public tech & social hubs</Text>
         </View>
-        <TouchableOpacity style={s.createBtn} onPress={() => Alert.alert('Coming Soon', 'Community Creation is coming soon!')}>
+        <TouchableOpacity style={s.createBtn} onPress={() => setShowCreateModal(true)}>
           <MaterialIcons name="add" size={16} color="#ffffff" />
           <Text style={s.createBtnText}>Create</Text>
         </TouchableOpacity>
@@ -92,8 +126,8 @@ export default function CommunitiesScreen() {
         <View style={s.searchBar}>
           <MaterialIcons name="search" size={16} color="#64748b" />
           <TextInput
-            value={search}
-            onChangeText={setSearch}
+            value={searchInputText}
+            onChangeText={handleSearchChange}
             placeholder="Search communities..."
             placeholderTextColor="#64748b"
             style={s.searchInput}
@@ -108,10 +142,16 @@ export default function CommunitiesScreen() {
             keyExtractor={(item) => item._id || item.id || String(Math.random())}
             contentContainerStyle={{ gap: 12, paddingBottom: 100, paddingTop: 10 }}
             ListEmptyComponent={() => (
-              <View style={s.emptyState}>
-                <MaterialIcons name="groups" size={44} color="#334155" />
+              <View style={s.glassEmptyState}>
+                <View style={s.emptyIconWrapper}>
+                  <MaterialIcons name="groups" size={48} color="#3b82f6" />
+                </View>
                 <Text style={s.emptyTitle}>No communities found</Text>
                 <Text style={s.emptySubtitle}>Create one or search for public communities</Text>
+                <TouchableOpacity style={s.emptyActionBtn} onPress={() => fetchCommunities()}>
+                  <MaterialIcons name="refresh" size={16} color="#ffffff" />
+                  <Text style={s.emptyActionText}>Refresh</Text>
+                </TouchableOpacity>
               </View>
             )}
             renderItem={({ item }) => {
@@ -158,6 +198,58 @@ export default function CommunitiesScreen() {
           />
         )}
       </View>
+
+      <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
+        <View style={s.modalOverlay}>
+          <View style={s.modalSheet}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>New Community</Text>
+              <TouchableOpacity onPress={() => setShowCreateModal(false)}>
+                <MaterialIcons name="close" size={24} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+            
+            <Text style={s.label}>Community Name *</Text>
+            <TextInput
+              style={s.modalInput}
+              placeholder="e.g. React Native Devs"
+              placeholderTextColor="#64748b"
+              value={createForm.name}
+              onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
+            />
+            
+            <Text style={s.label}>Description</Text>
+            <TextInput
+              style={[s.modalInput, { height: 72, textAlignVertical: 'top' }]}
+              placeholder="What is this community about?"
+              placeholderTextColor="#64748b"
+              multiline
+              value={createForm.description}
+              onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
+            />
+            
+            <Text style={s.label}>Topic</Text>
+            <TextInput
+              style={s.modalInput}
+              placeholder="e.g. Technology, Gaming..."
+              placeholderTextColor="#64748b"
+              value={createForm.topic}
+              onChangeText={v => setCreateForm(f => ({ ...f, topic: v }))}
+            />
+            
+            <TouchableOpacity
+              style={[s.modalCreateBtn, creating && { opacity: 0.6 }]}
+              onPress={handleCreateCommunity}
+              disabled={creating}
+            >
+              {creating
+                ? <ActivityIndicator color="#fff" />
+                : <Text style={s.modalCreateBtnText}>Create Community</Text>
+              }
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -212,7 +304,53 @@ const s = StyleSheet.create({
   joinedBtn: { backgroundColor: 'transparent', borderWidth: 1, borderColor: '#3b82f6' },
   joinBtnText: { color: '#ffffff', fontSize: 13, fontWeight: 'bold' },
   joinedBtnText: { color: '#60a5fa' },
-  emptyState: { alignItems: 'center', marginTop: 60, gap: 8 },
-  emptyTitle: { color: '#475569', fontSize: 15, fontWeight: 'bold' },
-  emptySubtitle: { color: '#334155', fontSize: 12, textAlign: 'center' },
+  glassEmptyState: {
+    ...GLASS,
+    borderRadius: 24,
+    padding: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 40,
+    gap: 12,
+  },
+  emptyIconWrapper: {
+    width: 80, height: 80, borderRadius: 40,
+    backgroundColor: 'rgba(59,130,246,0.1)',
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 8,
+  },
+  emptyTitle: { color: '#f8fafc', fontSize: 18, fontWeight: 'bold' },
+  emptySubtitle: { color: '#94a3b8', fontSize: 14, textAlign: 'center', marginBottom: 12 },
+  emptyActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#3b82f6',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 16,
+  },
+  emptyActionText: { color: '#ffffff', fontSize: 14, fontWeight: 'bold' },
+  // Modal styles
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
+  modalSheet: {
+    backgroundColor: '#0f172a', borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    padding: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+  },
+  modalHeader: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20,
+  },
+  modalTitle: { color: '#ffffff', fontSize: 18, fontWeight: 'bold' },
+  label: { color: '#94a3b8', fontSize: 12, fontWeight: '600', marginBottom: 6, marginTop: 14 },
+  modalInput: {
+    backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)', borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 12, color: '#ffffff', fontSize: 14,
+  },
+  modalCreateBtn: {
+    backgroundColor: '#3b82f6', borderRadius: 16, paddingVertical: 14,
+    alignItems: 'center', marginTop: 24,
+  },
+  modalCreateBtnText: { color: '#ffffff', fontWeight: 'bold', fontSize: 16 },
 });

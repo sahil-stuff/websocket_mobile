@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Live Location Sharing - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #0a0f1a; border-radius: 28px; overflow: hidden; min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #e8ecf1; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #e8ecf1; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #e8ecf1; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #1e2a3a; position: sticky; top: 0; background: #0a0f1a; z-index: 10; }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .header .icon-btn { width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center; font-size: 18px; color: #a0aec0; border: none; }
+    .map-container { flex: 1; position: relative; }
+    .map { width: 100%; height: 100%; background: linear-gradient(135deg, #0d141f 0%, #111926 100%); position: relative; }
+    .map-grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(13,89,242,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(13,89,242,0.03) 1px, transparent 1px); background-size: 40px 40px; }
+    .friend-marker { position: absolute; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.3); border: 3px solid #0a0f1a; animation: marker-pulse 2s ease-in-out infinite; transform-origin: center bottom; }
+    @keyframes marker-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    .friend-marker.online::after { content: ''; position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%); width: 10px; height: 10px; background: #10b981; border: 2px solid #0a0f1a; border-radius: 50%; }
+    .friend-label { position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 600; background: rgba(15, 23, 42, 0.95); padding: 2px 8px; border-radius: 6px; backdrop-filter: blur(10px); border: 1px solid #1e2a3a; }
+    .sharing-banner { position: absolute; top: 16px; left: 16px; right: 16px; background: rgba(13, 89, 242, 0.15); border: 1px solid rgba(13, 89, 242, 0.3); border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; backdrop-filter: blur(10px); z-index: 5; }
+    .sharing-banner .icon { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #0d59f2, #7c3aed); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .sharing-banner .text { flex: 1; }
+    .sharing-banner .text strong { font-size: 13px; display: block; margin-bottom: 2px; }
+    .sharing-banner .text span { font-size: 12px; color: #a0aec0; }
+    .sharing-banner .btn-stop { padding: 8px 16px; border-radius: 8px; background: rgba(239, 68, 68, 0.15); color: #ef4444; font-size: 12px; font-weight: 600; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .bottom-sheet { position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(180deg, rgba(15,23,42,0) 0%, #0f172a 20%, #0f172a 100%); border-radius: 24px 24px 0 0; padding: 16px 20px 34px; z-index: 10; }
+    .sheet-handle { width: 40px; height: 5px; background: #3a4455; border-radius: 3px; margin: 0 auto 16px; }
+    .sharing-list { display: flex; flex-direction: column; gap: 12px; }
+    .sharing-card { background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 16px; padding: 16px; }
+    .sharing-card.active { border-color: #0d59f2; background: rgba(13, 89, 242, 0.05); }
+    .sharing-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .sharing-user { display: flex; align-items: center; gap: 12px; }
+    .sharing-avatar { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #0d59f2, #7c3aed); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; color: #fff; }
+    .sharing-info { flex: 1; }
+    .sharing-name { font-weight: 600; font-size: 15px; }
+    .sharing-status { font-size: 12px; color: #10b981; display: flex; align-items: center; gap: 4px; }
+    .sharing-status::before { content: ''; width: 6px; height: 6px; background: #10b981; border-radius: 50%; animation: pulse 2s infinite; }
+    .sharing-duration { font-size: 12px; color: #6b7c93; background: rgba(255,255,255,0.05); padding: 4px 10px; border-radius: 20px; }
+    .sharing-actions { display: flex; gap: 8px; }
+    .sharing-btn { flex: 1; padding: 12px; border-radius: 10px; font-size: 13px; font-weight: 600; border: none; }
+    .sharing-btn.primary { background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; }
+    .sharing-btn.secondary { background: rgba(255,255,255,0.05); color: #a0aec0; border: 1px solid #1e2a3a; }
+    .sharing-btn.danger { background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <header class="header"><h1>Live Location</h1><button class="icon-btn" aria-label="Settings">⚙️</button></header>
+      <div class="map-container">
+        <div class="map"><div class="map-grid"></div>
+          <div class="friend-marker" style="top: 35%; left: 25%; background: linear-gradient(135deg, #ec4899, #f43f5e);"><img src="https://i.pravatar.cc/60?u=1" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;"></div>
+          <div class="friend-marker online" style="top: 55%; left: 65%; background: linear-gradient(135deg, #0d59f2, #7c3aed);"><img src="https://i.pravatar.cc/60?u=2" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;"></div>
+          <div class="friend-marker" style="top: 70%; left: 15%; background: linear-gradient(135deg, #10b981, #34d399);"><img src="https://i.pravatar.cc/60?u=3" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;"></div>
+          <div class="friend-marker online" style="top: 25%; left: 75%; background: linear-gradient(135deg, #f59e0b, #fbbf24);"><img src="https://i.pravatar.cc/60?u=4" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;"></div>
+        </div>
+        <div class="sharing-banner"><div class="icon">📍</div><div class="text"><strong>Sharing your location</strong><span>Visible to 3 friends • 42 min remaining</span></div><button class="btn-stop">Stop</button></div>
+        <div class="bottom-sheet">
+          <div class="sheet-handle"></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;"><h2 style="font-size: 18px; font-weight: 700;">Sharing With</h2><button class="icon-btn" style="width: 36px; height: 36px;" aria-label="Add people">+</button></div>
+          <div class="sharing-list">
+            <div class="sharing-card active"><div class="sharing-header"><div class="sharing-user"><div class="sharing-avatar">SC</div><div class="sharing-info"><div class="sharing-name">Sarah Chen</div><div class="sharing-status">Live · 2.3 km away</div></div></div><span class="sharing-duration">45 min left</span></div><div class="sharing-actions"><button class="sharing-btn primary">View on Map</button><button class="sharing-btn secondary">Message</button></div></div>
+            <div class="sharing-card"><div class="sharing-header"><div class="sharing-user"><div class="sharing-avatar">MJ</div><div class="sharing-info"><div class="sharing-name">Marcus Johnson</div><div class="sharing-status">Live · 1.1 km away</div></div></div><span class="sharing-duration">2h 15m left</span></div><div class="sharing-actions"><button class="sharing-btn primary">View on Map</button><button class="sharing-btn secondary">Message</button></div></div>
+            <div class="sharing-card"><div class="sharing-header"><div class="sharing-user"><div class="sharing-avatar">EP</div><div class="sharing-info"><div class="sharing-name">Emily Park</div><div class="sharing-status">Last seen 5 min ago</div></div></div><span class="sharing-duration">Ended</span></div><div class="sharing-actions"><button class="sharing-btn secondary">Notify when live</button><button class="sharing-btn danger">Remove</button></div></div>
+            <div class="sharing-card" style="border-style: dashed; border-color: #3a4455; text-align: center; padding: 24px; color: #6b7c93;"><div style="font-size: 24px; margin-bottom: 8px;">+</div><div style="font-weight: 600;">Share with more friends</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

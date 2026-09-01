@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Home Feed - WebSocket Mobile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #080c14;
+      --bg-elevated: #0d131d;
+      --surface: #111926;
+      --surface-hover: #162032;
+      --border: #1e2a3a;
+      --border-light: #2a3a4f;
+      --primary: #0d59f2;
+      --primary-glow: #1a6bff;
+      --primary-dim: rgba(13, 89, 242, 0.15);
+      --secondary: #7c3aed;
+      --accent: #ec4899;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f0f3f8;
+      --text-muted: #8b9cb3;
+      --text-dim: #5a6d85;
+      --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
+      --shadow-md: 0 4px 12px rgba(0,0,0,0.35);
+      --shadow-lg: 0 8px 32px rgba(0,0,0,0.4);
+      --shadow-xl: 0 16px 48px rgba(0,0,0,0.45);
+      --shadow-glow: 0 0 24px rgba(13, 89, 242, 0.25);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 24px;
+      --radius-full: 9999px;
+      --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+      --transition-spring: 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --bg-elevated: #ffffff;
+        --surface: #f1f5f9;
+        --surface-hover: #e2e8f0;
+        --border: #e2e8f0;
+        --text: #0f172a;
+        --text-muted: #64748b;
+        --text-dim: #94a3b8;
+      }
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { font-size: 16px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .screen { width: 375px; margin: 0 auto; background: var(--bg); min-height: 812px; position: relative; overflow: hidden; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; }
+    .time { color: var(--text); }
+    .status-right { display: flex; align-items: center; gap: 6px; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: var(--text); border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; }
+    .signal span:nth-child(2) { height: 6px; }
+    .signal span:nth-child(3) { height: 8px; }
+    .signal span:nth-child(4) { height: 10px; }
+    .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid var(--text); border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: var(--text); border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: var(--success); border-radius: 2px; width: 72%; }
+    
+    .header { padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); background: rgba(var(--bg-elevated), 0.8); backdrop-filter: saturate(180%) blur(20px); position: sticky; top: 0; z-index: 10; }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--primary), var(--secondary)); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: white; box-shadow: 0 2px 8px rgba(13, 89, 242, 0.3); }
+    .location-btn { display: flex; align-items: center; gap: 6px; padding: 7px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-full); font-size: 13px; font-weight: 500; color: var(--text-muted); cursor: pointer; transition: all var(--transition); }
+    .location-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .location-btn .dot { width: 6px; height: 6px; background: var(--success); border-radius: 50%; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .header-right { display: flex; gap: 8px; }
+    .icon-btn { width: 42px; height: 42px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--text-muted); cursor: pointer; transition: all var(--transition); }
+    .icon-btn:hover { background: var(--surface-hover); border-color: var(--primary); color: var(--primary); }
+    
+    .stories-bar { padding: 16px 20px 8px; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; }
+    .stories-bar::-webkit-scrollbar { display: none; }
+    .story-ring { flex-shrink: 0; width: 74px; display: flex; flex-direction: column; align-items: center; gap: 7px; scroll-snap-align: start; }
+    .story-ring.add .ring { background: var(--surface); border: 2px dashed var(--border); }
+    .ring { width: 68px; height: 68px; border-radius: 50%; padding: 2.5px; background: linear-gradient(135deg, var(--primary), var(--secondary), var(--accent)); display: flex; align-items: center; justify-content: center; position: relative; transition: all var(--transition-spring); }
+    .ring:hover { transform: scale(1.05); box-shadow: var(--shadow-glow); }
+    .ring-inner { width: 100%; height: 100%; border-radius: 50%; background: var(--bg); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .ring-inner img { width: 100%; height: 100%; object-fit: cover; }
+    .ring-add { width: 100%; height: 100%; border-radius: 50%; background: var(--surface); display: flex; align-items: center; justify-content: center; color: var(--text-dim); font-size: 22px; border: 2px dashed var(--border); }
+    .story-name { font-size: 11px; font-weight: 500; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 74px; color: var(--text); }
+    .story-ring.add .story-name { color: var(--text-dim); }
+    .live-badge { position: absolute; bottom: -2px; right: -2px; width: 18px; height: 18px; background: var(--danger); border: 2px solid var(--bg); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; animation: pulse 1.5s infinite; }
+    
+    .feed { padding: 0 16px 120px; display: flex; flex-direction: column; gap: 16px; }
+    .post { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); overflow: hidden; animation: slideUp 0.4s var(--transition-spring) backwards; }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } }
+    .post:nth-child(1) { animation-delay: 0ms; }
+    .post:nth-child(2) { animation-delay: 60ms; }
+    .post:nth-child(3) { animation-delay: 120ms; }
+    .post-header { padding: 16px; display: flex; align-items: center; gap: 12px; }
+    .avatar { width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--secondary)); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; color: white; flex-shrink: 0; overflow: hidden; }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .post-user { flex: 1; min-width: 0; }
+    .post-name { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
+    .post-meta { font-size: 12px; color: var(--text-muted); }
+    .post-more { color: var(--text-dim); font-size: 20px; cursor: pointer; padding: 4px; margin-left: auto; }
+    .post-image { width: 100%; aspect-ratio: 4/5; background: var(--bg); object-fit: cover; }
+    .post-actions { display: flex; padding: 14px 16px; gap: 24px; border-top: 1px solid var(--border); }
+    .action-btn { display: flex; align-items: center; gap: 7px; color: var(--text-muted); font-size: 14px; font-weight: 500; background: none; border: none; cursor: pointer; padding: 6px 0; transition: all var(--transition); }
+    .action-btn svg { width: 22px; height: 22px; flex-shrink: 0; }
+    .action-btn:hover { color: var(--primary); }
+    .action-btn.liked { color: var(--danger); }
+    .action-btn.liked svg { fill: currentColor; }
+    .action-btn.saved { color: var(--primary); }
+    .post-stats { padding: 0 16px 8px; font-size: 13px; font-weight: 600; }
+    .post-caption { padding: 0 16px 12px; font-size: 14px; line-height: 1.55; }
+    .post-caption .username { font-weight: 600; }
+    .post-caption .hashtag { color: var(--primary); text-decoration: none; }
+    .post-comments { padding: 8px 16px 16px; color: var(--text-muted); font-size: 13px; cursor: pointer; }
+    
+    .fab { position: fixed; bottom: 104px; right: 20px; width: 56px; height: 56px; border-radius: var(--radius-full); background: linear-gradient(135deg, var(--primary), var(--secondary)); display: flex; align-items: center; justify-content: center; font-size: 24px; color: white; box-shadow: var(--shadow-lg), var(--shadow-glow); border: none; cursor: pointer; transition: all var(--transition-spring); z-index: 50; }
+    .fab:hover { transform: scale(1.08); box-shadow: var(--shadow-xl), var(--shadow-glow); }
+    .fab:active { transform: scale(0.95); }
+    
+    .tab-bar { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(var(--bg-elevated), 0.95); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 8px 0 34px; z-index: 100; }
+    .tab-item { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--text-dim); font-size: 10px; font-weight: 500; padding: 6px 14px; border-radius: var(--radius-full); transition: all var(--transition); min-width: 60px; cursor: pointer; }
+    .tab-item.active { color: var(--primary); }
+    .tab-item.active .tab-icon { background: var(--primary-dim); color: var(--primary); }
+    .tab-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: var(--surface); border-radius: 8px; font-size: 16px; transition: all var(--transition); }
+    
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: var(--text-muted); font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="screen">
+    <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="status-right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level" style="width: 72%;"></div></div></div></div>
+    <header class="header">
+      <div class="header-left"><div class="logo">WS</div><button class="location-btn"><span class="dot"></span>San Francisco<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      <div class="header-right"><button class="icon-btn" aria-label="Search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg></button><button class="icon-btn" aria-label="Notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button></div>
+    </header>
+    <div class="stories-bar" role="list" aria-label="Stories">
+      <div class="story-ring add" role="listitem"><div class="ring"><div class="ring-add">+</div></div><span class="story-name">Create</span></div>
+      <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=1" alt="Sarah Chen"></div></div><span class="story-name">Sarah Chen</span><span class="live-badge">LIVE</span></div>
+      <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=2" alt="Marcus Johnson"></div></div><span class="story-name">Marcus J.</span></div>
+      <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=3" alt="Emily Park"></div></div><span class="story-name">Emily Park</span></div>
+      <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=4" alt="David Kim"></div></div><span class="story-name">David Kim</span></div>
+      <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=5" alt="Lisa Wong"></div></div><span class="story-name">Lisa Wong</span></div>
+      <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=6" alt="Alex Rivera"></div></div><span class="story-name">Alex R.</span></div>
+    </div>
+    <div class="feed">
+      <article class="post">
+        <header class="post-header"><div class="avatar"><img src="https://i.pravatar.cc/80?u=1" alt="Sarah Chen"></div><div class="post-user"><div class="post-name">Sarah Chen</div><div class="post-meta">San Francisco · 2h ago</div></div><button class="post-more" aria-label="More options">⋯</button></header>
+        <img class="post-image" src="https://picsum.photos/seed/sf1/750/937.jpg" alt="Golden Gate Bridge at sunset">
+        <div class="post-actions"><button class="action-btn" aria-label="Like"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span>1.2k</span></button><button class="action-btn" aria-label="Comment"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>234</span></button><button class="action-btn" aria-label="Share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51a1 1 0 0 0 1.41 0L17 6.41a1 1 0 0 0 0-1.41L8.59 2.09a1 1 0 0 0-1.41 0 1 1 0 0 0 0 1.41L13.17 11H4a1 1 0 0 0 0 2h9.17l-4.58 4.59a1 1 0 0 0 0 1.41z"/></svg><span>Share</span></button><button class="action-btn" aria-label="Save" style="margin-left: auto;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button></div>
+        <div class="post-stats">1,247 likes</div>
+        <div class="post-caption"><span class="username">sarahchen</span> Sunset vibes at the Golden Gate 🌉 <a href="#" class="hashtag">#sanfrancisco</a> <a href="#" class="hashtag">#sunset</a> <a href="#" class="hashtag">#goldengate</a></div>
+        <div class="post-comments">View all 234 comments</div>
+      </article>
+      <article class="post">
+        <header class="post-header"><div class="avatar"><img src="https://i.pravatar.cc/80?u=2" alt="Marcus Johnson"></div><div class="post-user"><div class="post-name">Marcus Johnson</div><div class="post-meta">Mission District · 4h ago</div></div><button class="post-more" aria-label="More options">⋯</button></header>
+        <img class="post-image" src="https://picsum.photos/seed/mission/750/937.jpg" alt="Mission District street art">
+        <div class="post-actions"><button class="action-btn" aria-label="Like"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span>892</span></button><button class="action-btn" aria-label="Comment"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>156</span></button><button class="action-btn" aria-label="Share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51a1 1 0 0 0 1.41 0L17 6.41a1 1 0 0 0 0-1.41L8.59 2.09a1 1 0 0 0-1.41 0 1 1 0 0 0 0 1.41L13.17 11H4a1 1 0 0 0 0 2h9.17l-4.58 4.59a1 1 0 0 0 0 1.41z"/></svg><span>Share</span></button><button class="action-btn" aria-label="Save" style="margin-left: auto;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button></div>
+        <div class="post-stats">892 likes</div>
+        <div class="post-caption"><span class="username">marcusj</span> Found this amazing mural in the Mission! The colors are incredible 🎨 <a href="#" class="hashtag">#streetart</a> <a href="#" class="hashtag">#missiondistrict</a></div>
+        <div class="post-comments">View all 156 comments</div>
+      </article>
+      <article class="post">
+        <header class="post-header"><div class="avatar"><img src="https://i.pravatar.cc/80?u=3" alt="Emily Park"></div><div class="post-user"><div class="post-name">Emily Park</div><div class="post-meta">SOMA · 6h ago</div></div><button class="post-more" aria-label="More options">⋯</button></header>
+        <div class="post-image" style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); display: flex; align-items: center; justify-content: center; position: relative; aspect-ratio: 4/5;"><div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(13, 89, 242, 0.2); display: flex; align-items: center; justify-content: center; border: 2px solid var(--primary);"><svg width="24" height="24" viewBox="0 0 24 24" fill="var(--primary)"><path d="M8 5v14l11-7z"/></svg></div><span style="position: absolute; bottom: 16px; right: 16px; background: rgba(0,0,0,0.7); padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600;">2:47</span></div>
+        <div class="post-actions"><button class="action-btn" aria-label="Like"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span>2.1k</span></button><button class="action-btn" aria-label="Comment"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>423</span></button><button class="action-btn" aria-label="Share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51a1 1 0 0 0 1.41 0L17 6.41a1 1 0 0 0 0-1.41L8.59 2.09a1 1 0 0 0-1.41 0 1 1 0 0 0 0 1.41L13.17 11H4a1 1 0 0 0 0 2h9.17l-4.58 4.59a1 1 0 0 0 0 1.41z"/></svg><span>Share</span></button><button class="action-btn" aria-label="Save" style="margin-left: auto;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button></div>
+        <div class="post-stats">2,103 likes</div>
+        <div class="post-caption"><span class="username">emilypark</span> Quick tour of the new coffee spot in SOMA ☕️ The cold brew is next level! <a href="#" class="hashtag">#coffee</a> <a href="#" class="hashtag">#soma</a> <a href="#" class="hashtag">#sanfrancisco</a></div>
+        <div class="post-comments">View all 423 comments</div>
+      </article>
+    </div>
+    <button class="fab" aria-label="Create post">+</button>
+    <div class="tab-bar" role="tablist" aria-label="Main navigation">
+      <button class="tab-item active" role="tab" aria-selected="true" aria-label="Home"><div class="tab-icon">🏠</div><span>Home</span></button>
+      <button class="tab-item" role="tab" aria-selected="false" aria-label="Discover"><div class="tab-icon">🔍</div><span>Discover</span></button>
+      <button class="tab-item" role="tab" aria-selected="false" aria-label="Map"><div class="tab-icon">📏️</div><span>Map</span></button>
+      <button class="tab-item" role="tab" aria-selected="false" aria-label="Events"><div class="tab-icon">🎪</div><span>Events</span></button>
+      <button class="tab-item" role="tab" aria-selected="false" aria-label="Profile"><div class="tab-icon">👤</div><span>Profile</span></button>
+    </div>
+  </div>
+</body>
+</html>

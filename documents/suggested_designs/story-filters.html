@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Story Filters - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #000; border-radius: 28px; overflow: hidden; min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: #fff; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #fff; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #fff; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #fff; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #1e2a3a; }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .header .btn { padding: 8px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; border: none; }
+    .header .btn.primary { background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; }
+    .header .btn.secondary { background: rgba(255,255,255,0.1); color: #fff; }
+    .tabs { display: flex; gap: 8px; padding: 12px 20px; border-bottom: 1px solid #1e2a3a; overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab { padding: 10px 20px; border-radius: 24px; font-size: 13px; font-weight: 600; background: rgba(255,255,255,0.05); color: #a0aec0; border: none; }
+    .tab.active { background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; }
+    .tab.3d { color: #ec4899; }
+    .tab.3d.active { background: linear-gradient(135deg, #ec4899, #f43f5e); color: #fff; }
+    .content { flex: 1; overflow-y: auto; padding: 16px 20px; }
+    .section { margin-bottom: 32px; }
+    .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .section-header h2 { font-size: 16px; font-weight: 700; }
+    .filter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .filter-card { background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 16px; overflow: hidden; }
+    .filter-card.active { border-color: #0d59f2; }
+    .filter-card.3d.active { border-color: #ec4899; }
+    .filter-preview { width: 100%; height: 100px; background: var(--gradient); position: relative; display: flex; align-items: center; justify-content: center; font-size: 32px; }
+    .filter-preview img { width: 100%; height: 100%; object-fit: cover; }
+    .filter-name { padding: 12px; text-align: center; font-size: 13px; font-weight: 500; }
+    .filter-name.3d { color: #ec4899; }
+    .intensity-slider { padding: 0 20px; margin-top: 16px; }
+    .intensity-slider label { display: block; font-size: 13px; color: #a0aec0; margin-bottom: 8px; }
+    .intensity-slider input { width: 100%; -webkit-appearance: none; height: 4px; border-radius: 2px; background: #1e2a3a; outline: none; }
+    .intensity-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #0d59f2; cursor: pointer; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <header class="header"><h1>Filters & Effects</h1><button class="btn secondary" aria-label="Cancel">Cancel</button></header>
+      <div class="tabs" role="tablist"><button class="tab active" role="tab" aria-selected="true">2D Filters</button><button class="tab 3d" role="tab" aria-selected="false">3D AR</button><button class="tab" role="tab" aria-selected="false">Favorites</button></div>
+      <div class="content">
+        <div class="section"><div class="section-header"><h2>Color Filters</h2></div>
+          <div class="filter-grid">
+            <article class="filter-card active"><div class="filter-preview" style="--gradient: none; background: #fff;"></div><div class="filter-name">Normal</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);"></div><div class="filter-name">Clarendon</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);"></div><div class="filter-name">Gingham</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);"></div><div class="filter-name">Lark</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);"></div><div class="filter-name">Juno</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #fa709a 0%, #fee140 100%);"></div><div class="filter-name">Gingham</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);"></div><div class="filter-name">Reyes</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);"></div><div class="filter-name">Slumber</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%);"></div><div class="filter-name">Perpetua</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #d299c2 0%, #fef9d7 100%);"></div><div class="filter-name">Aden</div></article>
+          </div>
+        </div>
+        <div class="section"><div class="section-header"><h2>Mood Filters</h2></div>
+          <div class="filter-grid">
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);"></div><div class="filter-name">Moon</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);"></div><div class="filter-name">Crema</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #232526 0%, #414345 100%);"></div><div class="filter-name">Ludwig</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #141e30 0%, #243b55 100%);"></div><div class="filter-name">Amaro</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #000000 0%, #434343 100%);"></div><div class="filter-name">Inkwell</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #1d976c 0%, #93f9b9 100%);"></div><div class="filter-name">Mayfair</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #f7971e 0%, #ffd200 100%);"></div><div class="filter-name">Rise</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #ee0979 0%, #ff6a00 100%);"></div><div class="filter-name">Hudson</div></article>
+            <article class="filter-card"><div class="filter-preview" style="--gradient: linear-gradient(135deg, #4b6cb7 0%, #182848 100%);"></div><div class="filter-name">Valencia</div></article>
+          </div>
+        </div>
+        <div class="section"><div class="section-header"><h2>3D AR Filters</h2></div>
+          <div class="filter-grid">
+            <article class="filter-card 3d"><div class="filter-preview" style="background: linear-gradient(135deg, #ec4899, #f43f5e);">🐱</div><div class="filter-name 3d">Cat Ears</div></article>
+            <article class="filter-card 3d"><div class="filter-preview" style="background: linear-gradient(135deg, #0d59f2, #7c3aed);">🐶</div><div class="filter-name 3d">Dog Face</div></article>
+            <article class="filter-card 3d"><div class="filter-preview" style="background: linear-gradient(135deg, #10b981, #34d399);">🦋</div><div class="filter-name 3d">Butterfly</div></article>
+            <article class="filter-card 3d"><div class="filter-preview" style="background: linear-gradient(135deg, #f59e0b, #fbbf24);">👑</div><div class="filter-name 3d">Flower Crown</div></article>
+            <article class="filter-card 3d"><div class="filter-preview" style="background: linear-gradient(135deg, #ef4444, #f97316);">😺</div><div class="filter-name 3d">Anime Eyes</div></article>
+            <article class="filter-card 3d"><div class="filter-preview" style="background: linear-gradient(135deg, #8b5cf6, #a855f7);">✨</div><div class="filter-name 3d">Glitter</div></article>
+            <article class="filter-card 3d"><div class="filter-preview" style="background: linear-gradient(135deg, #ec4899, #8b5cf6);">🎭</div><div class="filter-name 3d">Mask</div></article>
+            <article class="filter-card 3d"><div class="filter-preview" style="background: linear-gradient(135deg, #06b6d4, #0891b2);">🧜</div><div class="filter-name 3d">Mermaid</div></article>
+            <article class="filter-card 3d"><div class="filter-preview" style="background: linear-gradient(135deg, #84cc16, #65a30d);">🌿</div><div class="filter-name 3d">Nature</div></article>
+          </div>
+        </div>
+        <div class="intensity-slider"><label>Filter Intensity: <span id="intensityValue">100%</span></label><input type="range" min="0" max="100" value="100" oninput="document.getElementById('intensityValue').textContent = this.value + '%'"></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

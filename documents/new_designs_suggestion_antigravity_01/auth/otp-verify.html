@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mobile OTP Verify</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --primary: #3b82f6;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Outfit', sans-serif; }
+        body {
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .mobile-frame {
+            width: 100%;
+            max-width: 390px;
+            height: 100vh;
+            max-height: 844px;
+            background: var(--bg-dark);
+            position: relative;
+            overflow: hidden;
+            border-radius: 40px;
+            border: 8px solid #333;
+            box-shadow: 0 0 50px rgba(59, 130, 246, 0.2);
+            display: flex;
+            flex-direction: column;
+        }
+        @media (max-width: 400px) {
+            .mobile-frame {
+                border: none;
+                border-radius: 0;
+                height: 100vh;
+                max-height: none;
+            }
+        }
+        .notch {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 150px;
+            height: 30px;
+            background: #333;
+            border-bottom-left-radius: 20px;
+            border-bottom-right-radius: 20px;
+            z-index: 10;
+        }
+        .content {
+            padding: 2rem 1.5rem;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
+            z-index: 2;
+        }
+        .blob {
+            position: absolute;
+            filter: blur(60px);
+            z-index: 0;
+        }
+        .blob-1 { top: -50px; left: -50px; width: 200px; height: 200px; background: rgba(59, 130, 246, 0.4); border-radius: 50%; }
+        .blob-2 { bottom: 0; right: -50px; width: 250px; height: 250px; background: rgba(139, 92, 246, 0.3); border-radius: 50%; }
+        
+        .header { text-align: center; margin-bottom: 2.5rem; }
+        .header-icon { font-size: 3rem; margin-bottom: 1rem; }
+        .header h1 { font-size: 2.2rem; color: #fff; margin-bottom: 0.5rem; font-weight: 700; }
+        .header p { color: var(--text-muted); font-size: 0.95rem; line-height: 1.5; }
+        .header span { color: var(--primary); font-weight: 600; }
+
+        .otp-container {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 2rem;
+            gap: 8px;
+        }
+        .otp-input {
+            width: 48px;
+            height: 56px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            color: #fff;
+            font-size: 1.5rem;
+            font-weight: 700;
+            text-align: center;
+            backdrop-filter: blur(10px);
+            outline: none;
+            transition: 0.3s;
+        }
+        .otp-input:focus {
+            border-color: var(--primary);
+            background: rgba(255, 255, 255, 0.08);
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.2);
+        }
+        
+        .resend-text {
+            text-align: center;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+        }
+        .resend-text a { color: var(--primary); font-weight: 600; text-decoration: none; cursor: pointer; }
+        
+        .btn-submit {
+            width: 100%;
+            padding: 1.1rem;
+            border: none;
+            border-radius: 16px;
+            background: linear-gradient(135deg, var(--primary), #8b5cf6);
+            color: white;
+            font-size: 1.1rem;
+            font-weight: 600;
+            box-shadow: 0 10px 20px -10px var(--primary);
+            cursor: pointer;
+            transition: 0.2s transform, 0.2s opacity;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .btn-submit:active { transform: scale(0.97); opacity: 0.9; }
+        
+        .spinner {
+            display: none;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .footer { text-align: center; margin-top: 2rem; }
+        .footer a { color: var(--text-muted); text-decoration: none; font-size: 0.9rem; transition: 0.2s; }
+        .footer a:active { color: #fff; }
+    </style>
+</head>
+<body>
+    <div class="mobile-frame">
+        <div class="notch"></div>
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        
+        <div class="content">
+            <div class="header">
+                <div class="header-icon">📲</div>
+                <h1>Verify Code</h1>
+                <p>We sent a 6-digit verification code to<br/><span>bekajames@gmail.com</span></p>
+            </div>
+            
+            <form id="otpForm">
+                <div class="otp-container">
+                    <input type="tel" maxlength="1" class="otp-input" autofocus>
+                    <input type="tel" maxlength="1" class="otp-input">
+                    <input type="tel" maxlength="1" class="otp-input">
+                    <input type="tel" maxlength="1" class="otp-input">
+                    <input type="tel" maxlength="1" class="otp-input">
+                    <input type="tel" maxlength="1" class="otp-input">
+                </div>
+                
+                <div class="resend-text">
+                    Didn't receive the code? <a onclick="alert('Code resent!')">Resend Code</a>
+                </div>
+
+                <button type="submit" class="btn-submit" id="submitBtn">
+                    <span id="btnText">Verify & Complete Setup</span>
+                    <div class="spinner" id="spinner"></div>
+                </button>
+            </form>
+            
+            <div class="footer">
+                <a href="register.html">← Back to Registration</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const inputs = document.querySelectorAll('.otp-input');
+        
+        // Auto focus next input
+        inputs.forEach((input, index) => {
+            input.addEventListener('input', (e) => {
+                if (e.target.value.length === 1 && index < inputs.length - 1) {
+                    inputs[index + 1].focus();
+                }
+            });
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Backspace' && !e.target.value && index > 0) {
+                    inputs[index - 1].focus();
+                }
+            });
+        });
+
+        document.getElementById('otpForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            let code = Array.from(inputs).map(i => i.value).join('');
+            if (code.length < 6) {
+                alert('Please enter all 6 digits');
+                return;
+            }
+
+            const btnText = document.getElementById('btnText');
+            const spinner = document.getElementById('spinner');
+            const btn = document.getElementById('submitBtn');
+            
+            // Show loading state
+            btnText.style.display = 'none';
+            spinner.style.display = 'block';
+            btn.style.opacity = '0.8';
+            btn.disabled = true;
+
+            // Simulate network request to verify and login
+            setTimeout(() => {
+                window.location.href = '../main/home.html';
+            }, 1500);
+        });
+    </script>
+</body>
+</html>

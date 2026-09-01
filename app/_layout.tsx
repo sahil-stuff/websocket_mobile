@@ -10,6 +10,7 @@ import { getSecureItem, removeSecureItem } from '../src/core/storage/secureStore
 import { setCredentials, logout } from '../src/features/auth/authSlice';
 import { socketClient } from '../src/core/socket/socketClient';
 import { API_BASE_URL, ENDPOINTS } from '../src/core/api/endpoints';
+import { AlertProvider } from '../src/context/AlertContext';
 
 function AppInitializer() {
   const dispatch = useDispatch();
@@ -59,18 +60,24 @@ function AppInitializer() {
       <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="(auth)/login" />
-        <Stack.Screen name="call/[roomId]" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="call/[id]" options={{ presentation: 'fullScreenModal' }} />
       </Stack>
     </>
   );
 }
 
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
 export default function RootLayout() {
   return (
-    <Provider store={store}>
-      <PersistGate loading={null} persistor={persistor}>
-        <AppInitializer />
-      </PersistGate>
-    </Provider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Provider store={store}>
+        <PersistGate loading={null} persistor={persistor}>
+          <AlertProvider>
+            <AppInitializer />
+          </AlertProvider>
+        </PersistGate>
+      </Provider>
+    </GestureHandlerRootView>
   );
 }

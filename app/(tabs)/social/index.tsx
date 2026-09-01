@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import StoriesScreen from '../../../src/components/social/StoriesScreen';
 import PostsScreen from '../../../src/components/social/PostsScreen';
 import PollsScreen from '../../../src/components/social/PollsScreen';
@@ -21,7 +22,8 @@ export default function SocialIndexScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={styles.tabBar}>
         {['Stories', 'Posts', 'Polls'].map((tab) => (
           <TouchableOpacity
@@ -43,7 +45,8 @@ export default function SocialIndexScreen() {
       <View style={styles.content}>
         {renderContent()}
       </View>
-    </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -54,7 +57,7 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    paddingTop: 48,
+    // paddingTop: 48,
     backgroundColor: '#090d16',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.1)',

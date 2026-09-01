@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Story Preview & Post - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #000; border-radius: 28px; overflow: hidden; min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: #fff; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #fff; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #fff; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #fff; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .preview { flex: 1; position: relative; background: #000; }
+    .preview img { width: 100%; height: 100%; object-fit: cover; }
+    .preview-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    .preview-placeholder .icon { font-size: 48px; margin-bottom: 16px; }
+    .preview-placeholder p { font-size: 16px; color: rgba(255,255,255,0.8); }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; }
+    .header h1 { font-size: 20px; font-weight: 700; color: #fff; }
+    .header .btn { padding: 10px 20px; border-radius: 24px; font-size: 14px; font-weight: 600; border: none; }
+    .header .btn.primary { background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; }
+    .header .btn.secondary { background: rgba(255,255,255,0.1); color: #fff; }
+    .bottom-sheet { position: absolute; bottom: 0; left: 0; right: 0; background: #0f172a; border-radius: 24px 24px 0 0; padding: 16px 20px 34px; max-height: 85vh; overflow-y: auto; }
+    .sheet-handle { width: 40px; height: 5px; background: #3a4455; border-radius: 3px; margin: 0 auto 20px; }
+    .section { margin-bottom: 24px; }
+    .section-title { font-size: 14px; font-weight: 700; color: #6b7c93; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 16px; }
+    .audience-option { display: flex; align-items: center; gap: 12px; padding: 16px; background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 14px; margin-bottom: 12px; }
+    .audience-option input { display: none; }
+    .audience-option label { flex: 1; cursor: pointer; display: flex; align-items: center; gap: 12px; }
+    .audience-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .audience-icon.public { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+    .audience-icon.friends { background: rgba(13, 89, 242, 0.15); color: #0d59f2; }
+    .audience-icon.close-friends { background: rgba(236, 72, 153, 0.15); color: #ec4899; }
+    .audience-icon.custom { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+    .audience-info { flex: 1; }
+    .audience-name { font-weight: 600; font-size: 15px; }
+    .audience-desc { font-size: 12px; color: #6b7c93; }
+    .radio-custom { width: 24px; height: 24px; border: 2px solid #3a4455; border-radius: 50%; position: relative; }
+    .radio-custom::after { content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 10px; height: 10px; background: #0d59f2; border-radius: 50%; opacity: 0; transition: opacity 0.2s; }
+    .audience-option input:checked + label .radio-custom { border-color: #0d59f2; }
+    .audience-option input:checked + label .radio-custom::after { opacity: 1; }
+    .tag-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tag-input { flex: 1; min-width: 120px; background: rgba(255,255,255,0.05); border: 1px solid #1e2a3a; border-radius: 10px; padding: 10px 14px; color: #fff; font-size: 14px; }
+    .tag-chip { background: rgba(13, 89, 242, 0.15); color: #0d59f2; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .tag-chip button { background: none; border: none; color: inherit; font-size: 14px; cursor: pointer; }
+    .location-row { display: flex; align-items: center; gap: 12px; padding: 16px; background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 14px; }
+    .location-icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(13, 89, 242, 0.15); color: #0d59f2; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .location-info { flex: 1; }
+    .location-name { font-weight: 600; font-size: 15px; }
+    .location-address { font-size: 12px; color: #6b7c93; }
+    .music-row { display: flex; align-items: center; gap: 12px; padding: 16px; background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 14px; }
+    .music-cover { width: 52px; height: 52px; border-radius: 10px; background: linear-gradient(135deg, #0d59f2, #7c3aed); display: flex; align-items: center; justify-content: center; font-size: 20px; }
+    .music-info { flex: 1; }
+    .music-title { font-weight: 600; font-size: 14px; }
+    .music-artist { font-size: 12px; color: #6b7c93; }
+    .music-play { width: 40px; height: 40px; border-radius: 50%; background: #0d59f2; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 16px; border: none; }
+    .post-btn { width: 100%; padding: 16px; border-radius: 14px; background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; font-size: 16px; font-weight: 700; border: none; margin-top: 16px; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <div class="preview"><img src="https://picsum.photos/seed/storyfinal/750/1334.jpg" alt="Story preview"></div>
+      <header class="header"><h1>Preview</h1><button class="btn secondary" aria-label="Back to editor"><</button></header>
+      <div class="bottom-sheet">
+        <div class="sheet-handle"></div>
+        <div class="section"><div class="section-title">Who can see this?</div>
+          <div class="audience-option"><input type="radio" name="audience" id="public" checked><label for="public"><div class="audience-icon public">🌍</div><div class="audience-info"><div class="audience-name">Public</div><div class="audience-desc">Anyone can see this</div></div><div class="radio-custom"></div></label></div>
+          <div class="audience-option"><input type="radio" name="audience" id="friends"><label for="friends"><div class="audience-icon friends">👥</div><div class="audience-info"><div class="audience-name">Friends</div><div class="audience-desc">Your friends only</div></div><div class="radio-custom"></div></label></div>
+          <div class="audience-option"><input type="radio" name="audience" id="close-friends"><label for="close-friends"><div class="audience-icon close-friends">⭐</div><div class="audience-info"><div class="audience-name">Close Friends</div><div class="audience-desc">Your close friends list</div></div><div class="radio-custom"></div></label></div>
+          <div class="audience-option"><input type="radio" name="audience" id="custom"><label for="custom"><div class="audience-icon custom">🔒</div><div class="audience-info"><div class="audience-name">Custom</div><div class="audience-desc">Choose specific people</div></div><div class="radio-custom"></div></label></div>
+        </div>
+        <div class="section"><div class="section-title">Add Tags</div>
+          <div class="tag-row"><input type="text" class="tag-input" placeholder="Search or add tags..." aria-label="Add tag"><div class="tag-chip">#sanfrancisco <button aria-label="Remove">×</button></div><div class="tag-chip">#sunset <button aria-label="Remove">×</button></div><div class="tag-chip">#goldengate <button aria-label="Remove">×</button></div></div>
+        </div>
+        <div class="section"><div class="section-title">Location</div>
+          <div class="location-row"><div class="location-icon">📍</div><div class="location-info"><div class="location-name">Mission District</div><div class="location-address">San Francisco, CA</div></div><button class="btn secondary" style="padding: 8px 16px; font-size: 13px;">Change</button></div>
+        </div>
+        <div class="section"><div class="section-title">Music</div>
+          <div class="music-row"><div class="music-cover">🎵</div><div class="music-info"><div class="music-title">Midnight City</div><div class="music-artist">M83</div></div><button class="music-play" aria-label="Play">▶</button></div>
+        </div>
+        <button class="post-btn" aria-label="Post story">Share to Story</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "name": "websocket-mobile-orchestration",
+  "version": "1.0.0",
+  "description": "Autonomous Agent Orchestration System for WebSocket-Mobile",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/demo.js",
+    "demo": "ts-node orchestration/demo.ts",
+    "test": "jest",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "uuid": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/uuid": "^9.0.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.0.0"
+  }
+}

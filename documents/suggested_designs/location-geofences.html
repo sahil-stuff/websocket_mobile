@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Geofences - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #0a0f1a; border-radius: 28px; overflow: hidden; min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #e8ecf1; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #e8ecf1; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #e8ecf1; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #1e2a3a; position: sticky; top: 0; background: #0a0f1a; z-index: 10; }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .header .icon-btn { width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center; font-size: 18px; color: #a0aec0; border: none; }
+    .content { flex: 1; overflow-y: auto; padding: 20px; }
+    .section { margin-bottom: 32px; }
+    .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .section-header h2 { font-size: 18px; font-weight: 700; }
+    .btn-add { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; font-size: 24px; border: none; display: flex; align-items: center; justify-content: center; }
+    .geofence-card { background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 16px; padding: 20px; margin-bottom: 12px; }
+    .geofence-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .geofence-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+    .geofence-icon.home { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+    .geofence-icon.work { background: rgba(13, 89, 242, 0.15); color: #0d59f2; }
+    .geofence-icon.gym { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+    .geofence-icon.cafe { background: rgba(236, 72, 153, 0.15); color: #ec4899; }
+    .geofence-info { flex: 1; min-width: 0; }
+    .geofence-name { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .geofence-address { font-size: 13px; color: #6b7c93; }
+    .geofence-radius { font-size: 12px; color: #a0aec0; background: rgba(255,255,255,0.05); padding: 4px 10px; border-radius: 20px; display: inline-block; margin-top: 8px; }
+    .geofence-toggle { position: relative; width: 56px; height: 30px; background: #1e2a3a; border-radius: 15px; border: none; flex-shrink: 0; }
+    .geofence-toggle.active { background: linear-gradient(135deg, #0d59f2, #7c3aed); }
+    .geofence-toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; background: #fff; border-radius: 50%; box-shadow: 0 2px 6px rgba(0,0,0,0.2); transition: transform 0.2s; }
+    .geofence-toggle.active::after { transform: translateX(26px); }
+    .geofence-actions { display: flex; gap: 8px; }
+    .action-btn { flex: 1; padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; border: 1px solid #1e2a3a; background: rgba(255,255,255,0.03); color: #a0aec0; }
+    .action-btn.primary { background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; border-color: transparent; }
+    .action-btn.danger { color: #ef4444; border-color: rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.05); }
+    .empty-state { text-align: center; padding: 60px 20px; color: #6b7c93; }
+    .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+    .empty-state h3 { font-size: 18px; font-weight: 600; color: #e8ecf1; margin-bottom: 8px; }
+    .empty-state p { font-size: 14px; line-height: 1.6; max-width: 260px; margin: 0 auto; }
+    .create-geofence { background: rgba(13, 89, 242, 0.05); border: 2px dashed rgba(13, 89, 242, 0.3); border-radius: 16px; padding: 24px; text-align: center; margin-top: 16px; }
+    .create-geofence .icon { font-size: 32px; margin-bottom: 12px; }
+    .create-geofence h3 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+    .create-geofence p { font-size: 13px; color: #6b7c93; margin-bottom: 16px; }
+    .create-geofence .btn { padding: 12px 24px; border-radius: 10px; background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; font-size: 14px; font-weight: 600; border: none; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <header class="header"><h1>Geofences</h1><button class="icon-btn" aria-label="Settings">⚙️</button></header>
+      <div class="content">
+        <div class="section"><div class="section-header"><h2>Your Zones</h2><button class="btn-add" aria-label="Add geofence">+</button></div>
+          <div class="geofence-card"><div class="geofence-header"><div><div class="geofence-icon home">🏠</div></div><div class="geofence-info"><div class="geofence-name">Home</div><div class="geofence-address">123 Mission St, San Francisco</div><div class="geofence-radius">Radius: 200m</div></div><button class="geofence-toggle active" aria-label="Home geofence enabled"></button></div><div class="geofence-actions"><button class="action-btn primary">Edit</button><button class="action-btn danger">Delete</button></div></div>
+          <div class="geofence-card"><div class="geofence-header"><div><div class="geofence-icon work">💼</div></div><div class="geofence-info"><div class="geofence-name">Work</div><div class="geofence-address">Salesforce Tower, 415 Mission St</div><div class="geofence-radius">Radius: 150m</div></div><button class="geofence-toggle active" aria-label="Work geofence enabled"></button></div><div class="geofence-actions"><button class="action-btn primary">Edit</button><button class="action-btn danger">Delete</button></div></div>
+          <div class="geofence-card"><div class="geofence-header"><div><div class="geofence-icon gym">🏋️</div></div><div class="geofence-info"><div class="geofence-name">Gym</div><div class="geofence-address">24 Hour Fitness, 200 Van Ness</div><div class="geofence-radius">Radius: 100m</div></div><button class="geofence-toggle" aria-label="Gym geofence disabled"></button></div><div class="geofence-actions"><button class="action-btn primary">Edit</button><button class="action-btn danger">Delete</button></div></div>
+          <div class="geofence-card"><div class="geofence-header"><div><div class="geofence-icon cafe">☕</div></div><div class="geofence-info"><div class="geofence-name">Favorite Cafe</div><div class="geofence-address">Blue Bottle, 66 Mint Plaza</div><div class="geofence-radius">Radius: 50m</div></div><button class="geofence-toggle active" aria-label="Cafe geofence enabled"></button></div><div class="geofence-actions"><button class="action-btn primary">Edit</button><button class="action-btn danger">Delete</button></div></div>
+        </div>
+        <div class="section"><div class="section-header"><h2>Create New</h2></div>
+          <div class="create-geofence"><div class="icon">+</div><h3>Add a Geofence</h3><p>Get notified when friends arrive or leave places you care about</p><button class="btn">Create Geofence</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

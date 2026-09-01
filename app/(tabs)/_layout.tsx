@@ -22,14 +22,15 @@ export default function TabsLayout() {
           />
         ),
         tabBarStyle: {
-          backgroundColor: Platform.OS === 'ios' ? 'transparent' : 'rgba(9, 13, 22, 0.9)', // Android fallback for glassmorphism
+          backgroundColor: Platform.OS === 'ios' ? 'transparent' : 'rgba(9, 13, 22, 0.9)',
           borderTopColor: 'rgba(255, 255, 255, 0.1)',
           borderTopWidth: 1,
           elevation: 0,
           height: 60,
           paddingBottom: 8,
           paddingTop: 6,
-          position: 'absolute', // Required for BlurView overlay effect
+          // Do NOT use position: absolute here - it causes overlap with screen content.
+          // Removing it lets the tab bar push content up naturally.
         },
       }}
     >
@@ -55,6 +56,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ color }) => <MaterialIcons name="dynamic-feed" size={24} color={color} />,
         }}
       />
+      {/* Location Hub is the PRIMARY parent hub containing Dating, Events, Geofences, Business sub-services */}
       <Tabs.Screen
         name="location"
         options={{
@@ -72,11 +74,12 @@ export default function TabsLayout() {
       <Tabs.Screen name="profile/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
 
       {/* --- HIDDEN TABS --- */}
+      {/* Dating is NOT a main tab - it is a SUB-SERVICE of Location, accessible only from within Location hub */}
+      <Tabs.Screen name="dating" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="communities/index" options={{ href: null }} />
       <Tabs.Screen name="settings/index" options={{ href: null }} />
       <Tabs.Screen name="vlogging/index" options={{ href: null }} />
       <Tabs.Screen name="meetings/index" options={{ href: null }} />
-      <Tabs.Screen name="dating/index" options={{ href: null }} />
       <Tabs.Screen name="voice/index" options={{ href: null }} />
       <Tabs.Screen name="business/index" options={{ href: null }} />
       <Tabs.Screen name="events/index" options={{ href: null }} />
@@ -92,6 +95,11 @@ export default function TabsLayout() {
         }} 
       />
       <Tabs.Screen name="communities/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
+
+      {/* Suppress auto-discovered routes that must not appear in the tab bar */}
+      <Tabs.Screen name="hub/index" options={{ href: null }} />
+      <Tabs.Screen name="chats/groups/index" options={{ href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="chats/groups/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
     </Tabs>
   );
 }

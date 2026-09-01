@@ -1,54 +1,163 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Alert, ScrollView, Switch } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { axiosClient } from '../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { eventsApi } from '../../src/services/locationApi';
+
+const CATEGORIES = ['Social', 'Music', 'Tech', 'Sports', 'Food', 'Art'];
 
 export default function CreateEventScreen() {
   const router = useRouter();
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [date, setDate] = useState('');
-  const [location, setLocation] = useState('');
+  const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
 
-  const handleCreate = async () => {
-    if (!title) return Alert.alert('Error', 'Title is required');
+  // Form Data
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const [duration, setDuration] = useState('');
+  const [venue, setVenue] = useState('');
+  const [address, setAddress] = useState('');
+  const [capacity, setCapacity] = useState('');
+  const [price, setPrice] = useState('');
+  const [isFree, setIsFree] = useState(true);
+
+  const handleNext = () => {
+    if (step < 5) setStep(step + 1);
+  };
+
+  const handleBack = () => {
+    if (step > 1) setStep(step - 1);
+    else router.back();
+  };
+
+  const handleSubmit = async () => {
+    if (!title || !date || !address) {
+      Alert.alert('Error', 'Please fill all required fields');
+      return;
+    }
     try {
       setLoading(true);
-      await axiosClient.post(ENDPOINTS.EVENTS.CREATE, {
+      await eventsApi.create({
         title,
         description,
-        date: new Date(date || Date.now()).toISOString(),
-        location: { address: location || 'TBD', coordinates: [0,0] }
+        category,
+        date: new Date(`${date}T${time || '00:00'}`).toISOString(),
+        duration: parseInt(duration) || 0,
+        location: {
+          name: venue,
+          address: address,
+        },
+        capacity: parseInt(capacity) || null,
+        price: isFree ? 0 : parseFloat(price) || 0,
       });
-      Alert.alert('Success', 'Event created!');
+      Alert.alert('Success', 'Event created successfully!');
       router.back();
-    } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Failed to create event');
+    } catch (error: any) {
+      console.error(error);
+      Alert.alert('Error', error.response?.data?.message || 'Failed to create event');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const renderStepContent = () => {
+    switch (step) {
+      case 1:
+        return (
+          <>
+            <Text style={s.stepTitle}>Basics</Text>
+            <TextInput style={s.input} placeholder="Event Title *" placeholderTextColor="#64748b" value={title} onChangeText={setTitle} />
+            <TextInput style={[s.input, { height: 100 }]} placeholder="Description" placeholderTextColor="#64748b" value={description} onChangeText={setDescription} multiline textAlignVertical="top" />
+            <Text style={s.label}>Category</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll}>
+              {CATEGORIES.map(cat => (
+                <TouchableOpacity key={cat} onPress={() => setCategory(cat)} style={[s.chip, category === cat && s.chipActive]}>
+                  <Text style={[s.chipText, category === cat && s.chipTextActive]}>{cat}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </>
+        );
+      case 2:
+        return (
+          <>
+            <Text style={s.stepTitle}>When</Text>
+            <TextInput style={s.input} placeholder="Date (YYYY-MM-DD) *" placeholderTextColor="#64748b" value={date} onChangeText={setDate} />
+            <TextInput style={s.input} placeholder="Time (HH:MM)" placeholderTextColor="#64748b" value={time} onChangeText={setTime} />
+            <TextInput style={s.input} placeholder="Duration (mins)" placeholderTextColor="#64748b" value={duration} onChangeText={setDuration} keyboardType="numeric" />
+          </>
+        );
+      case 3:
+        return (
+          <>
+            <Text style={s.stepTitle}>Where</Text>
+            <TextInput style={s.input} placeholder="Venue Name" placeholderTextColor="#64748b" value={venue} onChangeText={setVenue} />
+            <TextInput style={s.input} placeholder="Address *" placeholderTextColor="#64748b" value={address} onChangeText={setAddress} />
+          </>
+        );
+      case 4:
+        return (
+          <>
+            <Text style={s.stepTitle}>Details</Text>
+            <TextInput style={s.input} placeholder="Capacity (optional)" placeholderTextColor="#64748b" value={capacity} onChangeText={setCapacity} keyboardType="numeric" />
+            <View style={s.row}>
+              <Text style={s.label}>Free Event</Text>
+              <Switch value={isFree} onValueChange={setIsFree} trackColor={{ false: '#334155', true: '#0d59f2' }} />
+            </View>
+            {!isFree && (
+              <TextInput style={s.input} placeholder="Ticket Price ($)" placeholderTextColor="#64748b" value={price} onChangeText={setPrice} keyboardType="numeric" />
+            )}
+          </>
+        );
+      case 5:
+        return (
+          <ScrollView>
+            <Text style={s.stepTitle}>Review & Publish</Text>
+            <View style={s.reviewCard}>
+              <Text style={s.reviewTitle}>{title || 'Untitled Event'}</Text>
+              <Text style={s.reviewText}>📅 {date || 'No date'} at {time || 'No time'}</Text>
+              <Text style={s.reviewText}>📍 {venue ? `${venue}, ` : ''}{address || 'No location'}</Text>
+              <Text style={s.reviewText}>🏷️ {category || 'No category'}</Text>
+              <Text style={s.reviewText}>👥 {capacity || 'Unlimited'} • 💵 {isFree ? 'Free' : `$${price}`}</Text>
+            </View>
+          </ScrollView>
+        );
     }
   };
 
   return (
     <SafeAreaView style={s.container}>
       <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity onPress={handleBack}>
           <MaterialIcons name="arrow-back" size={24} color="#fff" />
         </TouchableOpacity>
-        <Text style={s.headerTitle}>Create Event</Text>
+        <Text style={s.headerTitle}>Step {step} of 5</Text>
         <View style={{ width: 24 }} />
       </View>
-      <View style={s.form}>
-        <TextInput style={s.input} placeholder="Event Title" placeholderTextColor="#64748b" value={title} onChangeText={setTitle} />
-        <TextInput style={s.input} placeholder="Description" placeholderTextColor="#64748b" value={description} onChangeText={setDescription} multiline />
-        <TextInput style={s.input} placeholder="Date (YYYY-MM-DD)" placeholderTextColor="#64748b" value={date} onChangeText={setDate} />
-        <TextInput style={s.input} placeholder="Location" placeholderTextColor="#64748b" value={location} onChangeText={setLocation} />
-        <TouchableOpacity style={s.btn} onPress={handleCreate} disabled={loading}>
-          <Text style={s.btnText}>{loading ? 'Creating...' : 'Create Event'}</Text>
-        </TouchableOpacity>
+      
+      <View style={s.progressContainer}>
+        {[1, 2, 3, 4, 5].map((i) => (
+          <View key={i} style={[s.progressDot, step >= i && s.progressDotActive]} />
+        ))}
+      </View>
+
+      <View style={s.content}>
+        {renderStepContent()}
+      </View>
+
+      <View style={s.footer}>
+        {step < 5 ? (
+          <TouchableOpacity style={s.btnPrimary} onPress={handleNext}>
+            <Text style={s.btnTextPrimary}>Next</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={[s.btnPrimary, { backgroundColor: '#10b981' }]} onPress={handleSubmit} disabled={loading}>
+            <Text style={s.btnTextPrimary}>{loading ? 'Publishing...' : 'Publish Event'}</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -56,10 +165,25 @@ export default function CreateEventScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#090d16' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', padding: 16 },
-  headerTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  form: { padding: 16, gap: 16 },
-  input: { backgroundColor: 'rgba(255,255,255,0.05)', padding: 16, borderRadius: 12, color: '#fff' },
-  btn: { backgroundColor: '#f59e0b', padding: 16, borderRadius: 12, alignItems: 'center' },
-  btnText: { color: '#fff', fontWeight: 'bold' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 },
+  headerTitle: { color: '#94a3b8', fontSize: 16, fontWeight: 'bold' },
+  progressContainer: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: 20 },
+  progressDot: { width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.1)' },
+  progressDotActive: { backgroundColor: '#0d59f2' },
+  content: { flex: 1, paddingHorizontal: 20 },
+  stepTitle: { fontSize: 24, fontWeight: 'bold', color: '#fff', marginBottom: 20 },
+  label: { color: '#cbd5e1', fontSize: 14, marginBottom: 8, fontWeight: '500' },
+  input: { backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', padding: 16, borderRadius: 12, color: '#fff', marginBottom: 16, fontSize: 16 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  chipScroll: { maxHeight: 50, marginBottom: 16 },
+  chip: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)', marginRight: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  chipActive: { backgroundColor: 'rgba(13, 89, 242, 0.2)', borderColor: '#0d59f2' },
+  chipText: { color: '#94a3b8', fontWeight: '500' },
+  chipTextActive: { color: '#0d59f2' },
+  footer: { padding: 20, paddingBottom: 40 },
+  btnPrimary: { backgroundColor: '#0d59f2', padding: 16, borderRadius: 12, alignItems: 'center' },
+  btnTextPrimary: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  reviewCard: { backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', gap: 12 },
+  reviewTitle: { color: '#fff', fontSize: 20, fontWeight: 'bold', marginBottom: 8 },
+  reviewText: { color: '#cbd5e1', fontSize: 15 },
 });

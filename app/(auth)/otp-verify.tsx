@@ -26,19 +26,6 @@ export default function OTPVerifyScreen() {
       router.replace('/(tabs)' as any);
     } catch (error: any) {
       Alert.alert('Verification Error', error.response?.data?.message || error.message);
-      
-      const dummyToken = 'mock_jwt_access_token_12345';
-      const dummyUser = {
-        _id: 'u_101',
-        id: 'u_101',
-        email: 'bekajames@gmail.com',
-        handle: 'hehe_beka',
-        name: 'Shahid Beka',
-      };
-
-      await setSecureItem('accessToken', dummyToken);
-      dispatch(setCredentials({ user: dummyUser, token: dummyToken }));
-      router.replace('/(tabs)' as any);
     }
   };
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Animated } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Animated, TextInput } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -18,6 +18,9 @@ export default function StoryViewerScreen() {
   const [currentGroupIndex, setCurrentGroupIndex] = useState(0);
   const [currentStoryIndex, setCurrentStoryIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [likedStories, setLikedStories] = useState<Set<string>>(new Set());
+  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+  const [replyText, setReplyText] = useState('');
 
   const progressAnim = useRef(new Animated.Value(0)).current;
   const isPausedRef = useRef(false);
@@ -28,7 +31,7 @@ export default function StoryViewerScreen() {
 
   const loadStories = async () => {
     try {
-      const response = await axiosClient.get(ENDPOINTS.STORIES.ACTIVE);
+      const response = await axiosClient.get(ENDPOINTS.STORIES.GET_ALL);
       if (response.data.success) {
         const storiesData = response.data.stories || [];
         // Group stories by user (simplified for mock parity)
@@ -99,6 +102,49 @@ export default function StoryViewerScreen() {
       setCurrentGroupIndex(currentGroupIndex - 1);
       setCurrentStoryIndex(prevGroup.stories.length - 1);
     }
+  };
+
+  const markViewed = async (storyId: string) => {
+    try { await axiosClient.post(ENDPOINTS.STORIES.VIEW(storyId)); } catch (_) {}
+  };
+
+  useEffect(() => {
+    if (!storyGroups.length || loading) return;
+    const story = storyGroups[currentGroupIndex]?.stories[currentStoryIndex];
+    if (story?._id) {
+      markViewed(story._id);
+      setLikeCounts(prev => ({ ...prev, [story._id]: story.likesCount ?? story.likes?.length ?? 0 }));
+    }
+  }, [currentGroupIndex, currentStoryIndex, storyGroups, loading]);
+
+  const handleLike = async () => {
+    const story = storyGroups[currentGroupIndex]?.stories[currentStoryIndex];
+    if (!story?._id) return;
+    const sid = story._id;
+    const wasLiked = likedStories.has(sid);
+    setLikedStories(prev => { const n = new Set(prev); wasLiked ? n.delete(sid) : n.add(sid); return n; });
+    setLikeCounts(prev => ({ ...prev, [sid]: Math.max(0, (prev[sid] || 0) + (wasLiked ? -1 : 1)) }));
+    try { await axiosClient.post(ENDPOINTS.STORIES.LIKE(sid)); } catch (_) {}
+  };
+
+  const handleSendReply = async () => {
+    if (!replyText.trim()) return;
+    const story = storyGroups[currentGroupIndex]?.stories[currentStoryIndex];
+    if (!story?._id) return;
+    const text = replyText.trim();
+    setReplyText('');
+    try { await axiosClient.post(ENDPOINTS.STORIES.REPLY(story._id), { content: text }); } catch (_) {}
+  };
+
+  const timeAgo = (dateStr?: string) => {
+    if (!dateStr) return '';
+    const diff = Date.now() - new Date(dateStr).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
   };
 
   const handlePressIn = () => {
@@ -202,7 +248,7 @@ export default function StoryViewerScreen() {
             </View>
             <View>
               <Text style={s.userName}>{currentGroup.user.name}</Text>
-              <Text style={s.timeAgo}>Just now</Text>
+              <Text style={s.timeAgo}>{timeAgo(currentStory.createdAt)}</Text>
             </View>
           </View>
           <View style={s.headerActions}>
@@ -227,11 +273,28 @@ export default function StoryViewerScreen() {
           </TouchableOpacity>
         ) : (
           <View style={s.replyRow}>
-            <View style={s.replyInputBox}>
-              <Text style={s.replyPlaceholder}>Send message...</Text>
-            </View>
-            <MaterialIcons name="favorite-border" size={32} color="#fff" />
-            <MaterialIcons name="send" size={28} color="#fff" />
+            <TextInput
+              value={replyText}
+              onChangeText={setReplyText}
+              placeholder="Send message..."
+              placeholderTextColor="rgba(255,255,255,0.7)"
+              style={s.replyInput}
+              onSubmitEditing={handleSendReply}
+              returnKeyType="send"
+            />
+            <TouchableOpacity onPress={handleLike} style={{ alignItems: 'center' }}>
+              <MaterialIcons
+                name={likedStories.has(currentStory._id) ? 'favorite' : 'favorite-border'}
+                size={32}
+                color={likedStories.has(currentStory._id) ? '#ef4444' : '#fff'}
+              />
+              {(likeCounts[currentStory._id] || 0) > 0 && (
+                <Text style={{ color: '#fff', fontSize: 10 }}>{likeCounts[currentStory._id]}</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity onPress={handleSendReply}>
+              <MaterialIcons name="send" size={28} color={replyText.trim() ? '#3b82f6' : '#fff'} />
+            </TouchableOpacity>
           </View>
         )}
       </View>
@@ -273,6 +336,5 @@ const s = StyleSheet.create({
   viewsBtn: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.2)', paddingVertical: 10, paddingHorizontal: 20, borderRadius: 20 },
   viewsText: { color: '#fff', fontWeight: 'bold' },
   replyRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  replyInputBox: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', justifyContent: 'center', paddingHorizontal: 20 },
-  replyPlaceholder: { color: 'rgba(255,255,255,0.7)', fontSize: 16 }
+  replyInput: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', paddingHorizontal: 20, color: '#fff', fontSize: 16 },
 });

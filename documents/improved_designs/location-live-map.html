@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Live Map - WebSocket Mobile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #080c14;
+      --bg-elevated: #0d131d;
+      --surface: #111926;
+      --surface-hover: #162032;
+      --border: #1e2a3a;
+      --border-light: #2a3a4f;
+      --primary: #0d59f2;
+      --primary-dim: rgba(13, 89, 242, 0.15);
+      --secondary: #7c3aed;
+      --accent: #ec4899;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f0f3f8;
+      --text-muted: #8b9cb3;
+      --text-dim: #5a6d85;
+      --shadow-glow: 0 0 24px rgba(13, 89, 242, 0.25);
+      --radius-full: 9999px;
+      --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @media (prefers-color-scheme: light) { :root { --bg: #f8fafc; --bg-elevated: #ffffff; --surface: #f1f5f9; --surface-hover: #e2e8f0; --border: #e2e8f0; --text: #0f172a; --text-muted: #64748b; --text-dim: #94a3b8; } }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { font-size: 16px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .screen { width: 375px; margin: 0 auto; background: var(--bg); min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; }
+    .time { color: var(--text); }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: var(--text); border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid var(--text); border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: var(--text); border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: var(--success); border-radius: 2px; width: 72%; }
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 10; }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .icon-btn { width: 44px; height: 44px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--text-muted); cursor: pointer; transition: all 150ms; }
+    .icon-btn:hover { background: var(--surface-hover); border-color: var(--primary); color: var(--primary); }
+    .map-container { flex: 1; position: relative; }
+    .map { width: 100%; height: 100%; background: linear-gradient(135deg, #0d141f 0%, #111926 100%); position: relative; }
+    .map-grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(13,89,242,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(13,89,242,0.03) 1px, transparent 1px); background-size: 40px 40px; }
+    .friend-marker { position: absolute; width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 20px rgba(0,0,0,0.4); border: 3px solid var(--bg); animation: marker-pulse 2s ease-in-out infinite; transform-origin: center bottom; z-index: 5; }
+    @keyframes marker-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+    .friend-marker img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+    .friend-marker::after { content: ''; position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%); width: 12px; height: 12px; background: var(--success); border: 3px solid var(--bg); border-radius: 50%; }
+    .marker-label { position: absolute; bottom: -28px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 600; background: rgba(15, 23, 42, 0.95); padding: 3px 8px; border-radius: 6px; backdrop-filter: blur(10px); border: 1px solid var(--border); z-index: 10; }
+    .controls { position: absolute; bottom: 100px; left: 16px; right: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 10; }
+    .control-btn { width: 100%; padding: 14px 20px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; font-weight: 600; color: var(--text); }
+    .control-btn.primary { background: linear-gradient(135deg, var(--primary), var(--secondary)); border-color: transparent; }
+    .control-btn .icon { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .bottom-sheet { position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(180deg, rgba(15,23,42,0) 0%, var(--surface) 15%, var(--surface) 100%); border-radius: 24px 24px 0 0; padding: 16px 20px 34px; z-index: 10; }
+    .sheet-handle { width: 40px; height: 5px; background: var(--border-light); border-radius: 3px; margin: 0 auto 16px; }
+    .friends-list { display: flex; flex-direction: column; gap: 12px; max-height: 300px; overflow-y: auto; }
+    .friend-item { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; }
+    .friend-avatar { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--secondary)); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; color: white; overflow: hidden; }
+    .friend-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .friend-info { flex: 1; min-width: 0; }
+    .friend-name { font-weight: 600; font-size: 14px; margin-bottom: 2px; }
+    .friend-status { font-size: 12px; display: flex; align-items: center; gap: 6px; }
+    .friend-status.live { color: var(--success); }
+    .friend-status.live::before { content: ''; width: 6px; height: 6px; background: var(--success); border-radius: 50%; animation: pulse 2s infinite; }
+    .friend-distance { font-size: 12px; color: var(--text-muted); }
+    .friend-actions { display: flex; gap: 8px; }
+    .friend-btn { padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; border: none; }
+    .friend-btn.primary { background: linear-gradient(135deg, var(--primary), var(--secondary)); color: white; }
+    .friend-btn.secondary { background: var(--surface); color: var(--text-muted); border: 1px solid var(--border); }
+    .location-sharing-bar { position: absolute; top: 16px; left: 16px; right: 16px; background: var(--primary-dim); border: 1px solid rgba(13, 89, 242, 0.3); border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; backdrop-filter: blur(10px); z-index: 5; }
+    .location-sharing-bar .icon { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, var(--primary), var(--secondary)); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .location-sharing-bar .text { flex: 1; }
+    .location-sharing-bar .text strong { font-size: 13px; display: block; margin-bottom: 2px; }
+    .location-sharing-bar .text span { font-size: 12px; color: var(--text-muted); }
+    .location-sharing-bar .btn-stop { padding: 8px 16px; border-radius: 8px; background: rgba(239, 68, 68, 0.15); color: var(--danger); font-size: 12px; font-weight: 600; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .legend { position: absolute; top: 80px; left: 16px; background: var(--surface); backdrop-filter: blur(20px); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; z-index: 5; }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+    .legend-item:last-child { margin-bottom: 0; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .legend-dot.live { background: var(--success); box-shadow: 0 0 8px var(--success); }
+    .legend-dot.recent { background: var(--warning); }
+    .legend-dot.offline { background: var(--text-muted); }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: var(--text-muted); font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="screen">
+    <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level" style="width: 72%"></div></div></div></div>
+    <header class="header"><h1>Live Map</h1><button class="icon-btn" aria-label="Layers">🗺️</button></header>
+    <div class="map-container">
+      <div class="map"><div class="map-grid"></div>
+        <div class="friend-marker" style="top: 28%; left: 22%;"><img src="https://i.pravatar.cc/80?u=1"><span class="marker-label">Sarah Chen</span></div>
+        <div class="friend-marker" style="top: 52%; left: 68%;"><img src="https://i.pravatar.cc/80?u=2"><span class="marker-label">Marcus J.</span></div>
+        <div class="friend-marker" style="top: 68%; left: 12%;"><img src="https://i.pravatar.cc/80?u=3"><span class="marker-label">Emily Park</span></div>
+        <div class="friend-marker" style="top: 22%; left: 78%;"><img src="https://i.pravatar.cc/80?u=4"><span class="marker-label">David Kim</span></div>
+        <div class="friend-marker" style="top: 45%; left: 42%;"><img src="https://i.pravatar.cc/80?u=5"><span class="marker-label">Lisa Wong</span></div>
+      </div>
+      <div class="location-sharing-bar"><div class="icon">📍</div><div class="text"><strong>Your location is live</strong><span>Sharing with 4 friends • 38 min left</span></div><button class="btn-stop">Stop Sharing</button></div>
+      <div class="legend"><div class="legend-item"><span class="legend-dot live"></span>Live now</div><div class="legend-item"><span class="legend-dot recent"></span>Recent (5-30 min)</div><div class="legend-item"><span class="legend-dot offline"></span>Offline</div></div>
+      <div class="controls">
+        <button class="control-btn primary" aria-label="Center on my location"><span class="icon">📍</span>Center on Me</button>
+        <button class="control-btn" aria-label="Find friends"><span class="icon">👥</span>Find Friends</button>
+        <button class="control-btn" aria-label="Nearby places"><span class="icon">🏪</span>Nearby Places</button>
+      </div>
+      <div class="bottom-sheet">
+        <div class="sheet-handle"></div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;"><h2 style="font-size: 18px; font-weight: 700;">Friends Online</h2><span style="font-size: 13px; color: var(--text-muted);">5 active</span></div>
+        <div class="friends-list">
+          <div class="friend-item"><div class="friend-avatar"><img src="https://i.pravatar.cc/60?u=1"></div><div class="friend-info"><div class="friend-name">Sarah Chen</div><div class="friend-status live">Live · Mission District</div></div><div class="friend-distance">0.3 km</div><div class="friend-actions"><button class="friend-btn primary">Navigate</button><button class="friend-btn secondary">Message</button></div></div>
+          <div class="friend-item"><div class="friend-avatar"><img src="https://i.pravatar.cc/60?u=2"></div><div class="friend-info"><div class="friend-name">Marcus Johnson</div><div class="friend-status live">Live · SOMA</div></div><div class="friend-distance">1.2 km</div><div class="friend-actions"><button class="friend-btn primary">Navigate</button><button class="friend-btn secondary">Message</button></div></div>
+          <div class="friend-item"><div class="friend-avatar"><img src="https://i.pravatar.cc/60?u=3"></div><div class="friend-info"><div class="friend-name">Emily Park</div><div class="friend-status live">Live · Marina</div></div><div class="friend-distance">2.1 km</div><div class="friend-actions"><button class="friend-btn primary">Navigate</button><button class="friend-btn secondary">Message</button></div></div>
+          <div class="friend-item"><div class="friend-avatar"><img src="https://i.pravatar.cc/60?u=4"></div><div class="friend-info"><div class="friend-name">David Kim</div><div class="friend-status live">Live · Castro</div></div><div class="friend-distance">3.5 km</div><div class="friend-actions"><button class="friend-btn primary">Navigate</button><button class="friend-btn secondary">Message</button></div></div>
+          <div class="friend-item"><div class="friend-avatar"><img src="https://i.pravatar.cc/60?u=5"></div><div class="friend-info"><div class="friend-name">Lisa Wong</div><div class="friend-status" style="color: var(--warning);">Active 5 min ago · Dogpatch</div></div><div class="friend-distance">2.7 km</div><div class="friend-actions"><button class="friend-btn secondary">Notify</button></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

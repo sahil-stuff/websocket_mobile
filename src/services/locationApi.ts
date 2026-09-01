@@ -1,0 +1,153 @@
+import { axiosClient } from '../core/api/axiosClient';
+import { ENDPOINTS } from '../core/api/endpoints';
+
+export interface Event {
+  _id: string;
+  title: string;
+  description: string;
+  coverImage?: string;
+  startTime: string;
+  endTime: string;
+  location: { name: string; coordinates: [number, number] };
+  attendeesCount: number;
+  maxAttendees?: number;
+  price?: number;
+  category: string;
+  isRsvped?: boolean;
+  host: { _id: string; displayName: string; avatar?: string };
+}
+
+export interface Geofence {
+  _id: string;
+  name: string;
+  radius: number;
+  center: { type: 'Point'; coordinates: [number, number] };
+  notifyOnEnter: boolean;
+  notifyOnExit: boolean;
+  enterMessage?: string;
+  exitMessage?: string;
+  isActive: boolean;
+  lastTriggered?: string;
+}
+
+export interface Business {
+  _id: string;
+  name: string;
+  description: string;
+  category: string;
+  imageUrl?: string;
+  coverImage?: string;
+  rating: number;
+  reviewCount: number;
+  location: { coordinates: [number, number]; address: string };
+  distance?: number;
+  isOpen: boolean;
+  hours?: { open: string; close: string };
+  isFavorite?: boolean;
+}
+
+export interface LocationData {
+  users: any[];
+  events: Event[];
+  businesses: Business[];
+  geofences: Geofence[];
+}
+
+export const locationApi = {
+  getNearby: async (params: { lat: number; lng: number; radius?: number; layers?: string }) => {
+    const res = await axiosClient.get(ENDPOINTS.LOCATION.NEARBY, { params });
+    return res.data;
+  },
+  updateLocation: async (latitude: number, longitude: number, accuracy?: number) => {
+    const res = await axiosClient.post(ENDPOINTS.LOCATION.UPDATE, { latitude, longitude, accuracy });
+    return res.data;
+  },
+  getGeofences: async () => {
+    const res = await axiosClient.get(ENDPOINTS.LOCATION.GEOFENCES);
+    return res.data;
+  },
+  createGeofence: async (data: { name: string; radius: number; latitude?: number; longitude?: number; center?: any; notifyOnEnter?: boolean; notifyOnExit?: boolean; enterMessage?: string; exitMessage?: string }) => {
+    const lat = data.latitude ?? 0;
+    const lng = data.longitude ?? 0;
+    const payload = {
+      name: data.name,
+      radius: Number(data.radius) || 500,
+      center: data.center || {
+        type: 'Point',
+        coordinates: [lng, lat]
+      },
+      notifyOnEnter: data.notifyOnEnter,
+      notifyOnExit: data.notifyOnExit,
+      enterMessage: data.enterMessage,
+      exitMessage: data.exitMessage,
+    };
+    const res = await axiosClient.post(ENDPOINTS.LOCATION.GEOFENCES, payload);
+    return res.data;
+  },
+  deleteGeofence: async (id: string) => {
+    const res = await axiosClient.delete(`${ENDPOINTS.LOCATION.GEOFENCES}/${id}`);
+    return res.data;
+  },
+  updatePrivacy: async (settings: { ghostMode?: boolean; fuzzyLocation?: boolean; fuzzyRadius?: number; visibility?: string }) => {
+    const res = await axiosClient.put('/location/privacy', settings);
+    return res.data;
+  },
+  getRoute: async (origin: { lat: number; lng: number }, destination: { lat: number; lng: number }) => {
+    const res = await axiosClient.post(ENDPOINTS.MAP.ROUTE, { origin, destination });
+    return res.data;
+  },
+  searchPlaces: async (query: string, lat?: number, lng?: number) => {
+    const res = await axiosClient.get(ENDPOINTS.SEARCH.PLACES, { params: { q: query, lat, lng } });
+    return res.data;
+  },
+};
+
+export const eventsApi = {
+  getNearby: async (params?: { radius?: number; category?: string }) => {
+    const res = await axiosClient.get(ENDPOINTS.EVENTS.NEARBY, { params });
+    return res.data;
+  },
+  getById: async (id: string) => {
+    const res = await axiosClient.get(ENDPOINTS.EVENTS.DETAIL(id));
+    return res.data;
+  },
+  create: async (data: any) => {
+    const res = await axiosClient.post(ENDPOINTS.EVENTS.CREATE, data);
+    return res.data;
+  },
+  rsvp: async (id: string, anonymous?: boolean) => {
+    const res = await axiosClient.post(ENDPOINTS.EVENTS.RSVP(id), { anonymous });
+    return res.data;
+  },
+  getAttendees: async (id: string) => {
+    const res = await axiosClient.get(ENDPOINTS.EVENTS.ATTENDEES(id));
+    return res.data;
+  },
+  checkin: async (id: string) => {
+    const res = await axiosClient.post(ENDPOINTS.EVENTS.CHECKIN(id));
+    return res.data;
+  },
+  cancel: async (id: string) => {
+    const res = await axiosClient.post(ENDPOINTS.EVENTS.CANCEL(id));
+    return res.data;
+  },
+};
+
+export const businessesApi = {
+  getAll: async (params?: { category?: string; search?: string; lat?: number; lng?: number; radius?: number }) => {
+    const res = await axiosClient.get(ENDPOINTS.BUSINESSES.LIST, { params });
+    return res.data;
+  },
+  getById: async (id: string) => {
+    const res = await axiosClient.get(`${ENDPOINTS.BUSINESSES.LIST}/${id}`);
+    return res.data;
+  },
+  create: async (data: any) => {
+    const res = await axiosClient.post(ENDPOINTS.BUSINESSES.LIST, data);
+    return res.data;
+  },
+  toggleFavorite: async (id: string) => {
+    const res = await axiosClient.post(`${ENDPOINTS.BUSINESSES.LIST}/${id}/favorite`);
+    return res.data;
+  },
+};

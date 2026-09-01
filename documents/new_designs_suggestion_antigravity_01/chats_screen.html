@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chats Screen</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-start: #090d16;
+            --bg-end: #0f172a;
+            --text-primary: #ffffff;
+            --text-secondary: #94a3b8;
+            --glass-bg: rgba(15, 23, 42, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --accent-blue: #3b82f6;
+            --accent-green: #22c55e;
+            --accent-purple: #a855f7;
+            --accent-pink: #ec4899;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .mobile-container {
+            width: 100%;
+            max-width: 400px;
+            height: 100vh;
+            background: linear-gradient(135deg, var(--bg-start), var(--bg-end));
+            position: relative;
+            overflow-y: auto;
+            overflow-x: hidden;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.5);
+        }
+
+        .mobile-container::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 24px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: rgba(9, 13, 22, 0.8);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .header-icon {
+            color: var(--text-primary);
+            font-size: 20px;
+            cursor: pointer;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+        }
+
+        .header-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--accent-purple);
+        }
+
+        .header-center {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        /* Segmented Control */
+        .segmented-control-container {
+            padding: 10px 24px 20px;
+        }
+
+        .segmented-control {
+            display: flex;
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 30px;
+            padding: 4px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .segment {
+            flex: 1;
+            text-align: center;
+            padding: 10px 0;
+            border-radius: 26px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .segment.active {
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            color: var(--text-primary);
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
+        }
+
+        /* Chat List */
+        .chat-list {
+            padding: 0 24px 100px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .chat-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 16px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: transform 0.2s ease, background 0.3s ease;
+            cursor: pointer;
+        }
+
+        .chat-row:hover {
+            transform: translateY(-2px);
+            background: rgba(30, 41, 59, 0.8);
+        }
+
+        .avatar-container {
+            position: relative;
+        }
+
+        .chat-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .online-dot {
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            width: 12px;
+            height: 12px;
+            background-color: var(--accent-green);
+            border: 2px solid var(--bg-start);
+            border-radius: 50%;
+        }
+
+        .chat-info {
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .chat-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .chat-name {
+            color: var(--text-primary);
+            font-size: 16px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .chat-time {
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .chat-preview {
+            color: var(--text-secondary);
+            font-size: 14px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .unread-badge {
+            background: linear-gradient(135deg, var(--accent-pink), var(--accent-purple));
+            color: white;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 10px;
+            margin-left: 8px;
+        }
+
+        /* Bottom Nav */
+        .bottom-nav {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-top: 1px solid var(--glass-border);
+            display: flex;
+            justify-content: space-around;
+            padding: 16px 0 24px;
+            z-index: 20;
+        }
+
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 10px;
+            font-weight: 500;
+            transition: color 0.3s ease;
+            cursor: pointer;
+        }
+
+        .nav-item i {
+            font-size: 20px;
+        }
+
+        .nav-item:hover, .nav-item.active {
+            color: var(--accent-blue);
+        }
+
+        .nav-item.active i {
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body>
+
+<div class="mobile-container">
+    
+    <!-- Header -->
+    <div class="header">
+        <div class="header-icon">
+            <i class="fa-solid fa-chevron-left"></i>
+        </div>
+        <img src="https://i.pravatar.cc/150?u=a042581f4e29026704d" alt="User Avatar" class="header-avatar">
+        <div class="header-icon">
+            <i class="fa-solid fa-pen-to-square"></i>
+        </div>
+    </div>
+
+    <!-- Segmented Control -->
+    <div class="segmented-control-container">
+        <div class="segmented-control">
+            <div class="segment active">Messages</div>
+            <div class="segment">Groups</div>
+        </div>
+    </div>
+
+    <!-- Chat List -->
+    <div class="chat-list">
+        
+        <div class="chat-row">
+            <div class="avatar-container">
+                <img src="https://i.pravatar.cc/150?u=a042581f4e29026024d" alt="Alice" class="chat-avatar">
+                <div class="online-dot"></div>
+            </div>
+            <div class="chat-info">
+                <div class="chat-header">
+                    <div class="chat-name">Alice Cooper</div>
+                    <div class="chat-time">10:42 AM</div>
+                </div>
+                <div class="chat-preview">Are we still on for the meeting later today?</div>
+            </div>
+        </div>
+
+        <div class="chat-row">
+            <div class="avatar-container">
+                <img src="https://i.pravatar.cc/150?u=a04258a2462d826712d" alt="Bob" class="chat-avatar">
+            </div>
+            <div class="chat-info">
+                <div class="chat-header">
+                    <div class="chat-name">Bob Smith</div>
+                    <div class="chat-time">Yesterday</div>
+                </div>
+                <div class="chat-preview">
+                    Check out this new prototype I built! 🚀 
+                    <span class="unread-badge">3</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="chat-row">
+            <div class="avatar-container">
+                <img src="https://i.pravatar.cc/150?u=a042581f4e29026704e" alt="Charlie" class="chat-avatar">
+                <div class="online-dot"></div>
+            </div>
+            <div class="chat-info">
+                <div class="chat-header">
+                    <div class="chat-name">Charlie Davis</div>
+                    <div class="chat-time">Yesterday</div>
+                </div>
+                <div class="chat-preview">Haha that's hilarious 😂</div>
+            </div>
+        </div>
+
+        <div class="chat-row">
+            <div class="avatar-container">
+                <img src="https://i.pravatar.cc/150?u=a04258114e29026702d" alt="Diana" class="chat-avatar">
+            </div>
+            <div class="chat-info">
+                <div class="chat-header">
+                    <div class="chat-name">Diana Prince</div>
+                    <div class="chat-time">Mon</div>
+                </div>
+                <div class="chat-preview">Sounds good to me. See you then.</div>
+            </div>
+        </div>
+        
+        <div class="chat-row">
+            <div class="avatar-container">
+                <img src="https://i.pravatar.cc/150?u=a042581f4e29026704a" alt="Evan" class="chat-avatar">
+                <div class="online-dot"></div>
+            </div>
+            <div class="chat-info">
+                <div class="chat-header">
+                    <div class="chat-name">Evan Wright</div>
+                    <div class="chat-time">Sun</div>
+                </div>
+                <div class="chat-preview">Let me know when you're ready to review.</div>
+            </div>
+        </div>
+
+        <div class="chat-row">
+            <div class="avatar-container">
+                <img src="https://i.pravatar.cc/150?u=a042581f4e29026703b" alt="Fiona" class="chat-avatar">
+            </div>
+            <div class="chat-info">
+                <div class="chat-header">
+                    <div class="chat-name">Fiona Gallagher</div>
+                    <div class="chat-time">Last Week</div>
+                </div>
+                <div class="chat-preview">Awesome, thanks! ✨</div>
+            </div>
+        </div>
+        
+        <div class="chat-row">
+            <div class="avatar-container">
+                <img src="https://i.pravatar.cc/150?u=a042581f4e29026703c" alt="George" class="chat-avatar">
+                <div class="online-dot"></div>
+            </div>
+            <div class="chat-info">
+                <div class="chat-header">
+                    <div class="chat-name">George Costanza</div>
+                    <div class="chat-time">Last Week</div>
+                </div>
+                <div class="chat-preview">I think we should reconsider the layout.</div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Bottom Nav -->
+    <div class="bottom-nav">
+        <a class="nav-item">
+            <i class="fa-solid fa-house"></i>
+            <span>Home</span>
+        </a>
+        <a class="nav-item active">
+            <i class="fa-solid fa-comment-dots"></i>
+            <span>Chats</span>
+        </a>
+        <a class="nav-item">
+            <i class="fa-solid fa-compass"></i>
+            <span>Hub</span>
+        </a>
+        <a class="nav-item">
+            <i class="fa-solid fa-bell"></i>
+            <span>Alerts</span>
+        </a>
+        <a class="nav-item">
+            <i class="fa-solid fa-user"></i>
+            <span>Profile</span>
+        </a>
+    </div>
+
+</div>
+
+</body>
+</html>

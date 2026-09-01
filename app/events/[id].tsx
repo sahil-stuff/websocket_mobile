@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, SafeAreaView, ActivityIndicator, TouchableOpacity, Image, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { axiosClient } from '../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { eventsApi } from '../../src/services/locationApi';
 import { MaterialIcons } from '@expo/vector-icons';
 
 export default function EventDetailScreen() {
@@ -17,8 +16,8 @@ export default function EventDetailScreen() {
 
   const fetchEvent = async () => {
     try {
-      const res = await axiosClient.get(ENDPOINTS.EVENTS.DETAIL(id as string));
-      setEvent(res.data.data || res.data);
+      const res = await eventsApi.getById(id as string);
+      setEvent(res.data || res);
     } catch (err) {
       Alert.alert('Error', 'Failed to load event details');
     } finally {
@@ -28,7 +27,7 @@ export default function EventDetailScreen() {
 
   const handleRSVP = async () => {
     try {
-      await axiosClient.post(ENDPOINTS.EVENTS.RSVP(id as string));
+      await eventsApi.rsvp(id as string);
       Alert.alert('Success', 'RSVP recorded!');
       fetchEvent();
     } catch (err) {

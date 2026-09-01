@@ -140,9 +140,9 @@ export default function FriendsScreen() {
                 {filteredList.filter(f => isOnline(f._id)).map(f => (
                   <View key={f._id} style={{ alignItems: 'center', gap: 4 }}>
                     <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#1d4ed8', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#22c55e' }}>
-                      <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{(f.name || 'U').substring(0, 2).toUpperCase()}</Text>
+                      <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{((f as any).name || (f as any).requester?.name || 'U').substring(0, 2).toUpperCase()}</Text>
                     </View>
-                    <Text style={{ color: '#94a3b8', fontSize: 10 }} numberOfLines={1}>{f.name?.split(' ')[0] || 'User'}</Text>
+                    <Text style={{ color: '#94a3b8', fontSize: 10 }} numberOfLines={1}>{((f as any).name || (f as any).requester?.name || 'User')?.split(' ')[0] || 'User'}</Text>
                   </View>
                 ))}
               </View>

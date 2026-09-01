@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView, Alert,
-  StyleSheet, Platform, StatusBar, ActivityIndicator, Modal, TextInput, Switch
+  View, Text, TouchableOpacity, ScrollView, Alert, FlatList,
+  StyleSheet, Platform, StatusBar, ActivityIndicator, Modal, TextInput, Switch,
+  Dimensions
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { MaterialIcons } from '@expo/vector-icons';
+import { MaterialIcons, Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { socketClient } from '../../../src/core/socket/socketClient';
+
+const { width } = Dimensions.get('window');
 
 export default function VoiceChannelsScreen() {
   const router = useRouter();
@@ -19,7 +24,7 @@ export default function VoiceChannelsScreen() {
 
   const fetchRooms = () => {
     setLoading(true);
-    axiosClient.get(ENDPOINTS.VOICE.ACTIVE)
+    axiosClient.get(ENDPOINTS.VOICE.LIST)
       .then((res) => { setRooms(res.data.data || res.data || []); })
       .catch(() => { Alert.alert('Error', 'Could not fetch voice rooms'); setRooms([]); })
       .finally(() => setLoading(false));
@@ -64,7 +69,7 @@ export default function VoiceChannelsScreen() {
         fetchRooms();
         axiosClient.post(ENDPOINTS.VOICE.JOIN(newRoom._id)).catch(() => {});
         socketClient.getSocket()?.emit('voice-channel:join-room', newRoom._id);
-        router.push(`/call/${newRoom._id}?type=audio&chatName=${encodeURIComponent(newRoom.name)}` as any);
+        router.push(`/voice-room/${newRoom._id}?roomName=${encodeURIComponent(newRoom.name)}` as any);
       }
     } catch (err: any) {
       Alert.alert('Error', err.response?.data?.message || 'Could not create room');
@@ -76,235 +81,317 @@ export default function VoiceChannelsScreen() {
   const liveRooms = rooms.filter(r => r.status === 'live' || r.status === 'active');
   const upcomingRooms = rooms.filter(r => r.status === 'scheduled');
   
-  // fallback for testing if no rooms exist
   if (liveRooms.length === 0 && upcomingRooms.length === 0 && !loading && rooms.length > 0) {
-     liveRooms.push(rooms[0]); // fallback logic for mock data without correct status
+     liveRooms.push(rooms[0]); 
   }
 
   return (
     <View style={s.root}>
-      {/* Background Glow */}
-      <View style={s.bgGlow} />
-
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      
+      {/* Immersive Background */}
+      <LinearGradient colors={['#0f172a', '#020617']} style={StyleSheet.absoluteFill} />
+      <View style={s.blob1} />
+      <View style={s.blob2} />
+      
       {/* Header */}
       <View style={s.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn}>
-            <MaterialIcons name="arrow-back" size={20} color="#cbd5e1" />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+            <Ionicons name="chevron-back" size={24} color="#f8fafc" />
           </TouchableOpacity>
           <Text style={s.headerTitle}>Voice Rooms</Text>
         </View>
-        <TouchableOpacity style={s.startBtn} onPress={() => setShowCreateModal(true)}>
-          <MaterialIcons name="add" size={16} color="#ffffff" />
-          <Text style={s.startBtnText}>Start Room</Text>
+        <TouchableOpacity onPress={() => setShowCreateModal(true)}>
+          <LinearGradient colors={['#3b82f6', '#8b5cf6']} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={s.startBtn}>
+            <Ionicons name="add" size={20} color="#ffffff" />
+            <Text style={s.startBtnText}>Create</Text>
+          </LinearGradient>
         </TouchableOpacity>
       </View>
 
       {loading ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#10b981" />
+          <ActivityIndicator size="large" color="#8b5cf6" />
         </View>
       ) : (
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         
-        {/* Live Room Card */}
-        {liveRooms.map((room, i) => (
-        <View key={room._id || `live-${i}`} style={[s.liveCard, { marginBottom: 16 }]}>
-          <View style={s.liveTopRightGlow} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
-            <View>
-              <View style={s.liveBadgeRow}>
-                <View style={s.liveDot} />
-                <Text style={s.liveBadgeText}>LIVE NOW</Text>
+        <FlatList
+          data={liveRooms}
+          scrollEnabled={false}
+          keyExtractor={(item, index) => item._id || item.id || `live-${index}`}
+          ListEmptyComponent={() => (
+            rooms.length === 0 ? (
+              <View style={s.glassEmptyState}>
+                <View style={s.emptyIconWrapper}>
+                  <Ionicons name="mic-off-outline" size={48} color="#8b5cf6" />
+                </View>
+                <Text style={s.emptyStateTitle}>It's quiet in here...</Text>
+                <Text style={s.emptyStateSub}>Be the first to start a conversation and invite your friends!</Text>
+                <TouchableOpacity style={s.emptyActionBtn} onPress={() => setShowCreateModal(true)}>
+                  <Ionicons name="add" size={16} color="#ffffff" />
+                  <Text style={s.emptyActionText}>Create Room</Text>
+                </TouchableOpacity>
               </View>
-              <Text style={s.roomTitle}>{room.name || room.title}</Text>
-            </View>
-          </View>
+            ) : null
+          )}
+          renderItem={({ item: room, index: i }) => (
+            <View style={[s.liveCardWrapper, { marginBottom: 16 }]}>
+              <BlurView intensity={20} tint="dark" style={s.liveCard}>
+                <View style={s.cardTopRow}>
+                  <View style={s.liveBadgeRow}>
+                    <View style={s.liveDot} />
+                    <Text style={s.liveBadgeText}>LIVE NOW</Text>
+                  </View>
+                  <View style={s.listenerBadge}>
+                    <Ionicons name="headset" size={14} color="#94a3b8" />
+                    <Text style={s.listenerText}>{room.listenersCount || room.participants?.length || 0}</Text>
+                  </View>
+                </View>
 
-          <View style={s.speakerRow}>
-            <View style={s.avatars}>
-              <View style={[s.avatar, { zIndex: 3 }]}><Text style={s.avatarText}>{(room.host?.username || 'H').charAt(0).toUpperCase()}</Text></View>
-            </View>
-            <View>
-              <Text style={s.speakerText}><Text style={{ fontWeight: 'bold', color: '#ffffff' }}>{room.host?.username || 'Host'}</Text> {room.participants?.length ? `& ${room.participants.length} others` : ''}</Text>
-              <Text style={s.speakerSub}>{room.participants?.length || 1} speaking</Text>
-            </View>
-          </View>
+                <Text style={s.roomTitle} numberOfLines={2}>{room.name || room.title}</Text>
+                {room.description ? <Text style={s.roomDesc} numberOfLines={1}>{room.description}</Text> : null}
 
-          <View style={s.roomFooter}>
-            <View style={s.listenerBadge}>
-              <MaterialIcons name="headset" size={14} color="#34d399" />
-              <Text style={s.listenerText}>{room.listenersCount || room.participants?.length || 0} listening</Text>
-            </View>
-            <TouchableOpacity style={s.joinBtn} onPress={() => {
-              axiosClient.post(ENDPOINTS.VOICE.JOIN(room._id || room.id)).then(() => {
-                router.push(`/call/${room._id || room.id}?type=audio&chatName=${encodeURIComponent(room.name || room.title)}` as any);
-              }).catch(err => {
-                Alert.alert('Error', 'Could not join room');
-              });
-            }}>
-              <Text style={s.joinBtnText}>Join Room</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-        ))}
+                <View style={s.speakerRow}>
+                  <View style={s.avatars}>
+                    <View style={[s.avatar, s.avatarHost, { zIndex: 3 }]}>
+                      <Text style={s.avatarText}>{(room.host?.username || 'H').charAt(0).toUpperCase()}</Text>
+                    </View>
+                    {(room.participants || []).slice(0, 3).map((p: any, idx: number) => (
+                      <View key={idx} style={[s.avatar, s.avatarParticipant, { zIndex: 2 - idx, marginLeft: -12 }]}>
+                        <Text style={s.avatarText}>U</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.speakerText} numberOfLines={1}>
+                      <Text style={{ fontWeight: 'bold', color: '#f8fafc' }}>{room.host?.username || 'Host'}</Text> 
+                      {room.participants?.length ? ` +${room.participants.length}` : ''}
+                    </Text>
+                    <Text style={s.speakerSub}>Speaking right now</Text>
+                  </View>
+                </View>
 
-        {/* Upcoming Room Card */}
-        {upcomingRooms.map((room, i) => (
-        <View key={room._id || `upcoming-${i}`} style={[s.upcomingCard, { marginBottom: 16 }]}>
-          <View style={{ marginBottom: 16 }}>
-            <View style={s.upcomingBadgeRow}>
-              <MaterialIcons name="event" size={14} color="#10b981" />
-              <Text style={s.upcomingBadgeText}>{new Date(room.scheduledFor || Date.now()).toLocaleString()}</Text>
+                <TouchableOpacity style={s.joinBtnWrapper} onPress={() => {
+                  axiosClient.post(ENDPOINTS.VOICE.JOIN(room._id || room.id)).then(() => {
+                    router.push(`/voice-room/${room._id || room.id}?roomName=${encodeURIComponent(room.name || room.title)}` as any);
+                  }).catch(err => {
+                    const url = err.config?.url;
+                    Alert.alert('Error', `Status: ${err.response?.status}, URL: ${url}, Msg: ${err.response?.data?.message || err.message}`);
+                  });
+                }}>
+                  <LinearGradient colors={['rgba(59,130,246,0.2)', 'rgba(139,92,246,0.2)']} style={s.joinBtn}>
+                    <Text style={s.joinBtnText}>Join the Conversation</Text>
+                    <Ionicons name="arrow-forward" size={16} color="#8b5cf6" />
+                  </LinearGradient>
+                </TouchableOpacity>
+              </BlurView>
             </View>
-            <Text style={s.roomTitle}>{room.name || room.title}</Text>
-          </View>
-          <View style={s.upcomingFooter}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={[s.avatarSmall, { backgroundColor: '#f59e0b' }]}><Text style={s.avatarText}>{(room.host?.username || 'A').charAt(0).toUpperCase()}</Text></View>
-              <Text style={s.speakerText}>Hosted by <Text style={{ fontWeight: 'bold', color: '#ffffff' }}>{room.host?.username || 'Host'}</Text></Text>
-            </View>
-            <TouchableOpacity style={s.remindBtn} onPress={() => Alert.alert('Reminder Set', 'You will be notified when this room goes live')}>
-              <Text style={s.remindBtnText}>Remind Me</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-        ))}
-
-        {rooms.length === 0 && (
-          <Text style={{ color: '#64748b', textAlign: 'center', marginTop: 20 }}>No voice rooms available</Text>
-        )}
-
+          )}
+        />
       </ScrollView>
       )}
 
-      {/* Create Room Modal */}
+      {/* Modern Create Room Modal */}
       <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: '#0f172a', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>Start Voice Room</Text>
-              <TouchableOpacity onPress={() => setShowCreateModal(false)}>
-                <MaterialIcons name="close" size={24} color="#94a3b8" />
+        <BlurView intensity={40} tint="dark" style={s.modalOverlay}>
+          <View style={s.modalContainer}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>New Voice Room</Text>
+              <TouchableOpacity onPress={() => setShowCreateModal(false)} style={s.modalCloseBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+                <Ionicons name="close" size={24} color="#94a3b8" />
               </TouchableOpacity>
             </View>
-            <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '600', marginBottom: 6 }}>Room Name *</Text>
-            <TextInput
-              style={{ backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 14, marginBottom: 12 }}
-              placeholder="e.g. Music Talk"
-              placeholderTextColor="#64748b"
-              value={createForm.name}
-              onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
-            />
-            <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '600', marginBottom: 6 }}>Description</Text>
-            <TextInput
-              style={{ backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 14, marginBottom: 12 }}
-              placeholder="Optional topic..."
-              placeholderTextColor="#64748b"
-              value={createForm.description}
-              onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
-            />
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '600' }}>Public Room</Text>
+            
+            <View style={s.inputGroup}>
+              <Text style={s.inputLabel}>ROOM TOPIC</Text>
+              <TextInput
+                style={s.inputField}
+                placeholder="What do you want to talk about?"
+                placeholderTextColor="#64748b"
+                value={createForm.name}
+                onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
+                autoFocus
+              />
+            </View>
+
+            <View style={s.inputGroup}>
+              <Text style={s.inputLabel}>DESCRIPTION (OPTIONAL)</Text>
+              <TextInput
+                style={s.inputField}
+                placeholder="Add some context for your guests..."
+                placeholderTextColor="#64748b"
+                value={createForm.description}
+                onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
+              />
+            </View>
+
+            <View style={s.switchRow}>
+              <View>
+                <Text style={s.switchTitle}>Public Room</Text>
+                <Text style={s.switchDesc}>Anyone can see and join</Text>
+              </View>
               <Switch
                 value={createForm.isPublic}
                 onValueChange={v => setCreateForm(f => ({ ...f, isPublic: v }))}
-                trackColor={{ true: '#10b981', false: '#334155' }}
+                trackColor={{ true: '#8b5cf6', false: '#334155' }}
                 thumbColor="#fff"
               />
             </View>
-            <TouchableOpacity
-              style={[{ backgroundColor: '#10b981', borderRadius: 16, paddingVertical: 14, alignItems: 'center' }, creating && { opacity: 0.6 }]}
-              onPress={handleCreateRoom}
-              disabled={creating}
-            >
-              {creating ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16 }}>Start Room</Text>}
+
+            <TouchableOpacity disabled={creating} onPress={handleCreateRoom}>
+              <LinearGradient colors={['#3b82f6', '#8b5cf6']} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={[s.submitBtn, creating && { opacity: 0.7 }]}>
+                {creating ? <ActivityIndicator color="#fff" /> : (
+                  <>
+                    <Ionicons name="mic" size={20} color="#fff" />
+                    <Text style={s.submitBtnText}>Start Talking</Text>
+                  </>
+                )}
+              </LinearGradient>
             </TouchableOpacity>
           </View>
-        </View>
+        </BlurView>
       </Modal>
     </View>
   );
 }
 
-const GLASS = {
-  backgroundColor: 'rgba(15, 23, 42, 0.75)',
-  borderWidth: 1,
-  borderColor: 'rgba(255, 255, 255, 0.1)',
-};
-
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#090d16' },
-  bgGlow: {
-    position: 'absolute', top: '25%', left: 0,
+  root: { flex: 1, backgroundColor: '#020617' },
+  blob1: {
+    position: 'absolute', top: -100, right: -50,
+    width: 300, height: 300, borderRadius: 150,
+    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    transform: [{ scale: 1.5 }],
+  },
+  blob2: {
+    position: 'absolute', bottom: 100, left: -100,
     width: 250, height: 250, borderRadius: 125,
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+    transform: [{ scale: 1.5 }],
   },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingBottom: 14,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 12,
-    ...GLASS, borderTopWidth: 0, borderLeftWidth: 0, borderRightWidth: 0,
+    paddingHorizontal: 20, paddingBottom: 16,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 16 : 56,
   },
   iconBtn: {
-    width: 40, height: 40, borderRadius: 20, ...GLASS,
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
     alignItems: 'center', justifyContent: 'center'
   },
-  headerTitle: { fontSize: 20, fontWeight: 'bold', color: '#ffffff' },
+  headerTitle: { fontSize: 24, fontWeight: '800', color: '#f8fafc', letterSpacing: 0.5 },
   startBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#10b981', paddingHorizontal: 12, paddingVertical: 8,
-    borderRadius: 12,
-  },
-  startBtnText: { color: '#ffffff', fontSize: 12, fontWeight: 'bold' },
-  content: { padding: 16, gap: 16 },
-  liveCard: {
-    ...GLASS, borderRadius: 24, padding: 20,
-    borderColor: 'rgba(16,185,129,0.3)', overflow: 'hidden'
-  },
-  liveTopRightGlow: {
-    position: 'absolute', top: 0, right: 0,
-    width: 120, height: 120, backgroundColor: 'rgba(16,185,129,0.1)',
-    borderBottomLeftRadius: 100,
-  },
-  liveBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#ef4444' },
-  liveBadgeText: { color: '#f87171', fontSize: 10, fontWeight: 'bold', letterSpacing: 1 },
-  roomTitle: { fontSize: 18, fontWeight: 'bold', color: '#ffffff', paddingRight: 30 },
-  speakerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
-  avatars: { flexDirection: 'row' },
-  avatar: {
-    width: 40, height: 40, borderRadius: 20,
-    backgroundColor: '#3b82f6', borderWidth: 2, borderColor: '#090d16',
-    alignItems: 'center', justifyContent: 'center'
-  },
-  avatarSmall: {
-    width: 32, height: 32, borderRadius: 16,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center', justifyContent: 'center'
-  },
-  avatarText: { color: '#ffffff', fontSize: 12, fontWeight: 'bold' },
-  speakerText: { color: '#cbd5e1', fontSize: 13 },
-  speakerSub: { color: '#64748b', fontSize: 11, marginTop: 2 },
-  roomFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  listenerBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    ...GLASS, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10,
+    paddingHorizontal: 16, paddingVertical: 10,
+    borderRadius: 20, shadowColor: '#8b5cf6', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4, shadowRadius: 8, elevation: 5
   },
-  listenerText: { color: '#cbd5e1', fontSize: 11, fontWeight: 'bold' },
+  startBtnText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
+  content: { padding: 20, gap: 20, paddingBottom: 40 },
+  
+  liveCardWrapper: {
+    borderRadius: 28, overflow: 'hidden',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: 'rgba(15,23,42,0.4)',
+  },
+  liveCard: { padding: 24 },
+  cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  liveBadgeRow: { 
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12,
+    borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.3)'
+  },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#ef4444' },
+  liveBadgeText: { color: '#fca5a5', fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
+  listenerBadge: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  listenerText: { color: '#94a3b8', fontSize: 13, fontWeight: '600' },
+  
+  roomTitle: { fontSize: 22, fontWeight: '800', color: '#f8fafc', marginBottom: 8, lineHeight: 28 },
+  roomDesc: { fontSize: 14, color: '#94a3b8', marginBottom: 24, lineHeight: 20 },
+  
+  speakerRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 24 },
+  avatars: { flexDirection: 'row', alignItems: 'center' },
+  avatar: {
+    width: 48, height: 48, borderRadius: 24,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 3, borderColor: '#0f172a',
+  },
+  avatarHost: { backgroundColor: '#8b5cf6' },
+  avatarParticipant: { backgroundColor: '#3b82f6' },
+  avatarText: { color: '#ffffff', fontSize: 16, fontWeight: 'bold' },
+  speakerText: { color: '#cbd5e1', fontSize: 15, marginBottom: 4 },
+  speakerSub: { color: '#64748b', fontSize: 13, fontWeight: '500' },
+  
+  joinBtnWrapper: { borderRadius: 16, overflow: 'hidden' },
   joinBtn: {
-    backgroundColor: '#10b981', paddingHorizontal: 20, paddingVertical: 10,
-    borderRadius: 12, shadowColor: '#10b981', shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3, shadowRadius: 8, elevation: 4
+    flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8,
+    paddingVertical: 16, borderWidth: 1, borderColor: 'rgba(139,92,246,0.3)',
+    borderRadius: 16,
   },
-  joinBtnText: { color: '#ffffff', fontSize: 13, fontWeight: 'bold' },
-  upcomingCard: { ...GLASS, borderRadius: 24, padding: 20, opacity: 0.8 },
-  upcomingBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  upcomingBadgeText: { color: '#34d399', fontSize: 10, fontWeight: 'bold', letterSpacing: 1 },
-  upcomingFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  remindBtn: {
-    ...GLASS, borderColor: 'rgba(16,185,129,0.5)',
-    paddingHorizontal: 16, paddingVertical: 8, borderRadius: 12,
+  joinBtnText: { color: '#c4b5fd', fontSize: 15, fontWeight: '700' },
+
+  emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 80, paddingHorizontal: 20 },
+  emptyIconWrapper: {
+    width: 96, height: 96, borderRadius: 48,
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)'
   },
-  remindBtnText: { color: '#34d399', fontSize: 12, fontWeight: 'bold' }
+  emptyStateTitle: { fontSize: 20, fontWeight: '700', color: '#f8fafc', marginBottom: 12 },
+  emptyStateSub: { fontSize: 15, color: '#64748b', textAlign: 'center', lineHeight: 22 },
+  glassEmptyState: {
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 24,
+    padding: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+  },
+  emptyActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#8b5cf6',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 16,
+    marginTop: 16,
+  },
+  emptyActionText: { color: '#ffffff', fontSize: 14, fontWeight: 'bold' },
+
+  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  modalContainer: {
+    backgroundColor: '#0f172a', borderTopLeftRadius: 32, borderTopRightRadius: 32,
+    padding: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderBottomWidth: 0,
+    shadowColor: '#000', shadowOffset: { width: 0, height: -10 }, shadowOpacity: 0.5, shadowRadius: 20,
+  },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32 },
+  modalTitle: { color: '#f8fafc', fontSize: 22, fontWeight: '800' },
+  modalCloseBtn: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.05)', alignItems: 'center', justifyContent: 'center'
+  },
+  inputGroup: { marginBottom: 24 },
+  inputLabel: { color: '#94a3b8', fontSize: 11, fontWeight: '800', letterSpacing: 1, marginBottom: 8 },
+  inputField: {
+    backgroundColor: 'rgba(0,0,0,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 16, paddingHorizontal: 16, paddingVertical: 16,
+    color: '#f8fafc', fontSize: 16,
+  },
+  switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 32 },
+  switchTitle: { color: '#f8fafc', fontSize: 16, fontWeight: '600', marginBottom: 4 },
+  switchDesc: { color: '#64748b', fontSize: 13 },
+  submitBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12,
+    borderRadius: 20, paddingVertical: 18,
+    shadowColor: '#8b5cf6', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.4, shadowRadius: 16, elevation: 8
+  },
+  submitBtnText: { color: '#ffffff', fontWeight: '800', fontSize: 16, letterSpacing: 0.5 }
 });

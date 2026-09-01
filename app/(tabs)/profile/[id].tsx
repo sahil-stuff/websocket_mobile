@@ -1,11 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Platform, Alert, SafeAreaView, Modal, ScrollView, Share, TextInput } from 'react-native';
+import { useDispatch, useSelector } from 'react-redux';
+import { RootState } from '../../../src/store';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons, Feather, Ionicons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS, SOCKET_SERVER_URL } from '../../../src/core/api/endpoints';
+import { updateUser } from '../../../src/features/auth/authSlice';
+import CommentsModal from '../../../src/components/post/CommentsModal';
+import * as ImagePicker from 'expo-image-picker';
+import { uploadMedia } from '../../../src/core/api/uploadMedia';
+import SynergyBadge from '../../../src/components/SynergyBadge';
 
 const getMediaUrl = (url: string) => {
   if (!url) return '';
@@ -13,9 +20,6 @@ const getMediaUrl = (url: string) => {
   if (url.startsWith('/')) return `${SOCKET_SERVER_URL}${url}`;
   return `${SOCKET_SERVER_URL}/${url}`;
 };
-import CommentsModal from '../../../src/components/post/CommentsModal';
-import * as ImagePicker from 'expo-image-picker';
-import { uploadMedia } from '../../../src/core/api/uploadMedia';
 
 export default function ProfileScreen() {
   const { id } = useLocalSearchParams();
@@ -28,6 +32,7 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<any>(null);
   const [posts, setPosts] = useState<any[]>([]);
   const [friends, setFriends] = useState<any[]>([]);
+  const [rooms, setRooms] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   
   const [relationship, setRelationship] = useState<any>(null);
@@ -74,10 +79,11 @@ export default function ProfileScreen() {
       if (showLoading) setLoading(true);
       const targetHandle = (id === 'me' ? authUser?.handle : id) || authUser?.handle;
       
-      const [profileRes, postsRes, friendsRes] = await Promise.allSettled([
+      const [profileRes, postsRes, friendsRes, roomsRes] = await Promise.allSettled([
         axiosClient.get(ENDPOINTS.USERS.PROFILE(targetHandle as string)),
         axiosClient.get(`/posts/${targetHandle}`),
-        axiosClient.get(ENDPOINTS.FRIENDS.ALL)
+        axiosClient.get(ENDPOINTS.FRIENDS.ALL),
+        axiosClient.get(`/users/${targetHandle}/rooms`)
       ]);
 
       let fetchedProfile: any = null;
@@ -93,6 +99,11 @@ export default function ProfileScreen() {
       let loadedFriends: any[] = [];
       if (friendsRes.status === 'fulfilled' && friendsRes.value.data.success) {
         loadedFriends = friendsRes.value.data.data?.friends || friendsRes.value.data.friends || [];
+      }
+
+      if (roomsRes.status === 'fulfilled') {
+        const data = roomsRes.value.data;
+        setRooms(data.data?.rooms || data.rooms || data || []);
       }
       
       if (id === 'me' || id === authUser?._id || id === authUser?.handle || !id) {
@@ -170,12 +181,20 @@ export default function ProfileScreen() {
   const handleEditProfile = async () => {
     try {
       setLoading(true);
-      await axiosClient.patch(ENDPOINTS.USERS.PROFILE_UPDATE, { 
+      const payload = { 
         name: editName, 
         bio: editBio,
         location: editLocation,
         avatar: editAvatarUrl || profile?.avatar?.url || profile?.avatar
-      });
+      };
+      
+      // The prompt mentioned ENDPOINTS.USERS.PROFILE but that takes a handle. 
+      // ENDPOINTS.USERS.PROFILE_UPDATE is exactly '/users/profile'.
+      const res = await axiosClient.patch(ENDPOINTS.USERS.PROFILE_UPDATE || '/users/profile', payload);
+      
+      const updatedUser = res.data?.data?.user || res.data?.user || { ...authUser, ...payload };
+      dispatch(updateUser(updatedUser));
+      
       setEditModalVisible(false);
       loadProfile(true); // reload to get new changes
       showAlert('Success', 'Profile updated successfully!', undefined, false, 'OK', '');
@@ -315,16 +334,18 @@ export default function ProfileScreen() {
         {/* Header Group */}
         <View>
           {/* Cover Photo */}
-          <View style={s.coverPhoto}>
-            <SafeAreaView>
-              <TouchableOpacity 
-                style={s.backBtn}
-                onPress={() => router.back()}
-              >
+          <View style={s.coverPhoto} />
+          
+          <SafeAreaView style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 }}>
+            <TouchableOpacity 
+              style={s.backBtn}
+              onPress={() => router.back()}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              activeOpacity={0.7}
+            >
                 <MaterialIcons name="arrow-back" size={24} color="#fff" />
-              </TouchableOpacity>
-            </SafeAreaView>
-          </View>
+            </TouchableOpacity>
+          </SafeAreaView>
 
           {/* Profile Info Section */}
           <View style={s.profileHeader}>
@@ -344,7 +365,10 @@ export default function ProfileScreen() {
               </View>
             </TouchableOpacity>
 
-            <Text style={s.userName}>{profileData?.name || 'Unknown User'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={s.userName}>{profileData?.name || 'Unknown User'}</Text>
+              <SynergyBadge score={profileData?.synergyScore || 150} />
+            </View>
             <Text style={s.userHandle}>@{profileData?.handle || 'unknown'}</Text>
             <Text style={s.userBio}>{profileData?.bio || 'No bio yet.'}</Text>
 
@@ -359,8 +383,12 @@ export default function ProfileScreen() {
                 <Text style={s.statLabel}>Friends</Text>
               </View>
               <View style={s.statItem}>
-                <Text style={s.statValue}>{profileData?.followersCount || 0}</Text>
+                <Text style={s.statValue}>{profileData?.followersCount || profileData?.followers?.length || 0}</Text>
                 <Text style={s.statLabel}>Followers</Text>
+              </View>
+              <View style={s.statItem}>
+                <Text style={s.statValue}>{profileData?.followingCount || profileData?.following?.length || 0}</Text>
+                <Text style={s.statLabel}>Following</Text>
               </View>
             </View>
 
@@ -439,7 +467,7 @@ export default function ProfileScreen() {
           <>
             {/* Sticky Tabs (Index 1) */}
             <View style={[s.tabsContainer, { flexDirection: 'row', width: '100%', justifyContent: 'space-around', backgroundColor: '#0f172a' }]}>
-              {['posts', 'connections', 'activity'].map((tab) => (
+              {['posts', 'connections', 'activity', 'rooms'].map((tab) => (
                 <TouchableOpacity 
                   key={tab} 
                   style={[s.tabItem, activeTab === tab && s.tabItemActive]}
@@ -462,8 +490,8 @@ export default function ProfileScreen() {
                     <Text style={s.emptyStateSub}>{isOwn ? "Share your first post!" : "This user hasn't posted anything."}</Text>
                   </View>
                 ) : (
-                  posts.map((post) => (
-                    <View key={post._id} style={s.postCard}>
+                  posts.map((post, index) => (
+                    <View key={`${post._id}-${index}`} style={s.postCard}>
                       <View style={s.postHead}>
                         <Text style={s.postAuthor}>{post.author?.name || profileData?.name}</Text>
                         <Text style={s.postTime}>{new Date(post.createdAt).toLocaleDateString()}</Text>
@@ -531,8 +559,8 @@ export default function ProfileScreen() {
                   </View>
                 ) : (
                   <View style={{ padding: 16, gap: 12 }}>
-                    {friends.map((friend) => (
-                      <TouchableOpacity key={friend._id} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1e293b', padding: 12, borderRadius: 12 }} onPress={() => router.push(`/(tabs)/profile/${friend._id}`)}>
+                    {friends.map((friend, index) => (
+                      <TouchableOpacity key={`${friend._id || friend.handle}-${index}`} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1e293b', padding: 12, borderRadius: 12 }} onPress={() => router.push(`/(tabs)/profile/${friend._id}`)}>
                         <Image source={{ uri: getAvatarUri(friend.avatar) }} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#334155' }} />
                         <View style={{ marginLeft: 12, flex: 1 }}>
                           <Text style={{ color: '#f8fafc', fontSize: 16, fontWeight: 'bold' }}>{friend.name}</Text>
@@ -548,7 +576,7 @@ export default function ProfileScreen() {
               {activeTab === 'activity' && (
                 <View style={{ padding: 16, gap: 16 }}>
                   {posts.slice(0, 3).map((post, idx) => (
-                    <View key={`act-${idx}`} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View key={`act-${post._id}-${idx}`} style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#1e293b', justifyContent: 'center', alignItems: 'center' }}>
                         <MaterialIcons name="post-add" size={20} color="#3b82f6" />
                       </View>
@@ -568,6 +596,25 @@ export default function ProfileScreen() {
                     </View>
                   )}
                 </View>
+              )}
+
+              {activeTab === 'rooms' && (
+                rooms.length === 0 ? (
+                  <View style={s.emptyState}>
+                    <MaterialIcons name="mic" size={48} color="#475569" />
+                    <Text style={s.emptyStateTitle}>No Voice Rooms</Text>
+                    <Text style={s.emptyStateSub}>No recent room history.</Text>
+                  </View>
+                ) : (
+                  <View style={{ padding: 16, gap: 12 }}>
+                    {rooms.map((room, index) => (
+                      <TouchableOpacity key={`${room._id || room.id}-${index}`} style={{ backgroundColor: '#1e293b', padding: 12, borderRadius: 12 }} onPress={() => router.push(`/voice-room/${room._id}`)}>
+                        <Text style={{ color: '#f8fafc', fontSize: 16, fontWeight: 'bold' }}>{room.name || 'Voice Room'}</Text>
+                        <Text style={{ color: '#94a3b8', fontSize: 14 }}>{new Date(room.createdAt || Date.now()).toLocaleDateString()}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )
               )}
             </View>
           </>
@@ -711,7 +758,12 @@ export default function ProfileScreen() {
       {/* Avatar View Modal */}
       <Modal visible={avatarViewModalVisible} transparent animationType="fade" onRequestClose={() => setAvatarViewModalVisible(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center' }}>
-          <TouchableOpacity style={{ position: 'absolute', top: 50, right: 20, zIndex: 10, padding: 10 }} onPress={() => setAvatarViewModalVisible(false)}>
+          <TouchableOpacity 
+            style={{ position: 'absolute', top: 50, right: 20, zIndex: 10, padding: 10 }} 
+            onPress={() => setAvatarViewModalVisible(false)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            activeOpacity={0.7}
+          >
             <MaterialIcons name="close" size={32} color="#fff" />
           </TouchableOpacity>
           <View style={{ width: 300, height: 300, borderRadius: 150, overflow: 'hidden', borderWidth: 4, borderColor: '#3b82f6' }}>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Story Camera - WebSocket Mobile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #080c14;
+      --bg-elevated: #0d131d;
+      --surface: #111926;
+      --surface-hover: #162032;
+      --border: #1e2a3a;
+      --border-light: #2a3a4f;
+      --primary: #0d59f2;
+      --primary-glow: #1a6bff;
+      --primary-dim: rgba(13, 89, 242, 0.15);
+      --secondary: #7c3aed;
+      --accent: #ec4899;
+      --accent-dim: rgba(236, 72, 153, 0.15);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text: #f0f3f8;
+      --text-muted: #8b9cb3;
+      --text-dim: #5a6d85;
+      --shadow-glow: 0 0 24px rgba(13, 89, 242, 0.25);
+      --radius-full: 9999px;
+      --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+      --transition-spring: 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @media (prefers-color-scheme: light) { :root { --bg: #f8fafc; --bg-elevated: #ffffff; --surface: #f1f5f9; --surface-hover: #e2e8f0; --border: #e2e8f0; --text: #0f172a; --text-muted: #64748b; --text-dim: #94a3b8; } }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { font-size: 16px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    .screen { width: 375px; margin: 0 auto; background: var(--bg); min-height: 812px; position: relative; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: white; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: white; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid white; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: white; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: var(--success); border-radius: 2px; width: 72%; }
+    .camera-view { width: 100%; height: 100%; background: #000; position: relative; }
+    .camera-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); }
+    .camera-placeholder .icon { font-size: 48px; margin-bottom: 16px; }
+    .camera-placeholder p { font-size: 16px; color: var(--text-muted); }
+    .top-bar { position: absolute; top: 12px; left: 16px; right: 16px; display: flex; justify-content: space-between; z-index: 10; }
+    .top-btn { width: 44px; height: 44px; border-radius: 22px; background: rgba(0,0,0,0.5); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; font-size: 20px; color: white; border: none; }
+    .filter-indicator { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.6); backdrop-filter: blur(10px); padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; color: white; display: flex; align-items: center; gap: 8px; }
+    .filter-indicator .dot { width: 8px; height: 8px; background: var(--primary); border-radius: 50%; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .bottom-bar { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px 20px 34px; display: flex; flex-direction: column; align-items: center; gap: 20px; z-index: 10; }
+    .filters-scroll { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px; }
+    .filters-scroll::-webkit-scrollbar { display: none; }
+    .filter-item { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .filter-preview { width: 72px; height: 72px; border-radius: 50%; border: 3px solid transparent; background: #1e2a3a; display: flex; align-items: center; justify-content: center; font-size: 24px; position: relative; overflow: hidden; transition: all var(--transition); }
+    .filter-preview img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+    .filter-preview.active { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(13, 89, 242, 0.3); }
+    .filter-preview.3d { border-color: var(--accent); }
+    .filter-preview.3d.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.3); }
+    .filter-name { font-size: 11px; font-weight: 500; text-align: center; width: 80px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .filter-name.3d { color: var(--accent); }
+    .capture-area { display: flex; align-items: center; justify-content: center; gap: 24px; }
+    .capture-btn { width: 80px; height: 80px; border-radius: 50%; border: 4px solid white; background: transparent; display: flex; align-items: center; justify-content: center; }
+    .capture-inner { width: 64px; height: 64px; border-radius: 50%; background: white; transition: transform 0.1s; }
+    .capture-btn:active .capture-inner { transform: scale(0.9); }
+    .capture-btn.recording .capture-inner { border-radius: 16px; background: var(--danger); animation: record-pulse 1s infinite; }
+    @keyframes record-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .mode-btn { width: 56px; height: 56px; border-radius: 28px; background: rgba(0,0,0,0.5); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; font-size: 22px; color: white; border: none; transition: all var(--transition); }
+    .mode-btn:hover { background: rgba(255,255,255,0.1); }
+    .mode-tabs { display: flex; gap: 8px; background: rgba(0,0,0,0.4); backdrop-filter: blur(10px); border-radius: 12px; padding: 4px; }
+    .mode-tab { padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--text-muted); background: transparent; border: none; }
+    .mode-tab.active { background: rgba(255,255,255,0.1); color: white; }
+    .flash-btn { width: 44px; height: 44px; border-radius: 22px; background: rgba(0,0,0,0.5); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; font-size: 20px; color: white; border: none; }
+    .flash-btn.active { background: var(--warning); color: black; }
+    .ar-badge { position: absolute; bottom: 140px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, var(--accent), #f43f5e); padding: 6px 16px; border-radius: 20px; font-size: 12px; font-weight: 600; color: white; display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 16px rgba(236, 72, 153, 0.4); }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: var(--text-muted); font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="screen">
+    <div class="camera-view"><div class="camera-placeholder"><div class="icon">📷</div><p>Camera Preview (Live Feed)</p></div>
+      <div class="top-bar"><button class="top-btn" aria-label="Close">✕</button><button class="top-btn" aria-label="Flip Camera">🔄</button></div>
+      <div class="filter-indicator"><span class="dot"></span>AR Filter: Cat Ears</div>
+      <div class="ar-badge">✨ 3D Face Filter Active</div>
+      <div class="bottom-bar">
+        <div class="filters-scroll" role="list" aria-label="Filters">
+          <div class="filter-item" role="listitem"><div class="filter-preview active" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">☀️</div><span class="filter-name">Clarendon</span></div>
+          <div class="filter-item" role="listitem"><div class="filter-preview" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">🌙</div><span class="filter-name">Moon</span></div>
+          <div class="filter-item" role="listitem"><div class="filter-preview" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">🌊</div><span class="filter-name">Lark</span></div>
+          <div class="filter-item" role="listitem"><div class="filter-preview" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);">🌿</div><span class="filter-name">Juno</span></div>
+          <div class="filter-item" role="listitem"><div class="filter-preview" style="background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);">🎭</div><span class="filter-name">Gingham</span></div>
+          <div class="filter-item" role="listitem"><div class="filter-preview 3d" style="background: linear-gradient(135deg, var(--accent), #f43f5e);"><span style="font-size: 18px;">🐱</span></div><span class="filter-name 3d">Cat Ears</span></div>
+          <div class="filter-item" role="listitem"><div class="filter-preview 3d" style="background: linear-gradient(135deg, var(--primary), var(--secondary));"><span style="font-size: 18px;">🐶</span></div><span class="filter-name 3d">Dog Face</span></div>
+          <div class="filter-item" role="listitem"><div class="filter-preview 3d" style="background: linear-gradient(135deg, var(--success), #34d399);"><span style="font-size: 18px;">🦋</span></div><span class="filter-name 3d">Butterfly</span></div>
+          <div class="filter-item" role="listitem"><div class="filter-preview 3d" style="background: linear-gradient(135deg, var(--warning), #fbbf24);"><span style="font-size: 18px;">👑</span></div><span class="filter-name 3d">Crown</span></div>
+        </div>
+        <div class="mode-tabs" role="tablist"><button class="mode-tab active" role="tab" aria-selected="true">Photo</button><button class="mode-tab" role="tab" aria-selected="false">Video</button><button class="mode-tab" role="tab" aria-selected="false">Boomerang</button><button class="mode-tab" role="tab" aria-selected="false">Hands-Free</button></div>
+        <div class="capture-area"><button class="mode-btn" aria-label="Gallery"><img src="https://picsum.photos/seed/gallery/60/60.jpg" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;"></button><button class="capture-btn" aria-label="Capture photo"><div class="capture-inner"></div></button><button class="mode-btn" aria-label="Flip Camera">🔄</button></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

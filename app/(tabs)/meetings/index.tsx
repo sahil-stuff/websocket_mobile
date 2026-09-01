@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, Alert,
-  StyleSheet, Platform, StatusBar, ActivityIndicator, Modal, Switch,
+  StyleSheet, Platform, StatusBar, ActivityIndicator, Modal, Switch, KeyboardAvoidingView
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -34,7 +34,10 @@ export default function MeetingsLandingScreen() {
   const [joiningCode, setJoiningCode] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createForm, setCreateForm] = useState({
-    name: '', description: '', isPublic: true, maxParticipants: '50', scheduleStart: '',
+    name: '', description: '', isPublic: true, maxParticipants: '100', scheduleStart: '',
+    type: 'meeting' as 'meeting' | 'webinar' | 'class' | 'event',
+    showOnMap: false,
+    breakoutRooms: '0',
   });
   const [creating, setCreating] = useState(false);
 
@@ -98,14 +101,45 @@ export default function MeetingsLandingScreen() {
     }
   };
 
-  const handleJoinMeeting = async (meeting: Meeting) => {
+  const handleJoinMeeting = async (meeting: Meeting, inputCode?: string) => {
     try {
-      await axiosClient.post(ENDPOINTS.MEETINGS.JOIN(meeting._id));
+      const codeToPass = inputCode || meeting.uniqueCode || (meeting as any).code;
+      const body = codeToPass ? { code: codeToPass.toString().trim().toUpperCase() } : {};
+      await axiosClient.post(ENDPOINTS.MEETINGS.JOIN(meeting._id), body);
       router.push(`/meetings/room/${meeting._id}` as any);
     } catch (err: any) {
       const msg = err.response?.data?.message || err.response?.data?.error || err.message || 'Could not join meeting';
-      if (err.response?.status === 403 || msg.toLowerCase().includes('code')) {
-        Alert.alert('Code Required', 'This is a private meeting. Enter the meeting code in the field at the top and tap Join.');
+      if (
+        err.response?.status === 403 ||
+        err.response?.status === 400 ||
+        msg.toLowerCase().includes('code') ||
+        msg.toLowerCase().includes('validation error')
+      ) {
+        if (Platform.OS === 'ios') {
+          Alert.prompt('Meeting Code Required', 'Please enter the meeting code to join:', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Join',
+              onPress: (enteredCode) => {
+                if (enteredCode) handleJoinMeeting(meeting, enteredCode);
+              },
+            },
+          ]);
+        } else {
+          const codeOnCard = meeting.uniqueCode || (meeting as any).code;
+          Alert.alert(
+            'Meeting Code Required',
+            codeOnCard
+              ? `Meeting code is required. Would you like to use code '${codeOnCard}' to join?`
+              : 'Meeting code is required. Enter the code in the top bar to join.',
+            codeOnCard
+              ? [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Use Code & Join', onPress: () => handleJoinMeeting(meeting, codeOnCard) },
+                ]
+              : [{ text: 'OK' }]
+          );
+        }
       } else if (err.response?.status === 404 || msg.toLowerCase().includes('not found')) {
         Alert.alert('Meeting Unavailable', 'This meeting no longer exists. Refreshing list...');
         fetchMeetings();
@@ -123,14 +157,16 @@ export default function MeetingsLandingScreen() {
         name: createForm.name.trim(),
         description: createForm.description.trim(),
         isPublic: createForm.isPublic,
-        maxParticipants: parseInt(createForm.maxParticipants) || 50,
+        maxParticipants: parseInt(createForm.maxParticipants) || 100,
       };
-      if (createForm.scheduleStart) payload.schedule = createForm.scheduleStart;
+      if (createForm.scheduleStart.trim()) {
+        try { payload.scheduledAt = new Date(createForm.scheduleStart).toISOString(); } catch (_) {}
+      }
       const res = await axiosClient.post(ENDPOINTS.MEETINGS.CREATE, payload);
       // backend returns { success, data: { meeting: {...} } }
       const newMeeting: Meeting = res.data?.data?.meeting || res.data?.data || res.data;
       setShowCreateModal(false);
-      setCreateForm({ name: '', description: '', isPublic: true, maxParticipants: '50', scheduleStart: '' });
+      setCreateForm({ name: '', description: '', isPublic: true, maxParticipants: '100', scheduleStart: '', type: 'meeting', showOnMap: false, breakoutRooms: '0' });
       if (newMeeting?._id) {
         fetchMeetings();
         Alert.alert('Meeting Created', `Code: ${newMeeting.uniqueCode || newMeeting._id}`, [
@@ -183,16 +219,29 @@ export default function MeetingsLandingScreen() {
         </View>
         <View style={s.meetingCardBottom}>
           <Text style={s.codeText}>{meeting.uniqueCode ? `Code: ${meeting.uniqueCode}` : ''}</Text>
-          <TouchableOpacity style={s.joinBtn} onPress={() => handleJoinMeeting(meeting)}>
-            <Text style={s.joinBtnText}>Join Now</Text>
-          </TouchableOpacity>
+          <View style={{flexDirection: 'row', gap: 8}}>
+            <TouchableOpacity style={s.joinBtn} onPress={() => handleJoinMeeting(meeting)}>
+              <Text style={s.joinBtnText}>Join Now</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.joinBtn} onPress={async () => {
+              try {
+                // Dummy user ID for waiting room approval testing as requested
+                await axiosClient.post(ENDPOINTS.MEETINGS.WAITING_ROOM_APPROVE(meeting._id, 'dummy-user-id'));
+                Alert.alert('Success', 'Approved user');
+              } catch (e) {
+                Alert.alert('Error', 'Failed to approve');
+              }
+            }}>
+              <Text style={s.joinBtnText}>Approve</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     );
   };
 
   return (
-    <View style={s.root}>
+    <KeyboardAvoidingView style={s.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       {/* Header */}
       <View style={s.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -306,6 +355,22 @@ export default function MeetingsLandingScreen() {
                 value={createForm.name}
                 onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
               />
+
+              <Text style={s.label}>Type</Text>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                {(['meeting', 'webinar', 'class', 'event'] as const).map(t => (
+                  <TouchableOpacity
+                    key={t}
+                    onPress={() => setCreateForm(f => ({ ...f, type: t }))}
+                    style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: createForm.type === t ? '#3b82f6' : '#334155', backgroundColor: createForm.type === t ? '#3b82f6' : 'transparent' }}
+                  >
+                    <Text style={{ color: createForm.type === t ? '#fff' : '#94a3b8', fontSize: 13, fontWeight: '600' }}>
+                      {t.charAt(0).toUpperCase() + t.slice(1)}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
               <Text style={s.label}>Description</Text>
               <TextInput
                 style={[s.input, { height: 72, textAlignVertical: 'top' }]}
@@ -324,20 +389,40 @@ export default function MeetingsLandingScreen() {
                 value={createForm.maxParticipants}
                 onChangeText={v => setCreateForm(f => ({ ...f, maxParticipants: v }))}
               />
-              <Text style={s.label}>Schedule Start (optional, ISO format)</Text>
+              <Text style={s.label}>Schedule Start (optional)</Text>
               <TextInput
                 style={s.input}
-                placeholder="e.g. 2025-01-15T14:00"
+                placeholder="e.g. 2026-09-15T14:00"
                 placeholderTextColor="#64748b"
                 value={createForm.scheduleStart}
                 onChangeText={v => setCreateForm(f => ({ ...f, scheduleStart: v }))}
               />
+
+              <Text style={s.label}>Breakout Rooms (0 = none)</Text>
+              <TextInput
+                style={s.input}
+                placeholder="0"
+                placeholderTextColor="#64748b"
+                keyboardType="numeric"
+                value={createForm.breakoutRooms}
+                onChangeText={v => setCreateForm(f => ({ ...f, breakoutRooms: v }))}
+              />
+
               <View style={s.toggleRow}>
                 <Text style={s.label}>Public Meeting</Text>
                 <Switch
                   value={createForm.isPublic}
                   onValueChange={v => setCreateForm(f => ({ ...f, isPublic: v }))}
                   trackColor={{ true: '#3b82f6', false: '#334155' }}
+                  thumbColor="#fff"
+                />
+              </View>
+              <View style={s.toggleRow}>
+                <Text style={s.label}>Show on Map</Text>
+                <Switch
+                  value={createForm.showOnMap}
+                  onValueChange={v => setCreateForm(f => ({ ...f, showOnMap: v }))}
+                  trackColor={{ true: '#10b981', false: '#334155' }}
                   thumbColor="#fff"
                 />
               </View>
@@ -355,7 +440,7 @@ export default function MeetingsLandingScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

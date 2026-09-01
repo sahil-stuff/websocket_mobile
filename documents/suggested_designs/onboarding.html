@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Onboarding - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #0a0f1a; border-radius: 28px; overflow: hidden; min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; color: #fff; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #fff; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #fff; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #fff; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .onboarding { flex: 1; display: flex; flex-direction: column; }
+    .slide { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 40px 32px; text-align: center; }
+    .slide.active { display: flex; }
+    .slide-icon { font-size: 80px; margin-bottom: 32px; animation: float 3s ease-in-out infinite; }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    .slide h1 { font-size: 28px; font-weight: 700; margin-bottom: 16px; background: linear-gradient(135deg, #fff 0%, #a0aec0 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .slide p { font-size: 16px; color: #6b7c93; line-height: 1.6; max-width: 280px; margin-bottom: 40px; }
+    .features { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 280px; margin-bottom: 40px; }
+    .feature { display: flex; align-items: flex-start; gap: 16px; text-align: left; padding: 16px; background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 14px; }
+    .feature-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+    .feature-icon.blue { background: rgba(13, 89, 242, 0.15); color: #0d59f2; }
+    .feature-icon.purple { background: rgba(139, 92, 246, 0.15); color: #8b5cf6; }
+    .feature-icon.pink { background: rgba(236, 72, 153, 0.15); color: #ec4899; }
+    .feature-icon.green { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+    .feature-text h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+    .feature-text p { font-size: 13px; color: #6b7c93; line-height: 1.5; }
+    .dots { display: flex; gap: 8px; margin-bottom: 32px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #3a4455; transition: all 0.3s; }
+    .dot.active { background: #0d59f2; width: 24px; border-radius: 4px; }
+    .btn-group { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 280px; }
+    .btn-primary { width: 100%; padding: 16px; border-radius: 14px; background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; font-size: 16px; font-weight: 600; border: none; }
+    .btn-secondary { width: 100%; padding: 16px; border-radius: 14px; background: rgba(255,255,255,0.05); color: #a0aec0; font-size: 16px; font-weight: 600; border: 1px solid #1e2a3a; }
+    .skip { color: #6b7c93; font-size: 14px; text-decoration: none; margin-top: 16px; display: inline-block; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <div class="onboarding">
+        <div class="slide active" id="slide1">
+          <div class="slide-icon">🌐</div>
+          <h1>Welcome to WebSocket</h1>
+          <p>Your all-in-one social platform for connecting with friends, discovering events, and sharing moments.</]]></p>
+          <div class="features">
+            <div class="feature"><div class="feature-icon blue">💬</div><div class="feature-text"><h3>Real-time Chat</h3><p>Instant messaging with reactions, replies, and media sharing</p></div></div>
+            <div class="feature"><div class="feature-icon purple">📍</div><div class="feature-text"><h3>Location Sharing</h3><p>Find friends nearby, share live location, discover places</p></div></div>
+            <div class="feature"><div class="feature-icon pink">📝</div><div class="feature-text"><h3>Collaborative Whiteboard</h3><p>Draw, brainstorm, and create together in real-time</p></div></div>
+            <div class="feature"><div class="feature-icon green">🎪</div><div class="feature-text"><h3>Events & Meetups</h3><p>Discover local events, create your own, RSVP with friends</p></div></div>
+          </div>
+          <div class="dots"><div class="dot active"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+          <div class="btn-group"><button class="btn-primary" id="next1">Get Started</button><a href="#" class="skip" id="skip1">Skip</a></div>
+        </div>
+        <div class="slide" id="slide2">
+          <div class="slide-icon">📍</div>
+          <h1>Enable Location</h1>
+          <p>Share your location to discover nearby friends, events, and places tailored for you. You have full control over who sees your location.</p>
+          <div class="features">
+            <div class="feature"><div class="feature-icon blue">👥</div><div class="feature-text"><h3>Friends Nearby</div><p>See who's around you and connect instantly</p></div></div>
+            <div class="feature"><div class="feature-icon purple">🎪</div><div class="feature-text"><h3>Local Events</h3><p>Never miss happenings in your area</p></div></div>
+            <div class="feature"><div class="feature-icon green">🔒</div><div class="feature-text"><h3>Privacy First</h3><p>Share only with who you choose, anytime</p></div></div>
+          </div>
+          <div class="dots"><div class="dot"></div><div class="dot active"></div><div class="dot"></div><div class="dot"></div></div>
+          <div class="btn-group"><button class="btn-primary" id="allowLocation">Allow Location</button><button class="btn-secondary" id="notNow2">Not Now</button></div>
+        </div>
+        <div class="slide" id="slide3">
+          <div class="slide-icon">🔔</div>
+          <h1>Stay Updated</h1>
+          <p>Get notified about messages, events nearby, friend activities, and more. You can customize notifications anytime in settings.</p>
+          <div class="features">
+            <div class="feature"><div class="feature-icon blue">💬</div><div class="feature-text"><h3>Messages</h3><p>New messages and mentions</p></div></div>
+            <div class="feature"><div class="feature-icon purple">🎪</div><div class="feature-text"><h3>Events</h3><p>Nearby events and RSVPs</p></div></div>
+            <div class="feature"><div class="feature-icon pink">👥</div><div class="feature-text"><h3>Friends</h3><p>Friend requests and activities</p></div></div>
+            <div class="feature"><div class="feature-icon green">📍</div><div class="feature-text"><h3>Location</h3><p>Friends nearby and live sharing</p></div></div>
+          </div>
+          <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot active"></div><div class="dot"></div></div>
+          <div class="btn-group"><button class="btn-primary" id="allowNotifs">Enable Notifications</button><button class="btn-secondary" id="notNow3">Not Now</button></div>
+        </div>
+        <div class="slide" id="slide4">
+          <div class="slide-icon">✨</div>
+          <h1>You're All Set!</h1>
+          <p>Start exploring, connecting, and creating. Welcome to the WebSocket community.</p>
+          <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot active"></div></div>
+          <div class="btn-group"><button class="btn-primary" id="finish">Continue to App</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const slides = document.querySelectorAll('.slide');
+    const dots = document.querySelectorAll('.dot');
+    let current = 0;
+    function showSlide(n) { slides.forEach((s,i) => { s.classList.toggle('active', i===n); dots[i].classList.toggle('active', i===n); }); current = n; }
+    document.getElementById('next1').addEventListener('click', () => showSlide(1));
+    document.getElementById('skip1').addEventListener('click', (e) => { e.preventDefault(); showSlide(3); });
+    document.getElementById('allowLocation').addEventListener('click', () => showSlide(2));
+    document.getElementById('notNow2').addEventListener('click', () => showSlide(2));
+    document.getElementById('allowNotifs').addEventListener('click', () => showSlide(3));
+    document.getElementById('notNow3').addEventListener('click', () => showSlide(3));
+    document.getElementById('finish').addEventListener('click', () => alert('Welcome to WebSocket!'));
+    setInterval(() => { if(current < 3) showSlide(current + 1); }, 8000);
+  </script>
+</body>
+</html>

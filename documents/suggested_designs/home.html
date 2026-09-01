@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Home Feed - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #0a0f1a; border-radius: 28px; overflow: hidden; min-height: 812px; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #e8ecf1; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #e8ecf1; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #e8ecf1; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .tab-bar { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(20px); border-top: 1px solid #1e2a3a; display: flex; justify-content: space-around; padding: 8px 0 34px; z-index: 100; }
+    .tab-item { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #6b7c93; font-size: 10px; font-weight: 500; padding: 4px 12px; border-radius: 12px; transition: all 0.2s; min-width: 60px; }
+    .tab-item.active { color: #0d59f2; }
+    .tab-item.active .tab-icon { background: rgba(13, 89, 242, 0.15); color: #0d59f2; }
+    .tab-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.05); border-radius: 8px; font-size: 16px; }
+    .header { padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e2a3a; }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 32px; height: 32px; background: linear-gradient(135deg, #0d59f2, #7c3aed); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+    .location-btn { display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: rgba(255,255,255,0.05); border-radius: 20px; font-size: 13px; color: #a0aec0; border: none; }
+    .location-btn .dot { width: 6px; height: 6px; background: #10b981; border-radius: 50%; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .header-right { display: flex; gap: 8px; }
+    .icon-btn { width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center; font-size: 18px; color: #a0aec0; border: none; }
+    .stories-bar { padding: 16px 20px 8px; overflow-x: auto; display: flex; gap: 12px; scrollbar-width: none; }
+    .stories-bar::-webkit-scrollbar { display: none; }
+    .story-ring { flex-shrink: 0; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .story-ring.add { background: none; }
+    .ring { width: 64px; height: 64px; border-radius: 50%; padding: 2px; background: linear-gradient(135deg, #0d59f2, #7c3aed, #ec4899); display: flex; align-items: center; justify-content: center; position: relative; }
+    .ring-inner { width: 100%; height: 100%; border-radius: 50%; background: #0a0f1a; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .ring-inner img { width: 100%; height: 100%; object-fit: cover; }
+    .ring-add { width: 100%; height: 100%; border-radius: 50%; background: #1e2a3a; display: flex; align-items: center; justify-content: center; color: #6b7c93; font-size: 20px; border: 2px dashed #3a4455; }
+    .story-name { font-size: 11px; font-weight: 500; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 72px; color: #e8ecf1; }
+    .story-ring.add .story-name { color: #6b7c93; }
+    .feed { padding: 0 16px 100px; }
+    .post { background: #111926; border: 1px solid #1e2a3a; border-radius: 16px; margin-bottom: 16px; overflow: hidden; }
+    .post-header { padding: 16px; display: flex; align-items: center; gap: 12px; }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #0d59f2, #7c3aed); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; color: #fff; }
+    .avatar.small { width: 32px; height: 32px; font-size: 11px; }
+    .post-user { flex: 1; }
+    .post-name { font-weight: 600; font-size: 15px; }
+    .post-meta { font-size: 12px; color: #6b7c93; }
+    .post-more { color: #6b7c93; font-size: 20px; }
+    .post-image { width: 100%; aspect-ratio: 4/5; background: #1e2a3a; object-fit: cover; }
+    .post-actions { display: flex; padding: 12px 16px; gap: 20px; }
+    .action-btn { display: flex; align-items: center; gap: 6px; color: #a0aec0; font-size: 13px; font-weight: 500; background: none; border: none; }
+    .action-btn svg { width: 22px; height: 22px; }
+    .action-btn.active { color: #ec4899; }
+    .post-stats { padding: 0 16px 8px; font-size: 13px; font-weight: 600; color: #e8ecf1; }
+    .post-caption { padding: 0 16px 12px; font-size: 14px; line-height: 1.5; color: #e8ecf1; }
+    .post-caption .username { font-weight: 600; }
+    .post-caption .hashtag { color: #0d59f2; }
+    .post-comments { padding: 8px 16px 16px; color: #6b7c93; font-size: 13px; }
+    .fab { position: fixed; bottom: 100px; right: 20px; width: 56px; height: 56px; border-radius: 28px; background: linear-gradient(135deg, #0d59f2, #7c3aed); display: flex; align-items: center; justify-content: center; font-size: 24px; color: #fff; box-shadow: 0 8px 24px rgba(13, 89, 242, 0.4); z-index: 50; border: none; }
+    .nav-home { width: 134px; height: 5px; background: #3a4455; border-radius: 3px; margin: 8px auto 0; position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 101; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar">
+        <div class="left"><span class="time">9:41</span></div>
+        <div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div>
+      </div>
+      <header class="header">
+        <div class="header-left"><div class="logo">WS</div><button class="location-btn"><span class="dot"></span>San Francisco<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <div class="header-right"><button class="icon-btn" aria-label="Search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg></button><button class="icon-btn" aria-label="Notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button></div>
+      </header>
+      <div class="stories-bar" role="list" aria-label="Stories">
+        <div class="story-ring add" role="listitem"><div class="ring"><div class="ring-add">+</div></div><span class="story-name">Create</span></div>
+        <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=1" alt="Sarah Chen"></div></div><span class="story-name">Sarah Chen</span></div>
+        <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=2" alt="Marcus Johnson"></div></div><span class="story-name">Marcus J.</span></div>
+        <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=3" alt="Emily Park"></div></div><span class="story-name">Emily Park</span></div>
+        <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=4" alt="David Kim"></div></div><span class="story-name">David Kim</span></div>
+        <div class="story-ring" role="listitem"><div class="ring"><div class="ring-inner"><img src="https://i.pravatar.cc/100?u=5" alt="Lisa Wong"></div></div><span class="story-name">Lisa Wong</span></div>
+      </div>
+      <div class="feed">
+        <article class="post">
+          <header class="post-header"><div class="avatar">SC</div><div class="post-user"><div class="post-name">Sarah Chen</div><div class="post-meta">San Francisco · 2h ago</div></div><button class="post-more" aria-label="More options">⋯</button></header>
+          <img class="post-image" src="https://picsum.photos/seed/sf1/750/937.jpg" alt="Golden Gate Bridge at sunset">
+          <div class="post-actions"><button class="action-btn" aria-label="Like"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span>1.2k</span></button><button class="action-btn" aria-label="Comment"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>234</span></button><button class="action-btn" aria-label="Share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51a1 1 0 0 0 1.41 0L17 6.41a1 1 0 0 0 0-1.41L8.59 2.09a1 1 0 0 0-1.41 0 1 1 0 0 0 0 1.41L13.17 11H4a1 1 0 0 0 0 2h9.17l-4.58 4.59a1 1 0 0 0 0 1.41z"/></svg><span>Share</span></button><button class="action-btn" aria-label="Save" style="margin-left: auto;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button></div>
+          <div class="post-stats">1,247 likes</div>
+          <div class="post-caption"><span class="username">sarahchen</span> Sunset vibes at the Golden Gate 🌉 <span class="hashtag">#sanfrancisco</span> <span class="hashtag">#sunset</span> <span class="hashtag">#goldengate</span></div>
+          <div class="post-comments">View all 234 comments</div>
+        </article>
+        <article class="post">
+          <header class="post-header"><div class="avatar">MJ</div><div class="post-user"><div class="post-name">Marcus Johnson</div><div class="post-meta">Mission District · 4h ago</div></div><button class="post-more" aria-label="More options">⋯</button></header>
+          <img class="post-image" src="https://picsum.photos/seed/mission/750/937.jpg" alt="Mission District street art">
+          <div class="post-actions"><button class="action-btn" aria-label="Like"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span>892</span></button><button class="action-btn" aria-label="Comment"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>156</span></button><button class="action-btn" aria-label="Share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51a1 1 0 0 0 1.41 0L17 6.41a1 1 0 0 0 0-1.41L8.59 2.09a1 1 0 0 0-1.41 0 1 1 0 0 0 0 1.41L13.17 11H4a1 1 0 0 0 0 2h9.17l-4.58 4.59a1 1 0 0 0 0 1.41z"/></svg><span>Share</span></button><button class="action-btn" aria-label="Save" style="margin-left: auto;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button></div>
+          <div class="post-stats">892 likes</div>
+          <div class="post-caption"><span class="username">marcusj</span> Found this amazing mural in the Mission! The colors are incredible 🎨 <span class="hashtag">#streetart</span> <span class="hashtag">#missiondistrict</span></div>
+          <div class="post-comments">View all 156 comments</div>
+        </article>
+        <article class="post">
+          <header class="post-header"><div class="avatar">EP</div><div class="post-user"><div class="post-name">Emily Park</div><div class="post-meta">SOMA · 6h ago</div></div><button class="post-more" aria-label="More options">⋯</button></header>
+          <div class="post-image" style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); display: flex; align-items: center; justify-content: center; position: relative;"><div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(13, 89, 242, 0.2); display: flex; align-items: center; justify-content: center; border: 2px solid #0d59f2;"><svg width="24" height="24" viewBox="0 0 24 24" fill="#0d59f2"><path d="M8 5v14l11-7z"/></svg></div><span style="position: absolute; bottom: 16px; right: 16px; background: rgba(0,0,0,0.7); padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600;">2:47</span></div>
+          <div class="post-actions"><button class="action-btn" aria-label="Like"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span>2.1k</span></button><button class="action-btn" aria-label="Comment"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>423</span></button><button class="action-btn" aria-label="Share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51a1 1 0 0 0 1.41 0L17 6.41a1 1 0 0 0 0-1.41L8.59 2.09a1 1 0 0 0-1.41 0 1 1 0 0 0 0 1.41L13.17 11H4a1 1 0 0 0 0 2h9.17l-4.58 4.59a1 1 0 0 0 0 1.41z"/></svg><span>Share</span></button><button class="action-btn" aria-label="Save" style="margin-left: auto;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button></div>
+          <div class="post-stats">2,103 likes</div>
+          <div class="post-caption"><span class="username">emilypark</span> Quick tour of the new coffee spot in SOMA ☕️ The cold brew is next level! <span class="hashtag">#coffee</span> <span class="hashtag">#soma</span> <span class="hashtag">#sanfrancisco</span></div>
+          <div class="post-comments">View all 423 comments</div>
+        </article>
+      </div>
+      <button class="fab" aria-label="Create post">+</button>
+      <div class="tab-bar" role="tablist" aria-label="Main navigation">
+        <button class="tab-item active" role="tab" aria-selected="true" aria-label="Home"><div class="tab-icon">🏠</div><span>Home</span></button>
+        <button class="tab-item" role="tab" aria-selected="false" aria-label="Discover"><div class="tab-icon">🔍</div><span>Discover</span></button>
+        <button class="tab-item" role="tab" aria-selected="false" aria-label="Map"><div class="tab-icon">🗺️</div><span>Map</span></button>
+        <button class="tab-item" role="tab" aria-selected="false" aria-label="Events"><div class="tab-icon">🎪</div><span>Events</span></button>
+        <button class="tab-item" role="tab" aria-selected="false" aria-label="Profile"><div class="tab-icon">👤</div><span>Profile</span></button>
+      </div>
+      <div class="nav-home"></div>
+    </div>
+  </div>
+</body>
+</html>

@@ -5,8 +5,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { axiosClient } from '../../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { businessesApi } from '../../../src/services/locationApi';
 
 export default function BusinessDiscoverScreen() {
   const router = useRouter();
@@ -14,9 +13,9 @@ export default function BusinessDiscoverScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    axiosClient.get(ENDPOINTS.BUSINESS.LIST)
+    businessesApi.getAll()
       .then((res) => {
-        setBusinesses(res.data.data || res.data || []);
+        setBusinesses(res.data || res || []);
       })
       .catch((err) => {
         console.error('Error fetching businesses', err);

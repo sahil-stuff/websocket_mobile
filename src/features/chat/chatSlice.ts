@@ -58,9 +58,14 @@ export const fetchMessages = createAsyncThunk(
 
 export const sendMessage = createAsyncThunk(
   'chat/sendMessage',
-  async (messageData: { chatId: string; content: string; replyTo?: string; fileUrl?: string; type?: string }, { rejectWithValue }) => {
+  async (messageData: { chatId: string; content: string; replyTo?: string; fileUrl?: string; mediaUrl?: string; type?: string }, { rejectWithValue }) => {
     try {
-      const response = await axiosClient.post(ENDPOINTS.CHAT.SEND, messageData);
+      // Ensure we pass mediaUrl to backend since it expects mediaUrl, not fileUrl
+      const payload = {
+        ...messageData,
+        mediaUrl: messageData.mediaUrl || messageData.fileUrl,
+      };
+      const response = await axiosClient.post(ENDPOINTS.CHAT.SEND, payload);
       return response.data.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to send message');
@@ -165,6 +170,17 @@ export const chatSlice = createSlice({
       })
       .addCase(fetchMessages.fulfilled, (state, action) => {
         state.messagesByChat[action.payload.chatId] = action.payload.messages;
+      })
+      .addCase(sendMessage.fulfilled, (state, action) => {
+        const msg = action.payload.message || action.payload;
+        const chatId = msg.chat;
+        if (!state.messagesByChat[chatId]) {
+          state.messagesByChat[chatId] = [];
+        }
+        const exists = state.messagesByChat[chatId].find((m: any) => m._id === msg._id);
+        if (!exists) {
+          state.messagesByChat[chatId].push(msg);
+        }
       });
   },
 });

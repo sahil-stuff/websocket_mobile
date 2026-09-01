@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Location Permission - WebSocket Mobile</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0f1a; color: #e8ecf1; min-height: 100vh; }
+    .phone-frame { width: 375px; margin: 0 auto; background: #000; border-radius: 36px; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); position: relative; }
+    .phone-frame::before { content: ''; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 120px; height: 5px; background: #1a1a1a; border-radius: 3px; z-index: 10; }
+    .screen { background: #0a0f1a; border-radius: 28px; overflow: hidden; min-height: 812px; display: flex; flex-direction: column; }
+    .status-bar { height: 44px; display: flex; justify-content: space-between; padding: 0 20px; align-items: center; font-size: 13px; font-weight: 600; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #e8ecf1; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; } .signal span:nth-child(2) { height: 6px; } .signal span:nth-child(3) { height: 8px; } .signal span:nth-child(4) { height: 10px; } .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #e8ecf1; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #e8ecf1; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .time { color: #fff; font-weight: 600; }
+    .content { flex: 1; padding: 40px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    .illustration { width: 200px; height: 200px; margin-bottom: 32px; position: relative; }
+    .map-bg { width: 100%; height: 100%; border-radius: 24px; background: linear-gradient(135deg, #0d59f2 0%, #7c3aed 100%); opacity: 0.15; }
+    .pin { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -100%); width: 40px; height: 40px; background: linear-gradient(135deg, #0d59f2, #7c3aed); border-radius: 50% 50% 50% 0; animation: bounce 2s ease-in-out infinite; }
+    .pin::after { content: ''; position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); width: 12px; height: 12px; background: #0a0f1a; border-radius: 50%; border: 3px solid #0d59f2; }
+    @keyframes bounce { 0%, 100% { transform: translate(-50%, -100%); } 50% { transform: translate(-50%, -110%); } }
+    .pulse-ring { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80px; height: 80px; border: 2px solid #0d59f2; border-radius: 50%; opacity: 0.3; animation: pulse-ring 2s ease-out infinite; }
+    .pulse-ring:nth-child(2) { animation-delay: 0.5s; width: 100px; height: 100px; }
+    .pulse-ring:nth-child(3) { animation-delay: 1s; width: 120px; height: 120px; }
+    @keyframes pulse-ring { 0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0.5; } 100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; } }
+    h1 { font-size: 28px; font-weight: 700; margin-bottom: 12px; background: linear-gradient(135deg, #fff 0%, #a0aec0 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .subtitle { font-size: 16px; color: #6b7c93; line-height: 1.6; margin-bottom: 32px; max-width: 280px; }
+    .benefits { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 280px; margin-bottom: 40px; }
+    .benefit { display: flex; align-items: flex-start; gap: 12px; text-align: left; padding: 16px; background: rgba(255,255,255,0.03); border: 1px solid #1e2a3a; border-radius: 12px; }
+    .benefit-icon { width: 40px; height: 40px; border-radius: 10px; background: rgba(13, 89, 242, 0.15); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+    .benefit-text h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .benefit-text p { font-size: 13px; color: #6b7c93; line-height: 1.5; }
+    .btn-group { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 280px; }
+    .btn-primary { width: 100%; padding: 16px; border-radius: 14px; background: linear-gradient(135deg, #0d59f2, #7c3aed); color: #fff; font-size: 16px; font-weight: 600; border: none; box-shadow: 0 8px 24px rgba(13, 89, 242, 0.3); }
+    .btn-secondary { width: 100%; padding: 16px; border-radius: 14px; background: rgba(255,255,255,0.05); color: #a0aec0; font-size: 16px; font-weight: 600; border: 1px solid #1e2a3a; }
+    .privacy-note { margin-top: 24px; font-size: 12px; color: #4a5a70; max-width: 280px; line-height: 1.5; }
+    .privacy-note a { color: #0d59f2; text-decoration: none; }
+    .back-link { display: inline-flex; align-items: center; gap: 8px; padding: 16px 20px; color: #6b7c93; font-size: 14px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-link"><span>←</span> Back to Index</a>
+  <div class="phone-frame">
+    <div class="screen">
+      <div class="status-bar"><div class="left"><span class="time">9:41</span></div><div class="right"><div class="signal"><span></span><span></span><span></span><span></span><span></span></div><div class="battery"><div class="battery-level"></div></div></div></div>
+      <div class="content">
+        <div class="illustration">
+          <div class="map-bg" style="border-radius: 24px;"></div>
+          <div class="pulse-ring"></div>
+          <div class="pulse-ring"></div>
+          <div class="pulse-ring"></div>
+          <div class="pin">📍</div>
+        </div>
+        <h1>Enable Location</h1>
+        <p class="subtitle">Allow WebSocket to access your location to discover nearby friends, events, and places tailored for you.</p>
+        <div class="benefits">
+          <div class="benefit"><div class="benefit-icon">👥</div><div class="benefit-text"><h3>Find Friends Nearby</h3><p>See who's around you and connect instantly</p></div></div>
+          <div class="benefit"><div class="benefit-icon">🎪</div><div class="benefit-text"><h3>Discover Events</h3><p>Never miss local happenings and meetups</p></div></div>
+          <div class="benefit"><div class="benefit-icon">🏪</div><div class="benefit-text"><h3>Explore Places</h3><p>Find cafes, restaurants, and hidden gems</p></div></div>
+          <div class="benefit"><div class="benefit-icon">🔒</div><div class="benefit-text"><h3>Full Control</h3><p>Share only with who you choose, anytime</p></div></div>
+        </div>
+        <div class="btn-group">
+          <button class="btn-primary">Allow Location Access</button>
+          <button class="btn-secondary">Not Now</button>
+        </div>
+        <p class="privacy-note">You can change this anytime in Settings. <a href="#">Privacy Policy</a> · <a href="#">Terms of Service</a></p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

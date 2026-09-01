@@ -20,6 +20,10 @@ import friendsReducer from '../features/friends/friendsSlice';
 import vlogReducer from '../features/post/vlogSlice';
 import communityReducer from '../features/community/communitySlice';
 import voiceReducer from '../features/voice/voiceSlice';
+import notificationReducer from '../features/notifications/notificationSlice';
+import groupReducer from '../features/groups/groupSlice';
+import storyReducer from '../features/stories/storySlice';
+import settingsReducer from '../features/settings/settingsSlice';
 
 const persistConfig = {
   key: 'root',
@@ -38,6 +42,10 @@ const rootReducer = combineReducers({
   vlog: vlogReducer,
   community: communityReducer,
   voice: voiceReducer,
+  notifications: notificationReducer,
+  groups: groupReducer,
+  stories: storyReducer,
+  settings: settingsReducer,
 });
 
 const persistedReducer = persistReducer(persistConfig, rootReducer);

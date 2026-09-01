@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, Image, Alert,
-  StyleSheet, Platform, StatusBar, ActivityIndicator
+  StyleSheet, Platform, StatusBar, ActivityIndicator, KeyboardAvoidingView
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -14,7 +14,7 @@ export default function EventsDiscoverScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    axiosClient.get(ENDPOINTS.EVENTS.DISCOVER)
+    axiosClient.get('/location/nearby-events')
       .then((res) => {
         setEvents(res.data.data || res.data || []);
       })
@@ -30,7 +30,7 @@ export default function EventsDiscoverScreen() {
   const trending = events.length > 1 ? events.slice(1) : [];
 
   return (
-    <View style={s.root}>
+    <KeyboardAvoidingView style={s.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       {/* Header */}
       <View style={s.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -128,7 +128,7 @@ export default function EventsDiscoverScreen() {
 
       </ScrollView>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

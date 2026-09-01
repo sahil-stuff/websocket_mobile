@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>WebSocket Mobile App - Design System</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: #0a0f1a;
+      color: #e8ecf1;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 480px; margin: 0 auto; }
+    header {
+      text-align: center;
+      padding: 40px 20px 30px;
+      border-bottom: 1px solid #1e2a3a;
+      margin-bottom: 30px;
+    }
+    h1 { font-size: 28px; font-weight: 700; background: linear-gradient(135deg, #0d59f2 0%, #7c3aed 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 8px; }
+    .subtitle { color: #6b7c93; font-size: 14px; }
+    .section { margin-bottom: 40px; }
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #4a5a70;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-title::before {
+      content: '';
+      width: 24px;
+      height: 2px;
+      background: linear-gradient(90deg, #0d59f2, #7c3aed);
+    }
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+    .card {
+      background: linear-gradient(145deg, #111926 0%, #0d141f 100%);
+      border: 1px solid #1e2a3a;
+      border-radius: 16px;
+      padding: 20px 16px;
+      text-decoration: none;
+      color: inherit;
+      transition: all 0.2s ease;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #0d59f2, #7c3aed);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .card:hover, .card:active { transform: translateY(-2px); box-shadow: 0 8px 32px rgba(13, 89, 242, 0.15); border-color: #0d59f2; }
+    .card:hover::before, .card:active::before { opacity: 1; }
+    .card-icon { width: 48px; height: 48px; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; background: rgba(13, 89, 242, 0.1); border-radius: 12px; color: #0d59f2; font-size: 22px; }
+    .card-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .card-desc { font-size: 11px; color: #6b7c93; line-height: 1.4; }
+    .tag { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 10px; margin-top: 8px; font-weight: 600; }
+    .tag-new { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+    .tag-wip { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+    .tag-complete { background: rgba(59, 130, 246, 0.15); color: #3b82f6; }
+    .phone-frame {
+      width: 100%;
+      max-width: 375px;
+      margin: 0 auto 30px;
+      background: #000;
+      border-radius: 36px;
+      padding: 8px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+      position: relative;
+    }
+    .phone-frame::before {
+      content: '';
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 5px;
+      background: #1a1a1a;
+      border-radius: 3px;
+      z-index: 10;
+    }
+    .screen {
+      background: #0a0f1a;
+      border-radius: 28px;
+      overflow: hidden;
+      min-height: 700px;
+      position: relative;
+    }
+    .status-bar {
+      height: 44px;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 20px;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .status-bar .left { display: flex; gap: 6px; align-items: center; }
+    .status-bar .right { display: flex; gap: 4px; align-items: center; }
+    .signal { display: flex; gap: 1.5px; align-items: flex-end; height: 12px; }
+    .signal span { width: 3px; background: #e8ecf1; border-radius: 0.5px; }
+    .signal span:nth-child(1) { height: 4px; }
+    .signal span:nth-child(2) { height: 6px; }
+    .signal span:nth-child(3) { height: 8px; }
+    .signal span:nth-child(4) { height: 10px; }
+    .signal span:nth-child(5) { height: 12px; }
+    .battery { width: 24px; height: 12px; border: 1.5px solid #e8ecf1; border-radius: 3px; position: relative; }
+    .battery::after { content: ''; position: absolute; right: -2px; top: 3px; width: 2px; height: 5px; background: #e8ecf1; border-radius: 0 1px 1px 0; }
+    .battery-level { position: absolute; inset: 1px; background: #10b981; border-radius: 2px; width: 70%; }
+    .nav-home { width: 134px; height: 5px; background: #3a4455; border-radius: 3px; margin: 8px auto 0; }
+    footer { text-align: center; padding: 30px 20px; color: #4a5a70; font-size: 12px; border-top: 1px solid #1e2a3a; }
+    @media (max-width: 480px) {
+      body { padding: 12px; }
+      .card-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>WebSocket Mobile</h1>
+      <p class="subtitle">Design System & Screen Specifications</p>
+<section class="section">
+      <div class="section-title">Home & Discovery</div>
+      <div class="card-grid">
+        <a href="home.html" class="card">
+          <div class="card-icon">🏠</div>
+          <div class="card-title">Home Feed</div>
+          <div class="card-desc">Main tab with stories, posts, nearby</div>
+          <span class="tag tag-complete">Complete</span>
+        </a>
+        <a href="home-discover.html" class="card">
+          <div class="card-icon">🔍</div>
+          <div class="card-title">Discover</div>
+          <div class="card-desc">Explore people, places, events</div>
+          <span class="tag tag-wip">In Progress</span>
+        </a>
+        <a href="home-map.html" class="card">
+          <div class="card-icon">🗺️</div>
+          <div class="card-title">Map View</div>
+          <div class="card-desc">Interactive map with clusters</div>
+          <span class="tag tag-new">New</span>
+        </a>
+        <a href="home-nearby.html" class="card">
+          <div class="card-icon">📍</div>
+          <div class="card-title">Nearby</div>
+          <div class="card-desc">Location-based content feed</div>
+          <span class="tag tag-wip">In Progress</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Location Services</div>
+      <div class="card-grid">
+        <a href="location-permission.html" class="card">
+          <div class="card-icon">📍</div>
+          <div class="card-title">Permission Request</div>
+          <div class="card-desc">Onboarding location access</div>
+          <span class="tag tag-complete">Complete</span>
+        </a>
+        <a href="location-sharing.html" class="card">
+          <div class="card-icon">🔄</div>
+          <div class="card-title">Live Sharing</div>
+          <div class="card-desc">Real-time location with friends</div>
+          <span class="tag tag-wip">In Progress</span>
+        </a>
+        <a href="location-geofences.html" class="card">
+          <div class="card-icon">🛡️</div>
+          <div class="card-title">Geofences</div>
+          <div class="card-desc">Create & manage zones</div>
+          <span class="tag tag-new">New</span>
+        </a>
+        <a href="location-nearby.html" class="card">
+          <div class="card-icon">👥</div>
+          <div class="card-title">Nearby People</div>
+          <div class="card-desc">Friends & events around you</div>
+          <span class="tag tag-wip">In Progress</span>
+        </a>
+        <a href="location-places.html" class="card">
+          <div class="card-icon">🏪</div>
+          <div class="card-title">Places & Businesses</div>
+          <div class="card-desc">Discover local spots</div>
+          <span class="tag tag-new">New</span>
+        </a>
+        <a href="location-live-map.html" class="card">
+          <div class="card-icon">🌐</div>
+          <div class="card-title">Live Map</div>
+          <div class="card-desc">Real-time friend locations</div>
+          <span class="tag tag-new">New</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Story Creator</div>
+      <div class="card-grid">
+        <a href="story-camera.html" class="card">
+          <div class="card-icon">📷</div>
+          <div class="card-title">Camera Mode</div>
+          <div class="card-desc">Capture with filters & AR</div>
+          <span class="tag tag-wip">In Progress</span>
+        </a>
+        <a href="story-editor.html" class="card">
+          <div class="card-icon">✨</div>
+          <div class="card-title">Editor Canvas</div>
+          <div class="card-desc">Text, stickers, GIFs, music</div>
+          <span class="tag tag-complete">Complete</span>
+        </a>
+        <a href="story-drawing.html" class="card">
+          <div class="card-icon">🎨</div>
+          <div class="card-title">Drawing Mode</div>
+          <div class="card-desc">Brush, eraser, colors, undo</div>
+          <span class="tag tag-wip">In Progress</span>
+        </a>
+        <a href="story-filters.html" class="card">
+          <div class="card-icon">🌈</div>
+          <div class="card-title">Filter Gallery</div>
+          <div class="card-desc">2D filters + 3D AR effects</div>
+          <span class="tag tag-new">Planned</span>
+        </a>
+        <a href="story-preview.html" class="card">
+          <div class="card-icon">👁️</div>
+          <div class="card-title">Preview & Post</div>
+          <div class="card-desc">Privacy, audience, schedule</div>
+          <span class="tag tag-complete">Complete</span>
+        </a>
+      </div>
+<section class="section">
+      <div class="section-title">Whiteboard & Meetings</div>
+      <div class="card-grid">
+        <a href="whiteboard-main.html" class="card">
+          <div class="card-icon">📝</div>
+          <div class="card-title">Whiteboard Canvas</div>
+          <div class="card-desc">Collaborative drawing tools</div>
+          <span class="tag tag-wip">Rewrite Needed</span>
+        </a>
+        <a href="whiteboard-tools.html" class="card">
+          <div class="card-icon">✏️</div>
+          <div class="card-title">Tool Palette</div>
+          <div class="card-desc">Pen, shapes, text, sticky</div>
+          <span class="tag tag-new">Planned</span>
+        </a>
+        <a href="meeting-room.html" class="card">
+          <div class="card-icon">🎥</div>
+          <div class="card-title">Meeting Room</div>
+          <div class="card-desc">Video call with whiteboard</div>
+          <span class="tag tag-complete">Complete</span>
+        </a>
+        <a href="meeting-schedule.html" class="card">
+          <div class="card-icon">📅</div>
+          <div class="card-title">Schedule Meeting</div>
+          <div class="card-desc">Create & invite participants</div>
+          <span class="tag tag-wip">In Progress</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Core Flows</div>
+      <div class="card-grid">
+        <a href="onboarding.html" class="card">
+          <div class="card-icon">🚀</div>
+          <div class="card-title">Onboarding</div>
+          <div class="card-desc">Welcome, permissions, setup</div>
+          <span class="tag tag-new">New</span>
+        </a>
+        <a href="auth-login.html" class="card">
+          <div class="card-icon">🔐</div>
+          <div class="card-title">Auth Screens</div>
+          <div class="card-desc">Login, register, OTP, forgot</div>
+          <span class="tag tag-complete">Complete</span>
+        </a>
+        <a href="profile.html" class="card">
+          <div class="card-icon">👤</div>
+          <div class="card-title">Profile</div>
+          <div class="card-desc">Edit, settings, activity</div>
+          <span class="tag tag-wip">In Progress</span>
+        </a>
+        <a href="chat.html" class="card">
+          <div class="card-icon">💬</div>
+          <div class="card-title">Chat & Messages</div>
+          <div class="card-desc">Conversations, media, reactions</div>
+          <span class="tag tag-complete">Complete</span>
+        </a>
+        <a href="notifications.html" class="card">
+          <div class="card-icon">🔔</div>
+          <div class="card-title">Notifications</div>
+          <div class="card-desc">In-app & push notification center</div>
+          <span class="tag tag-new">New</span>
+        </a>
+      </div>
+    </section>
+
+    <footer>
+      <p>WebSocket Mobile App \u2014 Design System v1.0</p>
+      <p style="margin-top: 8px;">Open on mobile for accurate preview \u2022 All screens 375\u00d7812pt (iPhone 13/14)</p>
+    </footer>
+  </div>
+</body>
+</html>
+    </section>
+    </header>

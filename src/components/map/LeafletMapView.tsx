@@ -31,8 +31,8 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
         <style>
           body { padding: 0; margin: 0; background: #020617; }
           html, body, #map { height: 100%; width: 100%; }
-          .leaflet-tile {
-            filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+          .leaflet-marker-icon {
+            transition: transform 1s ease-in-out;
           }
           .custom-marker {
             border-radius: 50%;
@@ -44,7 +44,12 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             font-weight: bold;
             font-size: 12px;
             font-family: sans-serif;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+            box-shadow: 0 0 12px 4px var(--glow-color, rgba(0,0,0,0.5));
+            animation: marker-glow 2s infinite alternate;
+          }
+          @keyframes marker-glow {
+            0% { opacity: 0.8; box-shadow: 0 0 4px 1px var(--glow-color, rgba(0,0,0,0.5)); }
+            100% { opacity: 1; box-shadow: 0 0 12px 4px var(--glow-color, rgba(0,0,0,0.5)); }
           }
           .user-marker {
             width: 16px;
@@ -53,18 +58,28 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             border-radius: 50%;
             border: 3px solid white;
             box-shadow: 0 0 10px rgba(59, 130, 246, 0.8);
+            position: relative;
           }
-          .user-marker::after {
-            content: '';
+          .user-marker .ring {
             position: absolute;
             top: -10px; left: -10px; right: -10px; bottom: -10px;
             border-radius: 50%;
             border: 2px solid rgba(59, 130, 246, 0.5);
-            animation: pulse 2s infinite;
+            animation: pulse 3s infinite;
           }
+          .user-marker .ring:nth-child(1) { animation-delay: 0s; }
+          .user-marker .ring:nth-child(2) { animation-delay: 1s; }
+          .user-marker .ring:nth-child(3) { animation-delay: 2s; }
           @keyframes pulse {
             0% { transform: scale(0.5); opacity: 1; }
-            100% { transform: scale(1.5); opacity: 0; }
+            100% { transform: scale(2.5); opacity: 0; }
+          }
+          #vignette {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 500;
+            pointer-events: none;
+            background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.4) 100%);
           }
           /* Custom Location Button */
           .leaflet-control-locate {
@@ -87,14 +102,34 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
         </style>
       </head>
       <body>
-        <div id="map"></div>
+        <div id="map">
+          <div id="vignette"></div>
+        </div>
         <script>
           const map = L.map('map', { zoomControl: false }).setView([${region.latitude}, ${region.longitude}], 14);
           
           L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
-            attribution: ''
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           }).addTo(map);
+
+          // Dark map: use a multi-step CSS filter to produce a clean dark navy look.
+          // invert(1)           → flip light to dark
+          // hue-rotate(180deg)  → rotate colour wheel to cancel the teal tint
+          // saturate(0.4)       → mute oversaturated colours
+          // brightness(0.75)    → pull it slightly darker
+          // contrast(1.15)      → sharpen road/label distinction
+          const tilePane = map.getPane('tilePane');
+          if (tilePane) {
+            tilePane.style.filter =
+              'invert(1) hue-rotate(180deg) saturate(0.4) brightness(0.75) contrast(1.15)';
+          }
+
+          // Also invert the attribution badge so it stays readable
+          const attributionPane = map.getPane('attributionPane');
+          if (attributionPane) {
+            attributionPane.style.filter = 'invert(1) hue-rotate(180deg)';
+          }
 
           // Add Current Location Button
           const LocateControl = L.Control.extend({
@@ -113,25 +148,34 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
           let currentMarkers = {};
           let userLocationMarker = null;
           let routePolyline = null;
+          let routeGlowPolyline = null;
 
           function updateMarkers(markers) {
-            Object.keys(currentMarkers).forEach(id => map.removeLayer(currentMarkers[id]));
-            currentMarkers = {};
+            const newMarkerIds = new Set(markers.map(m => m.id));
+            Object.keys(currentMarkers).forEach(id => {
+              if (!newMarkerIds.has(id)) {
+                map.removeLayer(currentMarkers[id]);
+                delete currentMarkers[id];
+              }
+            });
 
             markers.forEach(m => {
-              const el = document.createElement('div');
-              el.className = 'custom-marker';
-              el.style.backgroundColor = getMarkerColor(m.type);
-              el.style.width = '36px';
-              el.style.height = '36px';
-              el.innerHTML = m.title.substring(0, 2).toUpperCase();
+              if (currentMarkers[m.id]) {
+                currentMarkers[m.id].setLatLng([m.latitude, m.longitude]);
+              } else {
+                const el = document.createElement('div');
+                el.className = 'custom-marker';
+                const style = getMarkerStyle(m.type);
+                el.setAttribute('style', 'background-color: ' + style.color + '; --glow-color: ' + style.glow + '; width: 36px; height: 36px;');
+                el.innerHTML = m.title.substring(0, 2).toUpperCase();
 
-              const icon = L.divIcon({ html: el.outerHTML, className: '', iconSize: [36, 36], iconAnchor: [18, 18] });
-              const marker = L.marker([m.latitude, m.longitude], { icon }).addTo(map);
-              marker.on('click', () => {
-                window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MARKER_PRESS', id: m.id }));
-              });
-              currentMarkers[m.id] = marker;
+                const icon = L.divIcon({ html: el.outerHTML, className: '', iconSize: [36, 36], iconAnchor: [18, 18] });
+                const marker = L.marker([m.latitude, m.longitude], { icon }).addTo(map);
+                marker.on('click', () => {
+                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MARKER_PRESS', id: m.id }));
+                });
+                currentMarkers[m.id] = marker;
+              }
             });
           }
 
@@ -139,29 +183,59 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             if (userLocationMarker) {
               userLocationMarker.setLatLng([lat, lng]);
             } else {
-              const icon = L.divIcon({ html: '<div class="user-marker"></div>', className: '', iconSize: [16, 16], iconAnchor: [8, 8] });
+              const html = '<div class="user-marker"><div class="ring"></div><div class="ring"></div><div class="ring"></div></div>';
+              const icon = L.divIcon({ html: html, className: '', iconSize: [16, 16], iconAnchor: [8, 8] });
               userLocationMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(map);
             }
           }
 
           function drawRoute(coords) {
-            if (routePolyline) {
-              map.removeLayer(routePolyline);
-            }
+            if (routePolyline) map.removeLayer(routePolyline);
+            if (routeGlowPolyline) map.removeLayer(routeGlowPolyline);
+            
             if (coords && coords.length > 0) {
-              routePolyline = L.polyline(coords, { color: '#3b82f6', weight: 4, dashArray: '10, 10' }).addTo(map);
+              routeGlowPolyline = L.polyline(coords, { color: '#06b6d4', weight: 15, opacity: 0.3 }).addTo(map);
+              routePolyline = L.polyline(coords, { color: '#06b6d4', weight: 5, opacity: 0.8, dashArray: '10, 10' }).addTo(map);
               map.fitBounds(routePolyline.getBounds(), { padding: [50, 50] });
             }
           }
 
-          function getMarkerColor(type) {
+          function getMarkerStyle(type) {
             switch (type) {
-              case 'event': return '#22c55e';
-              case 'dating': return '#ec4899';
-              case 'business': return '#f59e0b';
+              case 'event': return { color: '#22c55e', glow: 'rgba(34,197,94,0.6)' };
+              case 'dating': return { color: '#ec4899', glow: 'rgba(236,72,153,0.6)' };
+              case 'business': return { color: '#f59e0b', glow: 'rgba(245,158,11,0.6)' };
               case 'user': 
-              default: return '#3b82f6';
+              default: return { color: '#3b82f6', glow: 'rgba(59,130,246,0.6)' };
             }
+          }
+
+          function showRipple(lat, lng, color) {
+            const circle = L.circleMarker([lat, lng], {
+              radius: 5,
+              color: color,
+              fillColor: color,
+              fillOpacity: 0.5,
+              weight: 2
+            }).addTo(map);
+            
+            let startTime = null;
+            function animateRipple(timestamp) {
+              if (!startTime) startTime = timestamp;
+              const progress = timestamp - startTime;
+              const duration = 2000;
+              
+              if (progress < duration) {
+                const currentRadius = 5 + (45 * (progress / duration));
+                const currentOpacity = 0.5 * (1 - (progress / duration));
+                circle.setRadius(currentRadius);
+                circle.setStyle({ fillOpacity: currentOpacity, opacity: currentOpacity * 2 });
+                requestAnimationFrame(animateRipple);
+              } else {
+                map.removeLayer(circle);
+              }
+            }
+            requestAnimationFrame(animateRipple);
           }
 
           map.on('contextmenu', function(e) {
@@ -182,6 +256,8 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
               updateUserLocation(data.lat, data.lng);
             } else if (data.type === 'DRAW_ROUTE') {
               drawRoute(data.coords);
+            } else if (data.type === 'SHOW_RIPPLE') {
+              showRipple(data.lat, data.lng, data.color);
             }
           };
 
@@ -193,28 +269,25 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
   `;
 
   useEffect(() => {
-    webviewRef.current?.postMessage(JSON.stringify({ type: 'UPDATE_MARKERS', markers }));
+    const script = `handleMessage({ data: JSON.stringify({ type: 'UPDATE_MARKERS', markers: ${JSON.stringify(markers)} }) }); true;`;
+    webviewRef.current?.injectJavaScript(script);
   }, [markers]);
 
   useEffect(() => {
-    webviewRef.current?.postMessage(JSON.stringify({ type: 'SET_VIEW', lat: region.latitude, lng: region.longitude }));
+    const script = `handleMessage({ data: JSON.stringify({ type: 'SET_VIEW', lat: ${region.latitude}, lng: ${region.longitude} }) }); true;`;
+    webviewRef.current?.injectJavaScript(script);
   }, [region.latitude, region.longitude]);
 
   useEffect(() => {
     if (currentLocation) {
-      webviewRef.current?.postMessage(JSON.stringify({ 
-        type: 'UPDATE_USER_LOCATION', 
-        lat: currentLocation.latitude, 
-        lng: currentLocation.longitude 
-      }));
+      const script = `handleMessage({ data: JSON.stringify({ type: 'UPDATE_USER_LOCATION', lat: ${currentLocation.latitude}, lng: ${currentLocation.longitude} }) }); true;`;
+      webviewRef.current?.injectJavaScript(script);
     }
   }, [currentLocation]);
 
   useEffect(() => {
-    webviewRef.current?.postMessage(JSON.stringify({ 
-      type: 'DRAW_ROUTE', 
-      coords: routeCoords || [] 
-    }));
+    const script = `handleMessage({ data: JSON.stringify({ type: 'DRAW_ROUTE', coords: ${JSON.stringify(routeCoords || [])} }) }); true;`;
+    webviewRef.current?.injectJavaScript(script);
   }, [routeCoords]);
 
   return (
@@ -239,9 +312,9 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
                   lng: currentLocation.longitude 
                 }));
               } else {
-                import('react-native').then(({ Alert }) => {
-                   Alert.alert('GPS Unavailable', 'Please enable location in your emulator settings (Extended Controls > Location) to use this feature.');
-                });
+                // Dynamic import for Alert to avoid module resolution issues
+                const { Alert } = require('react-native');
+                Alert.alert('GPS Unavailable', 'Please enable location in your emulator settings (Extended Controls > Location) to use this feature.');
               }
             }
           } catch (e) {}

@@ -5,8 +5,7 @@ import { useDispatch } from 'react-redux';
 import { setCredentials } from '../../src/features/auth/authSlice';
 import { setSecureItem } from '../../src/core/storage/secureStore';
 import { theme } from '../../src/theme/tokens';
-import { axiosClient } from '../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { authApi } from '../../src/services/api';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -16,6 +15,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = async () => {
     if (!email || !password) return;
@@ -25,12 +25,7 @@ export default function LoginScreen() {
       const cleanEmail = email.trim().toLowerCase();
       const cleanPassword = password.trim();
 
-      const response = await axiosClient.post(ENDPOINTS.AUTH.LOGIN, {
-        email: cleanEmail,
-        password: cleanPassword,
-      });
-      
-      const data = response.data;
+      const data = await authApi.login(cleanEmail, cleanPassword);
 
       const token = data.token || data.data?.token || data.accessToken || data.data?.accessToken;
       const user = data.user || data.data?.user;
@@ -39,8 +34,9 @@ export default function LoginScreen() {
       dispatch(setCredentials({ user, token }));
       router.replace('/(tabs)' as any);
     } catch (err: any) {
-      console.error('Login error:', err.message);
-      Alert.alert('Login Failed', err.response?.data?.message || err.message);
+      console.error('Login error:', err);
+      const backendMessage = err.response?.data?.message || err.response?.data?.error || (typeof err.response?.data === 'string' ? err.response?.data : err.message) || 'Unknown error occurred';
+      Alert.alert('Login Failed', backendMessage);
     } finally {
       setLoading(false);
     }
@@ -85,14 +81,22 @@ export default function LoginScreen() {
                 <Text style={styles.forgotText}>Forgot?</Text>
               </TouchableOpacity>
             </View>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="••••••••"
-              placeholderTextColor="#64748b"
-              secureTextEntry
-              style={styles.glassInput}
-            />
+            <View style={styles.passwordInputWrapper}>
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="••••••••"
+                placeholderTextColor="#64748b"
+                secureTextEntry={!showPassword}
+                style={styles.passwordInput}
+              />
+              <TouchableOpacity 
+                style={styles.eyeIconContainer}
+                onPress={() => setShowPassword(!showPassword)}
+              >
+                <Text style={styles.eyeIconText}>{showPassword ? '🙈' : '👁️'}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Remember Me Toggle */}
@@ -219,6 +223,29 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     color: '#f8fafc',
     fontSize: 14,
+  },
+  passwordInputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 14,
+  },
+  passwordInput: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    color: '#f8fafc',
+    fontSize: 14,
+  },
+  eyeIconContainer: {
+    padding: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  eyeIconText: {
+    fontSize: 16,
   },
   checkboxRow: {
     flexDirection: 'row',

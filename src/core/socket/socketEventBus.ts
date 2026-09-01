@@ -93,9 +93,231 @@ export function registerSocketEventBus(store: Store): void {
     store.dispatch({ type: 'friends/friendRemoved', payload: data });
   });
 
-  // 7. Incoming WebRTC Call
+  // 7. Call Events
   socket.on('call:incoming', (data) => {
-    console.log('[SocketEventBus] call:incoming:', data);
     store.dispatch({ type: 'calls/incomingCall', payload: data });
+  });
+
+  socket.on('call:accepted', (data) => {
+    store.dispatch({ type: 'calls/callAccepted', payload: data });
+  });
+
+  socket.on('call:rejected', (data) => {
+    store.dispatch({ type: 'calls/callRejected', payload: data });
+  });
+
+  socket.on('call:ended', (data) => {
+    store.dispatch({ type: 'calls/callEnded', payload: data });
+  });
+
+  socket.on('call:missed', (data) => {
+    store.dispatch({ type: 'calls/callMissed', payload: data });
+  });
+
+  socket.on('call:offer', (data) => {
+    store.dispatch({ type: 'calls/callOffer', payload: data });
+  });
+
+  socket.on('call:answer', (data) => {
+    store.dispatch({ type: 'calls/callAnswer', payload: data });
+  });
+
+  socket.on('call:ice-candidate', (data) => {
+    store.dispatch({ type: 'calls/iceCandidate', payload: data });
+  });
+
+  // 8. Notification Events
+  socket.on('notification:new', (data) => {
+    store.dispatch({ type: 'notifications/push', payload: data });
+  });
+
+  socket.on('notification:read', (data) => {
+    store.dispatch({ type: 'notifications/markRead', payload: data });
+  });
+
+  socket.on('notification:count:result', (data) => {
+    store.dispatch({ type: 'notifications/setUnreadCount', payload: data });
+  });
+
+  // 9. Meeting Events
+  socket.on('meeting:created', (data) => {
+    store.dispatch({ type: 'meetings/created', payload: data });
+  });
+
+  socket.on('meeting:ended', (data) => {
+    store.dispatch({ type: 'meetings/ended', payload: data });
+  });
+
+  socket.on('meeting:kicked', (data) => {
+    store.dispatch({ type: 'meetings/kicked', payload: data });
+  });
+
+  socket.on('meeting:message', (data) => {
+    store.dispatch({ type: 'meetings/messageReceived', payload: data });
+  });
+
+  socket.on('meeting:message-deleted', (data) => {
+    store.dispatch({ type: 'meetings/messageDeleted', payload: data });
+  });
+
+  socket.on('meeting:poll-created', (data) => {
+    store.dispatch({ type: 'meetings/pollCreated', payload: data });
+  });
+
+  socket.on('meeting:poll-voted', (data) => {
+    store.dispatch({ type: 'meetings/pollVoted', payload: data });
+  });
+
+  socket.on('meeting:poll-ended', (data) => {
+    store.dispatch({ type: 'meetings/pollEnded', payload: data });
+  });
+
+  socket.on('meeting:question-submitted', (data) => {
+    store.dispatch({ type: 'meetings/questionSubmitted', payload: data });
+  });
+
+  socket.on('meeting:question-answered', (data) => {
+    store.dispatch({ type: 'meetings/questionAnswered', payload: data });
+  });
+
+  socket.on('meeting:question-upvoted', (data) => {
+    store.dispatch({ type: 'meetings/questionUpvoted', payload: data });
+  });
+
+  socket.on('meeting:recording-started', (data) => {
+    store.dispatch({ type: 'meetings/recordingStarted', payload: data });
+  });
+
+  socket.on('meeting:recording-stopped', (data) => {
+    store.dispatch({ type: 'meetings/recordingStopped', payload: data });
+  });
+
+  socket.on('meeting:force-muted', (data) => {
+    store.dispatch({ type: 'meetings/forceMuted', payload: data });
+  });
+
+  socket.on('meeting:chat-cleared', (data) => {
+    store.dispatch({ type: 'meetings/chatCleared', payload: data });
+  });
+
+  // 10. Group Events
+  socket.on('group:message', (data) => {
+    store.dispatch({ type: 'groups/messageReceived', payload: data });
+  });
+
+  socket.on('group:message:new', (data) => {
+    store.dispatch({ type: 'groups/messageReceived', payload: data });
+  });
+
+  socket.on('group:message:edited', (data) => {
+    store.dispatch({ type: 'groups/messageEdited', payload: data });
+  });
+
+  socket.on('group:message:deleted', (data) => {
+    store.dispatch({ type: 'groups/messageDeleted', payload: data });
+  });
+
+  socket.on('group:message:reaction', (data) => {
+    store.dispatch({ type: 'groups/messageReaction', payload: data });
+  });
+
+  socket.on('group:typing', (data) => {
+    store.dispatch({ type: 'groups/userTyping', payload: data });
+  });
+
+  socket.on('group:updated', (data) => {
+    store.dispatch({ type: 'groups/groupUpdated', payload: data });
+  });
+
+  socket.on('group:member:added', (data) => {
+    store.dispatch({ type: 'groups/memberAdded', payload: data });
+  });
+
+  socket.on('group:member:removed', (data) => {
+    store.dispatch({ type: 'groups/memberRemoved', payload: data });
+  });
+
+  socket.on('group:member:online', (data) => {
+    store.dispatch({ type: 'groups/memberOnline', payload: data });
+  });
+
+  socket.on('group:member:offline', (data) => {
+    store.dispatch({ type: 'groups/memberOffline', payload: data });
+  });
+
+  socket.on('group:call:incoming', (data) => {
+    store.dispatch({ type: 'groups/callIncoming', payload: data });
+  });
+
+  socket.on('group:call:ended', (data) => {
+    store.dispatch({ type: 'groups/callEnded', payload: data });
+  });
+
+  // 11. Voice Channel Events
+  socket.on('voice-channel:created', (data) => {
+    store.dispatch({ type: 'voice/channelCreated', payload: data });
+  });
+
+  socket.on('voice-channel:updated', (data) => {
+    store.dispatch({ type: 'voice/channelUpdated', payload: data });
+  });
+
+  socket.on('voice-channel:deleted', (data) => {
+    store.dispatch({ type: 'voice/channelDeleted', payload: data });
+  });
+
+  socket.on('voice-channel:user-joined', (data) => {
+    store.dispatch({ type: 'voice/userJoined', payload: data });
+  });
+
+  socket.on('voice-channel:user-left', (data) => {
+    store.dispatch({ type: 'voice/userLeft', payload: data });
+  });
+
+  socket.on('voice:user-muted', (data) => {
+    store.dispatch({ type: 'voice/userMuted', payload: data });
+  });
+
+  socket.on('voice:hand-raised', (data) => {
+    store.dispatch({ type: 'voice/handRaised', payload: data });
+  });
+
+  socket.on('voice:hand-lowered', (data) => {
+    store.dispatch({ type: 'voice/handLowered', payload: data });
+  });
+
+  socket.on('voice:speaking-status', (data) => {
+    store.dispatch({ type: 'voice/speakingStatus', payload: data });
+  });
+
+  socket.on('voice:recording-started', (data) => {
+    store.dispatch({ type: 'voice/recordingStarted', payload: data });
+  });
+
+  socket.on('voice:recording-stopped', (data) => {
+    store.dispatch({ type: 'voice/recordingStopped', payload: data });
+  });
+
+  socket.on('voice:screen-share-status', (data) => {
+    store.dispatch({ type: 'voice/screenShareStatus', payload: data });
+  });
+
+  // 12. Social / Follow Events
+  socket.on('user:followed', (data) => {
+    store.dispatch({ type: 'presence/userFollowed', payload: data });
+  });
+
+  socket.on('user:unfollowed', (data) => {
+    store.dispatch({ type: 'presence/userUnfollowed', payload: data });
+  });
+
+  // 13. Auth token expiry
+  socket.on('auth:token-expired', () => {
+    store.dispatch({ type: 'auth/tokenExpired' });
+  });
+
+  // 14. Whiteboard Events
+  socket.on('whiteboard:invited', (data) => {
+    store.dispatch({ type: 'meetings/whiteboardInvited', payload: data });
   });
 }

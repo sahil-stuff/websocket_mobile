@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { theme } from '../../src/theme/tokens';
-import { axiosClient } from '../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { datingApi } from '../../src/services/datingApi';
 
 export default function DatingProfileCreateScreen() {
   const router = useRouter();
@@ -110,7 +109,7 @@ export default function DatingProfileCreateScreen() {
           <TouchableOpacity
             onPress={async () => {
               try {
-                await axiosClient.post(ENDPOINTS.DATING.PROFILE, {
+                await datingApi.createProfile({
                   displayName,
                   age: parseInt(age),
                   gender,

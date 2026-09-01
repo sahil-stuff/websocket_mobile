@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, TextInput,
   ActivityIndicator, StyleSheet, Platform, StatusBar, Image, Modal, Alert
@@ -18,10 +18,22 @@ export default function ChatListScreen() {
   const router = useRouter();
   const dispatch = useDispatch<any>();
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchInputText, setSearchInputText] = useState('');
+  const searchTimeout = useRef<any>(null);
+
+  const handleSearchChange = (text: string) => {
+    setSearchInputText(text);
+    if (searchTimeout.current) clearTimeout(searchTimeout.current);
+    searchTimeout.current = setTimeout(() => {
+      setSearchQuery(text);
+    }, 300);
+  };
+
   const [activeFilter, setActiveFilter] = useState('All Messages');
   const [showNewChat, setShowNewChat] = useState(false);
   const [friends, setFriends] = useState<any[]>([]);
   const [friendsLoading, setFriendsLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<'direct' | 'groups'>('direct');
 
   const { conversations, isLoading, error } = useSelector((state: any) => state.chat);
   const currentUser = useSelector((state: any) => state.auth.user);
@@ -85,10 +97,9 @@ export default function ChatListScreen() {
     const name = (c.name || otherUser.name || '').toLowerCase();
     const matchSearch = name.includes(searchQuery.toLowerCase());
     const isGroup = c.isGroup || c.type === 'group';
-    if (activeFilter === 'Groups') return matchSearch && isGroup;
-    if (activeFilter === 'Direct') return matchSearch && !isGroup;
-    if (activeFilter === 'Unread') return matchSearch && (c.unreadCount > 0);
-    return matchSearch;
+    
+    if (activeTab === 'groups') return matchSearch && isGroup;
+    return matchSearch && !isGroup;
   });
 
   const getAvatarColors = (index: number) => {
@@ -109,7 +120,7 @@ export default function ChatListScreen() {
   return (
     <View style={s.root}>
       <View style={s.header}>
-        <TouchableOpacity style={s.headerIconBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={s.headerIconBtn} onPress={() => router.back()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
           <Feather name="arrow-left" size={24} color="#e2e8f0" />
         </TouchableOpacity>
         <View style={s.headerUserSection}>
@@ -125,10 +136,10 @@ export default function ChatListScreen() {
           </View>
           <Text style={s.headerUserName}>{currentUser?.name || 'User'}</Text>
         </View>
-        <TouchableOpacity style={s.headerIconBtn} onPress={() => router.push('/(tabs)/index' as any)}>
+        <TouchableOpacity style={s.headerIconBtn} onPress={() => router.push('/(tabs)/index' as any)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
           <Feather name="home" size={24} color="#94a3b8" />
         </TouchableOpacity>
-        <TouchableOpacity style={s.headerIconBtn} onPress={openNewChat}>
+        <TouchableOpacity style={s.headerIconBtn} onPress={openNewChat} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
           <Feather name="edit" size={22} color="#3b82f6" />
         </TouchableOpacity>
       </View>
@@ -139,7 +150,7 @@ export default function ChatListScreen() {
           <View style={{ backgroundColor: '#0f1524', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '70%' }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>New Conversation</Text>
-              <TouchableOpacity onPress={() => setShowNewChat(false)}>
+              <TouchableOpacity onPress={() => setShowNewChat(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
                 <Feather name="x" size={24} color="#94a3b8" />
               </TouchableOpacity>
             </View>
@@ -176,20 +187,34 @@ export default function ChatListScreen() {
         <View style={s.searchBar}>
           <MaterialIcons name="search" size={16} color="#64748b" />
           <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
+            value={searchInputText}
+            onChangeText={handleSearchChange}
             placeholder="Search conversations & messages..."
             placeholderTextColor="#64748b"
             style={s.searchInput}
           />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
+          {searchInputText.length > 0 && (
+            <TouchableOpacity onPress={() => { setSearchInputText(''); setSearchQuery(''); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
               <MaterialIcons name="close" size={16} color="#64748b" />
             </TouchableOpacity>
           )}
         </View>
 
-        {/* Removed Filter Chips to match WebApp minimal design */}
+        {/* Segmented Control */}
+        <View style={s.segmentedControl}>
+          <TouchableOpacity 
+            style={[s.segmentBtn, activeTab === 'direct' && s.segmentBtnActive]} 
+            onPress={() => setActiveTab('direct')}
+          >
+            <Text style={[s.segmentText, activeTab === 'direct' && s.segmentTextActive]}>Messages</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[s.segmentBtn, activeTab === 'groups' && s.segmentBtnActive]} 
+            onPress={() => setActiveTab('groups')}
+          >
+            <Text style={[s.segmentText, activeTab === 'groups' && s.segmentTextActive]}>Groups</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* States */}
         {isLoading && <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 40 }} />}
@@ -197,7 +222,7 @@ export default function ChatListScreen() {
         {!isLoading && !error && filtered.length === 0 && (
           <View style={s.emptyState}>
             <MaterialIcons name="chat-bubble-outline" size={40} color="#334155" />
-            <Text style={s.emptyTitle}>No conversations found</Text>
+            <Text style={s.emptyTitle}>No {activeTab} found</Text>
             <Text style={s.emptySubtitle}>Start a new conversation to get going!</Text>
           </View>
         )}
@@ -205,7 +230,7 @@ export default function ChatListScreen() {
         {/* Conversations List */}
         {!isLoading && (
           <FlatList
-            data={filtered.filter(c => !(c.isGroup || c.type === 'group'))}
+            data={filtered}
             keyExtractor={(item) => item._id}
             contentContainerStyle={{ paddingBottom: 20 }}
             renderItem={({ item, index }) => {
@@ -213,22 +238,29 @@ export default function ChatListScreen() {
               const otherUser = getOtherUser(item.participants);
               const userOnline = isOnline(otherUser?._id);
               const [c1, c2] = getAvatarColors(index);
+              
+              const isGroup = item.isGroup || item.type === 'group';
+
               return (
                 <TouchableOpacity onPress={() => router.push(`/(tabs)/chats/${item._id}` as any)} style={s.convRow}>
                   <View style={s.convAvatarWrap}>
-                    {otherUser?.avatar ? (
+                    {isGroup ? (
+                       <View style={s.groupIconWrap}>
+                         <MaterialIcons name="group" size={24} color="#d946ef" />
+                       </View>
+                    ) : otherUser?.avatar ? (
                       <Image source={{ uri: getFullAvatarUrl(otherUser.avatar) }} style={s.convAvatarImage} />
                     ) : (
                       <View style={[s.convAvatar, { backgroundColor: c1 }]}>
                         <Text style={s.convAvatarText}>{getInitials(name)}</Text>
                       </View>
                     )}
-                    {userOnline && <View style={s.onlineDot} />}
+                    {!isGroup && userOnline && <View style={s.onlineDot} />}
                   </View>
                   <View style={s.convBody}>
                     <Text style={s.convName} numberOfLines={1}>{name}</Text>
                     <Text style={s.convPreview} numberOfLines={1}>
-                      {item.lastMessage?.content || 'Message'}
+                      {isGroup ? `${item.participants?.length || 0} members` : (item.lastMessage?.content || 'Message')}
                     </Text>
                   </View>
                   <Text style={s.convTime}>
@@ -239,24 +271,6 @@ export default function ChatListScreen() {
                 </TouchableOpacity>
               );
             }}
-            ListFooterComponent={
-              <View style={{ marginTop: 20 }}>
-                <Text style={s.sectionHeader}>GROUP CHATS</Text>
-                {filtered.filter(c => c.isGroup || c.type === 'group').map(item => (
-                  <TouchableOpacity key={item._id} onPress={() => router.push(`/(tabs)/chats/${item._id}` as any)} style={s.convRow}>
-                    <View style={s.convAvatarWrap}>
-                      <View style={s.groupIconWrap}>
-                        <MaterialIcons name="group" size={24} color="#d946ef" />
-                      </View>
-                    </View>
-                    <View style={s.convBody}>
-                      <Text style={s.convName} numberOfLines={1}>{item.name}</Text>
-                      <Text style={s.convPreview} numberOfLines={1}>{item.participants?.length || 0} members</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            }
           />
         )}
       </View>
@@ -294,6 +308,14 @@ const s = StyleSheet.create({
     marginVertical: 16,
   },
   searchInput: { flex: 1, color: '#f8fafc', fontSize: 15 },
+  segmentedControl: {
+    flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 12, padding: 4, marginBottom: 16,
+  },
+  segmentBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8 },
+  segmentBtnActive: { backgroundColor: '#3b82f6' },
+  segmentText: { color: '#94a3b8', fontSize: 14, fontWeight: 'bold' },
+  segmentTextActive: { color: '#ffffff' },
   convRow: {
     flexDirection: 'row', alignItems: 'center',
     paddingVertical: 12, gap: 16,

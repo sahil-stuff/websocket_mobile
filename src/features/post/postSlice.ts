@@ -15,6 +15,18 @@ export const fetchFeed = createAsyncThunk(
   }
 );
 
+export const createPost = createAsyncThunk(
+  'post/createPost',
+  async (postData: any, { rejectWithValue }) => {
+    try {
+      const response = await axiosClient.post(ENDPOINTS.POSTS.CREATE, postData);
+      return response.data.data || response.data;
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to create post');
+    }
+  }
+);
+
 interface PostState {
   feed: any[];
   isLoading: boolean;
@@ -44,6 +56,12 @@ export const postSlice = createSlice({
       .addCase(fetchFeed.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.payload as string;
+      })
+      .addCase(createPost.fulfilled, (state, action) => {
+        const newPost = action.payload?.post || action.payload;
+        if (newPost) {
+          state.feed = [newPost, ...state.feed];
+        }
       });
   },
 });

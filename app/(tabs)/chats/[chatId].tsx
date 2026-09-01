@@ -1,6 +1,5 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, Alert, StyleSheet, ActivityIndicator } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
@@ -303,7 +302,8 @@ export default function DirectChatWindowScreen() {
           keyExtractor={(item) => item._id}
           contentContainerStyle={{ padding: 16, gap: 14 }}
           renderItem={({ item, index }) => {
-            const senderId = item?.sender?._id ?? item?.sender;
+            const sender = item?.sender;
+            const senderId = (sender as any)?._id ?? sender;
             const isMe = senderId === 'me' || senderId === currentUser?._id;
             const isMissedCall = (item.content ?? '').includes('Missed call') || (item.content ?? '').includes('Missed voice call') || (item.content ?? '').includes('Missed video call');
 
