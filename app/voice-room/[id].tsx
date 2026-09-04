@@ -189,7 +189,7 @@ export default function VoiceRoomScreen() {
   // Add self to participants for rendering purposes
   const selfParticipant = {
     userId: currentUser?._id || 'me',
-    userName: (currentUser?.name || currentUser?.username || 'You') + ' (You)',
+    userName: (currentUser?.name || 'You') + ' (You)',
     hasVideo: false,
     hasAudio: !isMuted,
     isMuted: isMuted,

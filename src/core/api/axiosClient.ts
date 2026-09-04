@@ -42,6 +42,10 @@ axiosClient.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
+    if (!error.response) {
+      console.warn(`[Network Connection Warning] Could not reach server at ${API_BASE_URL}. Verify internet or backend server URL.`);
+    }
+
     if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url?.includes(ENDPOINTS.AUTH.LOGIN)) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
@@ -91,7 +95,9 @@ axiosClient.interceptors.response.use(
         isRefreshing = false;
       }
     }
-    console.error(`[AxiosError] ${error.response?.status} on ${originalRequest?.url}`);
+    if (error.response?.status !== 404 || !originalRequest?.url?.includes('/views')) {
+      console.error(`[AxiosError] ${error.response?.status} on ${originalRequest?.url}`);
+    }
     return Promise.reject(error);
   }
 );

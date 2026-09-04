@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { fetchConversations, messageReceived } from '../../../src/features/chat/chatSlice';
+import { fetchGroups, createGroup } from '../../../src/features/groups/groupSlice';
 import { SOCKET_SERVER_URL, ENDPOINTS } from '../../../src/core/api/endpoints';
 import { socketClient } from '../../../src/core/socket/socketClient';
 import { axiosClient } from '../../../src/core/api/axiosClient';
@@ -31,16 +32,23 @@ export default function ChatListScreen() {
 
   const [activeFilter, setActiveFilter] = useState('All Messages');
   const [showNewChat, setShowNewChat] = useState(false);
+  const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupDesc, setNewGroupDesc] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
   const [friends, setFriends] = useState<any[]>([]);
   const [friendsLoading, setFriendsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'direct' | 'groups'>('direct');
 
   const { conversations, isLoading, error } = useSelector((state: any) => state.chat);
+  const rawGroups = useSelector((state: any) => state.groups?.groups || state.groups);
+  const groups = Array.isArray(rawGroups) ? rawGroups : (rawGroups?.groups || []);
   const currentUser = useSelector((state: any) => state.auth.user);
   const { isOnline } = usePresence();
 
   useEffect(() => {
     dispatch(fetchConversations());
+    dispatch(fetchGroups());
 
     const socket = socketClient.getSocket();
     if (!socket) return;
@@ -56,6 +64,23 @@ export default function ChatListScreen() {
     socket.on('chat:message', onNewMessage);
     return () => { socket.off('chat:message', onNewMessage); };
   }, [dispatch]);
+
+  const handleCreateGroup = async () => {
+    if (!newGroupName.trim()) return;
+    setCreatingGroup(true);
+    try {
+      await dispatch(createGroup({ name: newGroupName.trim(), description: newGroupDesc.trim() })).unwrap();
+      setShowCreateGroupModal(false);
+      setNewGroupName('');
+      setNewGroupDesc('');
+      dispatch(fetchGroups());
+      Alert.alert('Success', 'Group created successfully!');
+    } catch (e: any) {
+      Alert.alert('Error', e || 'Failed to create group');
+    } finally {
+      setCreatingGroup(false);
+    }
+  };
 
   const openNewChat = async () => {
     setShowNewChat(true);
@@ -92,15 +117,32 @@ export default function ChatListScreen() {
     return participants.find((p: any) => p._id !== currentUser?._id) || participants[0] || {};
   };
 
-  const filtered = (conversations || []).filter((c: any) => {
-    const otherUser = getOtherUser(c.participants);
-    const name = (c.name || otherUser.name || '').toLowerCase();
-    const matchSearch = name.includes(searchQuery.toLowerCase());
-    const isGroup = c.isGroup || c.type === 'group';
-    
-    if (activeTab === 'groups') return matchSearch && isGroup;
-    return matchSearch && !isGroup;
-  });
+  // Combine chat conversations and dedicated groups from the groups collection
+  const allGroupItems = [
+    ...(conversations || []).filter((c: any) => c.isGroup === true || c.type === 'group' || c.type === 'community' || Boolean(c.name && c.name.trim()) || (Array.isArray(c.participants) && c.participants.length > 2)),
+    ...(groups || []).map((g: any) => ({
+      _id: g._id,
+      name: g.name,
+      description: g.description,
+      isGroup: true,
+      type: 'group',
+      isDedicatedGroup: true,
+      lastMessage: g.lastMessage || { content: `${g.memberCount || g.members?.length || 0} members` }
+    }))
+  ];
+
+  // Remove duplicates by _id
+  const uniqueGroupItems = Array.from(new Map(allGroupItems.map(item => [item._id, item])).values());
+
+  const filtered = activeTab === 'groups'
+    ? uniqueGroupItems.filter((g: any) => (g.name || '').toLowerCase().includes(searchQuery.toLowerCase()))
+    : (conversations || []).filter((c: any) => {
+        const otherUser = getOtherUser(c.participants);
+        const name = (c.name || otherUser.name || '').toLowerCase();
+        const matchSearch = name.includes(searchQuery.toLowerCase());
+        const isGroup = c.isGroup === true || c.type === 'group' || c.type === 'community' || Boolean(c.name && c.name.trim()) || (Array.isArray(c.participants) && c.participants.length > 2);
+        return matchSearch && !isGroup;
+      });
 
   const getAvatarColors = (index: number) => {
     const colors = [
@@ -200,21 +242,74 @@ export default function ChatListScreen() {
           )}
         </View>
 
-        {/* Segmented Control */}
-        <View style={s.segmentedControl}>
-          <TouchableOpacity 
-            style={[s.segmentBtn, activeTab === 'direct' && s.segmentBtnActive]} 
-            onPress={() => setActiveTab('direct')}
-          >
-            <Text style={[s.segmentText, activeTab === 'direct' && s.segmentTextActive]}>Messages</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[s.segmentBtn, activeTab === 'groups' && s.segmentBtnActive]} 
-            onPress={() => setActiveTab('groups')}
-          >
-            <Text style={[s.segmentText, activeTab === 'groups' && s.segmentTextActive]}>Groups</Text>
-          </TouchableOpacity>
+        {/* Segmented Control & Create Group Button */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <View style={[s.segmentedControl, { flex: 1, marginBottom: 0 }]}>
+            <TouchableOpacity 
+              style={[s.segmentBtn, activeTab === 'direct' && s.segmentBtnActive]} 
+              onPress={() => setActiveTab('direct')}
+            >
+              <Text style={[s.segmentText, activeTab === 'direct' && s.segmentTextActive]}>Messages</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[s.segmentBtn, activeTab === 'groups' && s.segmentBtnActive]} 
+              onPress={() => setActiveTab('groups')}
+            >
+              <Text style={[s.segmentText, activeTab === 'groups' && s.segmentTextActive]}>Groups</Text>
+            </TouchableOpacity>
+          </View>
+          {activeTab === 'groups' && (
+            <TouchableOpacity 
+              style={{ backgroundColor: '#3b82f6', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, marginLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}
+              onPress={() => setShowCreateGroupModal(true)}
+            >
+              <Feather name="plus" size={16} color="#fff" />
+              <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>New Group</Text>
+            </TouchableOpacity>
+          )}
         </View>
+
+        {/* Create Group Modal */}
+        <Modal visible={showCreateGroupModal} animationType="slide" transparent onRequestClose={() => setShowCreateGroupModal(false)}>
+          <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 20 }}>
+            <View style={{ backgroundColor: '#1e293b', borderRadius: 20, padding: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>Create New Group</Text>
+                <TouchableOpacity onPress={() => setShowCreateGroupModal(false)}>
+                  <Feather name="x" size={22} color="#94a3b8" />
+                </TouchableOpacity>
+              </View>
+              <Text style={{ color: '#94a3b8', fontSize: 13, marginBottom: 6 }}>Group Name *</Text>
+              <TextInput 
+                style={{ backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 12, color: '#fff', fontSize: 15, marginBottom: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}
+                value={newGroupName}
+                onChangeText={setNewGroupName}
+                placeholder="e.g. Developers Hub"
+                placeholderTextColor="#64748b"
+              />
+              <Text style={{ color: '#94a3b8', fontSize: 13, marginBottom: 6 }}>Description (Optional)</Text>
+              <TextInput 
+                style={{ backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 12, color: '#fff', fontSize: 15, marginBottom: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', height: 80 }}
+                value={newGroupDesc}
+                onChangeText={setNewGroupDesc}
+                placeholder="What is this group about?"
+                placeholderTextColor="#64748b"
+                multiline
+              />
+              <TouchableOpacity 
+                style={{ backgroundColor: '#3b82f6', paddingVertical: 14, borderRadius: 12, alignItems: 'center' }}
+                onPress={handleCreateGroup}
+                disabled={creatingGroup || !newGroupName.trim()}
+              >
+                {creatingGroup ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>Create Group Now</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
 
         {/* States */}
         {isLoading && <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 40 }} />}
@@ -223,7 +318,7 @@ export default function ChatListScreen() {
           <View style={s.emptyState}>
             <MaterialIcons name="chat-bubble-outline" size={40} color="#334155" />
             <Text style={s.emptyTitle}>No {activeTab} found</Text>
-            <Text style={s.emptySubtitle}>Start a new conversation to get going!</Text>
+            <Text style={s.emptySubtitle}>Start a new conversation or create a group to get going!</Text>
           </View>
         )}
 
@@ -232,6 +327,8 @@ export default function ChatListScreen() {
           <FlatList
             data={filtered}
             keyExtractor={(item) => item._id}
+            refreshing={isLoading}
+            onRefresh={() => dispatch(fetchConversations())}
             contentContainerStyle={{ paddingBottom: 20 }}
             renderItem={({ item, index }) => {
               const name = getName(item);
@@ -242,7 +339,16 @@ export default function ChatListScreen() {
               const isGroup = item.isGroup || item.type === 'group';
 
               return (
-                <TouchableOpacity onPress={() => router.push(`/(tabs)/chats/${item._id}` as any)} style={s.convRow}>
+                <TouchableOpacity 
+                  onPress={() => {
+                    if (isGroup || item.isDedicatedGroup) {
+                      router.push(`/(tabs)/chats/groups/${item._id}` as any);
+                    } else {
+                      router.push(`/(tabs)/chats/${item._id}` as any);
+                    }
+                  }} 
+                  style={s.convRow}
+                >
                   <View style={s.convAvatarWrap}>
                     {isGroup ? (
                        <View style={s.groupIconWrap}>

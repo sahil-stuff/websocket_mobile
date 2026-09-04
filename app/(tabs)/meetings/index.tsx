@@ -158,6 +158,7 @@ export default function MeetingsLandingScreen() {
         description: createForm.description.trim(),
         isPublic: createForm.isPublic,
         maxParticipants: parseInt(createForm.maxParticipants) || 100,
+        breakoutRooms: parseInt(createForm.breakoutRooms) || 0,
       };
       if (createForm.scheduleStart.trim()) {
         try { payload.scheduledAt = new Date(createForm.scheduleStart).toISOString(); } catch (_) {}

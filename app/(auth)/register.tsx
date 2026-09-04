@@ -53,13 +53,13 @@ export default function RegisterScreen() {
         handle: form.handle,
         email: form.email,
         password: form.password,
-        dateOfBirth: new Date(form.dob).toISOString(),
+
         gender: form.gender,
         securityQuestions: [
           { question: form.securityQuestion1, answer: form.securityAnswer1 },
           { question: form.securityQuestion2, answer: form.securityAnswer2 },
         ]
-      });
+      } as any);
       
       // Backend returns tokens directly - store them and go to main app
       const { user, token, refreshToken } = res.data.data || res.data;

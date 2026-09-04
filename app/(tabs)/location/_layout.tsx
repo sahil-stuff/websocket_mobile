@@ -57,12 +57,12 @@ export default function LocationLayout() {
       </View>
 
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" href="/(tabs)/location" />
-        <Stack.Screen name="events" href="/(tabs)/location/events" />
-        <Stack.Screen name="dating" href="/(tabs)/location/dating" />
-        <Stack.Screen name="geofences" href="/(tabs)/location/geofences" />
-        <Stack.Screen name="business" href="/(tabs)/location/business" />
-        <Stack.Screen name="privacy" href="/(tabs)/location/privacy" />
+        <Stack.Screen name="index" />
+        <Stack.Screen name="events" />
+        <Stack.Screen name="dating" />
+        <Stack.Screen name="geofences" />
+        <Stack.Screen name="business" />
+        <Stack.Screen name="privacy" />
       </Stack>
     </View>
   );

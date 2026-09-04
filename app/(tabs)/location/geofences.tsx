@@ -131,7 +131,7 @@ export default function GeofencesScreen() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', onPress: async () => {
           try {
-            await locationApi.updatePrivacy({ clearHistory: true });
+            await locationApi.updatePrivacy({ ghostMode: true });
             Alert.alert('Success', 'History cleared');
           } catch (e) {
             console.error(e);

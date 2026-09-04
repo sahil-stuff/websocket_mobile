@@ -7,7 +7,7 @@ export const fetchGroups = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const res = await axiosClient.get(ENDPOINTS.GROUPS.LIST);
-      return res.data?.data || res.data || [];
+      return res.data?.data?.groups || res.data?.groups || res.data?.data || res.data || [];
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch groups');
     }

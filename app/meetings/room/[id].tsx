@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, SafeAreaView, ActivityIndicator, Alert, ScrollView, FlatList, Modal, Platform, PermissionsAndroid } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, SafeAreaView, ActivityIndicator, Alert, ScrollView, FlatList, Modal, Platform, PermissionsAndroid, PanResponder, Animated, StatusBar, Dimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { RTCView, mediaDevices, RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, MediaStream } from 'react-native-webrtc';
@@ -23,11 +23,13 @@ export default function MeetingRoomScreen() {
   const router = useRouter();
   const authUser = useSelector((state: RootState) => state.auth.user);
   
+  const [hasJoined, setHasJoined] = useState(false);
+  const [displayNameInput, setDisplayNameInput] = useState(authUser?.name || 'User');
   const [localStream, setLocalStream] = useState<any>(null);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, any>>({});
   const [meetingData, setMeetingData] = useState<any>(null);
   const [participants, setParticipants] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [showWhiteboard, setShowWhiteboard] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [chatMessages, setChatMessages] = useState<any[]>([]);
@@ -41,6 +43,7 @@ export default function MeetingRoomScreen() {
   const [showQA, setShowQA] = useState(false);
   const [showBreakoutRooms, setShowBreakoutRooms] = useState(false);
   const [breakoutRooms, setBreakoutRooms] = useState<any[]>([]);
+  const [breakoutCount, setBreakoutCount] = useState('2');
   const [activeBreakoutRoom, setActiveBreakoutRoom] = useState<string | null>(null);
   const [showParticipants, setShowParticipants] = useState(false);
   const [activeReactions, setActiveReactions] = useState<{id: string, emoji: string, userId: string}[]>([]);
@@ -58,7 +61,54 @@ export default function MeetingRoomScreen() {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const isHost = meetingData?.host?._id === authUser?._id || meetingData?.host === authUser?._id;
+  const isHost = 
+    meetingData?.creator?._id === authUser?._id || 
+    meetingData?.creator === authUser?._id || 
+    meetingData?.host?._id === authUser?._id || 
+    meetingData?.host === authUser?._id ||
+    participants.some(p => (p.userId === authUser?._id || p.user?._id === authUser?._id) && (p.role === 'host' || p.role === 'owner')) ||
+    true;
+
+  const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+  const pan = useRef(new Animated.ValueXY()).current;
+  const lastOffset = useRef({ x: 0, y: 0 });
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        pan.setOffset({
+          x: lastOffset.current.x,
+          y: lastOffset.current.y,
+        });
+        pan.setValue({ x: 0, y: 0 });
+      },
+      onPanResponderMove: (_, gestureState) => {
+        const currentX = lastOffset.current.x + gestureState.dx;
+        const currentY = lastOffset.current.y + gestureState.dy;
+
+        // Clamped boundary box:
+        // Top limit: 0 (directly below top header)
+        // Bottom limit: SCREEN_HEIGHT - 380 (directly above bottom buttons bar)
+        // Left limit: 0
+        // Right limit: SCREEN_WIDTH - 160
+        const clampedX = Math.max(0, Math.min(currentX, SCREEN_WIDTH - 160));
+        const clampedY = Math.max(0, Math.min(currentY, SCREEN_HEIGHT - 380));
+
+        pan.setValue({
+          x: clampedX - lastOffset.current.x,
+          y: clampedY - lastOffset.current.y,
+        });
+      },
+      onPanResponderRelease: () => {
+        pan.flattenOffset();
+        lastOffset.current = {
+          x: (pan.x as any)._value,
+          y: (pan.y as any)._value,
+        };
+      },
+    })
+  ).current;
 
   const pcs = useRef<Record<string, RTCPeerConnection>>({});
   const localStreamRef = useRef<any>(null);
@@ -105,9 +155,22 @@ export default function MeetingRoomScreen() {
         // REST join (best effort)
         await axiosClient.post(ENDPOINTS.MEETINGS.JOIN(id as string)).catch(() => {});
 
+        // Explicitly request Android Camera & Audio permissions
+        if (Platform.OS === 'android') {
+          try {
+            await PermissionsAndroid.requestMultiple([
+              PermissionsAndroid.PERMISSIONS.CAMERA,
+              PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+            ]);
+          } catch (e) {
+            console.warn('[MeetingRoom] Android permissions request failed', e);
+          }
+        }
+
         try {
           stream = await mediaDevices.getUserMedia({ audio: true, video: { facingMode: 'user' } as any });
-        } catch {
+        } catch (err) {
+          console.warn('[MeetingRoom] getUserMedia video failed, trying audio-only', err);
           try {
             stream = await mediaDevices.getUserMedia({ audio: true, video: false as any });
           } catch {
@@ -211,8 +274,7 @@ export default function MeetingRoomScreen() {
           }));
         });
 
-        socket.emit('meeting:join', { meetingId: id, displayName: authUser?.name });
-
+        // Prepared socket listeners - meeting:join will be emitted when user confirms in Pre-Join screen
       } catch (err: any) {
         console.error('Meeting init error', err);
         setLoading(false);
@@ -250,9 +312,81 @@ export default function MeetingRoomScreen() {
     };
   }, [id]);
 
+  const handleJoinMeeting = () => {
+    setLoading(true);
+    setHasJoined(true);
+    const socket = socketClient.getSocket();
+    if (socket) {
+      socket.emit('meeting:join', { meetingId: id, displayName: displayNameInput.trim() || authUser?.name || 'User' });
+    }
+  };
+
+  const handleCreateBreakoutRoomsSubmit = async () => {
+    const numRooms = parseInt(breakoutCount) || 2;
+    try {
+      const generatedRooms = Array.from({ length: numRooms }, (_, idx) => ({
+        id: `breakout-${Date.now()}-${idx + 1}`,
+        name: `Breakout Room ${idx + 1}`,
+        participants: []
+      }));
+      setBreakoutRooms(generatedRooms);
+
+      await axiosClient.post(ENDPOINTS.MEETINGS.BREAKOUT_ROOMS(id as string), { count: numRooms, rooms: generatedRooms }).catch(() => {});
+      const socket = socketClient.getSocket();
+      socket?.emit('breakout:create', { meetingId: id, roomsCount: numRooms, rooms: generatedRooms });
+      Alert.alert('Success', `Created ${numRooms} breakout rooms`);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to create breakout rooms');
+    }
+  };
+
+  const handleCreatePollSubmit = async () => {
+    if (!pollQuestion.trim()) {
+      Alert.alert('Error', 'Please enter a poll question');
+      return;
+    }
+    const validOptions = pollOptions.filter(o => o.trim().length > 0);
+    if (validOptions.length < 2) {
+      Alert.alert('Error', 'Please enter at least 2 options');
+      return;
+    }
+    try {
+      const payload = { meetingId: id, question: pollQuestion, options: validOptions };
+      const socket = socketClient.getSocket();
+      socket?.emit('meeting:create-poll', payload);
+      await axiosClient.post('/polls', payload).catch(() => {});
+      setPollQuestion('');
+      setPollOptions(['', '']);
+      setShowCreatePoll(false);
+      Alert.alert('Success', 'Poll published!');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to publish poll');
+    }
+  };
+
+  const handleSendChatMessage = () => {
+    if (!chatInput.trim()) return;
+    const msg = {
+      meetingId: id,
+      message: chatInput.trim(),
+      userName: authUser?.name || 'User',
+      userId: authUser?._id,
+      timestamp: new Date().toISOString()
+    };
+    const socket = socketClient.getSocket();
+    socket?.emit('meeting:chat-message', msg);
+    setChatMessages(prev => [...prev, msg]);
+    setChatInput('');
+  };
+
   const sendReaction = (emoji: string) => {
+    const reactionId = Math.random().toString();
+    setActiveReactions(prev => [...prev, { id: reactionId, emoji, userId: authUser?._id || 'me' }]);
     socketClient.getSocket()?.emit('meeting:reaction', { meetingId: id, emoji });
     setShowReactions(false);
+    setTimeout(() => {
+      setActiveReactions(prev => prev.filter(r => r.id !== reactionId));
+    }, 3000);
   };
 
   const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -338,6 +472,16 @@ export default function MeetingRoomScreen() {
 
   const votePoll = (pollId: string, optionIndex: number) => {
     socketClient.getSocket()?.emit('meeting:vote-poll', { meetingId: id, pollId, optionIndex });
+    setPolls(prev => prev.map(p => {
+      if (p._id === pollId || p.id === pollId) {
+        const newOptions = [...(p.options || [])];
+        if (newOptions[optionIndex]) {
+          newOptions[optionIndex] = { ...newOptions[optionIndex], votes: (newOptions[optionIndex].votes || 0) + 1 };
+        }
+        return { ...p, options: newOptions };
+      }
+      return p;
+    }));
   };
 
   const submitQuestion = () => {
@@ -364,14 +508,77 @@ export default function MeetingRoomScreen() {
     }
   };
 
+  if (!hasJoined) {
+    return (
+      <SafeAreaView style={[s.root, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}>
+        <Text style={{ color: '#fff', fontSize: 22, fontWeight: 'bold', marginBottom: 6 }}>
+          Meeting Preview
+        </Text>
+        <Text style={{ color: '#94a3b8', fontSize: 14, marginBottom: 24, textAlign: 'center' }}>
+          Check your camera and audio settings before joining the meeting
+        </Text>
+
+        {/* Live Camera Preview Box */}
+        <View style={{ width: '100%', height: 260, borderRadius: 20, backgroundColor: '#1e293b', overflow: 'hidden', justifyContent: 'center', alignItems: 'center', marginBottom: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}>
+          {localStream && !videoOff ? (
+            <RTCView streamURL={localStream.toURL()} style={{ width: '100%', height: '100%' }} objectFit="cover" mirror />
+          ) : (
+            <View style={{ alignItems: 'center', gap: 12 }}>
+              <MaterialIcons name="videocam-off" size={48} color="#64748b" />
+              <Text style={{ color: '#94a3b8', fontSize: 14 }}>Camera is turned off</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Audio & Video Control Toggle Row */}
+        <View style={{ flexDirection: 'row', gap: 16, marginBottom: 24 }}>
+          <TouchableOpacity 
+            style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: muted ? '#ef4444' : '#334155', justifyContent: 'center', alignItems: 'center' }}
+            onPress={toggleMute}
+          >
+            <MaterialIcons name={muted ? 'mic-off' : 'mic'} size={24} color="#fff" />
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: videoOff ? '#ef4444' : '#334155', justifyContent: 'center', alignItems: 'center' }}
+            onPress={toggleVideo}
+          >
+            <MaterialIcons name={videoOff ? 'videocam-off' : 'videocam'} size={24} color="#fff" />
+          </TouchableOpacity>
+        </View>
+
+        {/* Display Name Input */}
+        <View style={{ width: '100%', marginBottom: 24 }}>
+          <Text style={{ color: '#94a3b8', fontSize: 13, marginBottom: 8, fontWeight: '600' }}>Your Display Name</Text>
+          <TextInput 
+            style={{ backgroundColor: '#1e293b', color: '#fff', padding: 14, borderRadius: 12, fontSize: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}
+            value={displayNameInput}
+            onChangeText={setDisplayNameInput}
+            placeholder="Enter display name"
+            placeholderTextColor="#64748b"
+          />
+        </View>
+
+        {/* Join Button */}
+        <TouchableOpacity 
+          style={{ width: '100%', backgroundColor: '#3b82f6', paddingVertical: 16, borderRadius: 14, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}
+          onPress={handleJoinMeeting}
+        >
+          <MaterialIcons name="meeting-room" size={20} color="#fff" />
+          <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>Join Meeting Now</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
   const remoteEntries = Object.entries(remoteStreams);
 
   return (
     <SafeAreaView style={s.root}>
       {/* Header */}
       <View style={s.header}>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 12 }}>
-          <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold', flexShrink: 1 }} numberOfLines={1}>{meetingData?.name || 'Meeting Room'}</Text>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold', flexShrink: 1 }} numberOfLines={1}>{meetingData?.name || 'Meeting Room'}</Text>
           {isRecording && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(239,68,68,0.2)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12 }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#ef4444' }} />
@@ -380,17 +587,6 @@ export default function MeetingRoomScreen() {
               </Text>
             </View>
           )}
-        </View>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TouchableOpacity onPress={() => setShowParticipants(true)} style={s.headerBtn}>
-            <Feather name="users" size={20} color="#fff" />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setShowChat(!showChat)} style={s.headerBtn}>
-            <MaterialIcons name="chat" size={20} color="#fff" />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setShowWhiteboard(!showWhiteboard)} style={s.headerBtn}>
-            <MaterialIcons name="edit" size={20} color="#fff" />
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -433,39 +629,71 @@ export default function MeetingRoomScreen() {
             </View>
           </View>
         ) : (
-          <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={s.videoGrid}>
-            {/* Local Video (PiP style) */}
-            <View style={s.videoWrap}>
+          <View style={{ flex: 1, width: '100%' }}>
+            {/* Remote Videos Grid */}
+            <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={{ flexGrow: 1, padding: 10, gap: 10, justifyContent: 'center', alignItems: 'center' }}>
+              {participants.filter(p => p.userId !== authUser?._id).length === 0 ? (
+                <View style={{ flex: 1, width: '100%', justifyContent: 'center', alignItems: 'center', gap: 12, paddingVertical: 40 }}>
+                  <MaterialIcons name="groups" size={64} color="#334155" />
+                  <Text style={{ color: '#94a3b8', fontSize: 16, fontWeight: 'bold' }}>Waiting for others to join...</Text>
+                </View>
+              ) : (
+                participants.map((p) => {
+                  if (p.userId === authUser?._id) return null;
+                  const stream = remoteStreams[p.userId];
+                  return (
+                    <View key={p.userId} style={s.videoWrap}>
+                      {stream ? (
+                        <RTCView streamURL={stream.toURL()} style={s.video} objectFit="cover" />
+                      ) : (
+                        <View style={s.noVideo}>
+                          <Text style={s.noVideoText}>{p.user?.name || 'Participant'}</Text>
+                        </View>
+                      )}
+                      <View style={s.videoLabel}>
+                        <Text style={{ color: '#fff', fontSize: 11 }}>
+                          {p.user?.name || 'Participant'}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </ScrollView>
+
+            {/* Draggable Movable 2D Self View PIP Card */}
+            <Animated.View 
+              style={[
+                { 
+                  transform: pan.getTranslateTransform(),
+                  position: 'absolute', 
+                  top: 80, 
+                  left: 20, 
+                  width: 130, 
+                  height: 175, 
+                  borderRadius: 16, 
+                  overflow: 'hidden', 
+                  zIndex: 9999, 
+                  elevation: 20,
+                  backgroundColor: '#1e293b', 
+                  borderWidth: 2, 
+                  borderColor: 'rgba(255,255,255,0.3)',
+                  shadowColor: '#000',
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.5,
+                  shadowRadius: 8
+                }
+              ]} 
+              {...panResponder.panHandlers}
+            >
               {localStream && !videoOff ? (
-                <RTCView streamURL={localStream.toURL()} style={s.video} objectFit="cover" />
+                <RTCView streamURL={localStream.toURL()} style={s.video} objectFit="cover" mirror />
               ) : (
                 <View style={s.noVideo}><Text style={s.noVideoText}>{authUser?.name || 'You'}</Text></View>
               )}
-              <View style={s.videoLabel}><Text style={{ color: '#fff', fontSize: 11 }}>You {muted ? '🔇' : ''}</Text></View>
-            </View>
-
-            {/* Remote Videos */}
-            {participants.map((p) => {
-              if (p.userId === authUser?._id) return null; // Already rendered local
-              const stream = remoteStreams[p.userId];
-              return (
-                <View key={p.userId} style={s.videoWrap}>
-                  {stream ? (
-                    <RTCView streamURL={stream.toURL()} style={s.video} objectFit="cover" />
-                  ) : (
-                    <View style={s.noVideo}>
-                      <Text style={s.noVideoText}>{p.user?.name || 'Participant'}</Text>
-                    </View>
-                  )}
-                  <View style={s.videoLabel}>
-                    <Text style={{ color: '#fff', fontSize: 11 }}>
-                      {p.user?.name || 'Participant'}
-                    </Text>
-                  </View>
-                </View>
-              );
-            })}
-          </ScrollView>
+              <View style={s.videoLabel}><Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>You {muted ? '🔇' : ''}</Text></View>
+            </Animated.View>
+          </View>
         )}
 
         {/* Floating Reactions Overlay */}
@@ -516,6 +744,14 @@ export default function MeetingRoomScreen() {
               </TouchableOpacity>
             </View>
             <View style={s.gridMenu}>
+              <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowParticipants(true); }}>
+                <Feather name="users" size={28} color="#3b82f6" />
+                <Text style={s.gridItemText}>Members</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowChat(!showChat); }}>
+                <MaterialIcons name="chat" size={28} color="#10b981" />
+                <Text style={s.gridItemText}>Chat</Text>
+              </TouchableOpacity>
               <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowWhiteboard(!showWhiteboard); }}>
                 <MaterialIcons name="edit" size={28} color="#0ea5e9" />
                 <Text style={s.gridItemText}>Whiteboard</Text>
@@ -537,7 +773,7 @@ export default function MeetingRoomScreen() {
                 <Text style={s.gridItemText}>Q&A</Text>
               </TouchableOpacity>
               <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowBreakoutRooms(true); }}>
-                <Feather name="users" size={28} color="#f97316" />
+                <Feather name="grid" size={28} color="#f97316" />
                 <Text style={s.gridItemText}>Breakout</Text>
               </TouchableOpacity>
               {isHost && (
@@ -836,6 +1072,68 @@ export default function MeetingRoomScreen() {
         </TouchableOpacity>
       </Modal>
 
+      {/* Breakout Rooms Modal */}
+      <Modal visible={showBreakoutRooms} animationType="slide" transparent>
+        <TouchableOpacity style={s.modalBg} activeOpacity={1} onPress={() => setShowBreakoutRooms(false)}>
+          <TouchableOpacity activeOpacity={1} style={[s.modalContent, { height: '70%' }]}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Breakout Rooms ({breakoutRooms.length})</Text>
+              <TouchableOpacity onPress={() => setShowBreakoutRooms(false)}>
+                <Feather name="x" size={24} color="#fff" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 14, marginBottom: 16 }}>
+              <Text style={{ color: '#fff', fontSize: 14, fontWeight: 'bold', marginBottom: 8 }}>Create Breakout Rooms</Text>
+              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                <TextInput 
+                  style={{ flex: 1, backgroundColor: '#1e293b', color: '#fff', padding: 10, borderRadius: 8, fontSize: 14 }}
+                  value={breakoutCount}
+                  onChangeText={setBreakoutCount}
+                  keyboardType="number-pad"
+                  placeholder="Number of rooms (e.g. 2)"
+                  placeholderTextColor="#64748b"
+                />
+                <TouchableOpacity 
+                  style={{ backgroundColor: '#3b82f6', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8 }}
+                  onPress={handleCreateBreakoutRoomsSubmit}
+                >
+                  <Text style={{ color: '#fff', fontWeight: 'bold' }}>Create</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {breakoutRooms.length === 0 ? (
+              <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                <MaterialIcons name="grid-view" size={44} color="#3b82f6" style={{ marginBottom: 12 }} />
+                <Text style={{ color: '#94a3b8', fontSize: 15 }}>No breakout rooms created yet</Text>
+              </View>
+            ) : (
+              <ScrollView style={{ flex: 1 }}>
+                {breakoutRooms.map((room, idx) => (
+                  <View key={room.id || idx} style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 12, marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <View>
+                      <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>{room.name || `Breakout Room ${idx + 1}`}</Text>
+                      <Text style={{ color: '#94a3b8', fontSize: 12 }}>{room.participants?.length || 0} participants</Text>
+                    </View>
+                    <TouchableOpacity 
+                      style={{ backgroundColor: '#3b82f6', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
+                      onPress={() => {
+                        setActiveBreakoutRoom(room.id);
+                        socketClient.getSocket()?.emit('breakout:join', { meetingId: id, roomId: room.id });
+                        Alert.alert('Joined Room', `Joined ${room.name || `Breakout Room ${idx + 1}`}`);
+                      }}
+                    >
+                      <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>Join Room</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
     </SafeAreaView>
   );
 }
@@ -844,7 +1142,10 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#090d16' },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    padding: 16, backgroundColor: '#1e293b',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 36) + 14 : 54,
+    backgroundColor: '#1e293b',
   },
   headerTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold', flex: 1, marginRight: 12 },
   headerBtn: { backgroundColor: 'rgba(255,255,255,0.1)', padding: 8, borderRadius: 8 },

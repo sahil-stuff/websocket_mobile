@@ -58,15 +58,19 @@ export const fetchMessages = createAsyncThunk(
 
 export const sendMessage = createAsyncThunk(
   'chat/sendMessage',
-  async (messageData: { chatId: string; content: string; replyTo?: string; fileUrl?: string; mediaUrl?: string; type?: string }, { rejectWithValue }) => {
+  async (messageData: { chatId: string; content?: string; replyTo?: string; fileUrl?: string; mediaUrl?: string; type?: string; attachments?: any[] }, { rejectWithValue }) => {
     try {
-      // Ensure we pass mediaUrl to backend since it expects mediaUrl, not fileUrl
+      const file = messageData.mediaUrl || messageData.fileUrl;
       const payload = {
-        ...messageData,
-        mediaUrl: messageData.mediaUrl || messageData.fileUrl,
+        chatId: messageData.chatId,
+        content: messageData.content || '',
+        replyTo: messageData.replyTo,
+        type: messageData.type || (file ? 'image' : 'text'),
+        mediaUrl: file,
+        attachments: messageData.attachments || (file ? [{ url: file, type: messageData.type || 'image' }] : undefined)
       };
       const response = await axiosClient.post(ENDPOINTS.CHAT.SEND, payload);
-      return response.data.data;
+      return response.data.data?.message || response.data.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to send message');
     }

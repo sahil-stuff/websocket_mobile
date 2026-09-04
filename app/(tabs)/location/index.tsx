@@ -13,29 +13,26 @@ import * as Location from 'expo-location';
 
 const { width } = Dimensions.get('window');
 
-const LAYER_FILTERS = [
-  { label: 'All', icon: 'layers', color: '#ffffff', activeBg: '#1d4ed8' },
-  { label: 'Users', icon: 'group', color: '#3b82f6', activeBg: 'transparent' },
-  { label: 'Events', icon: 'event', color: '#22c55e', activeBg: 'transparent' },
-  { label: 'Dating', icon: 'favorite', color: '#ec4899', activeBg: 'transparent' },
-  { label: 'Business', icon: 'storefront', color: '#f59e0b', activeBg: 'transparent' },
-];
+import { LAYER_FILTERS, useMapLayers } from '../../../src/hooks/map/useMapLayers';
+import { useMapState } from '../../../src/hooks/map/useMapState';
+import { useMapData } from '../../../src/hooks/map/useMapData';
+import { useRealTime } from '../../../src/hooks/map/useRealTime';
+import { GhostModeBanner } from '../../../src/components/map/GhostModeBanner';
+import { axiosClient } from '../../../src/core/api/axiosClient';
+import { ENDPOINTS } from '../../../src/core/api/endpoints';
 
 export default function LocationHubScreen() {
   const router = useRouter();
-  const [activeLayer, setActiveLayer] = useState('All');
-  const [markers, setMarkers] = useState<any[]>([]);
+  const { region, setRegion, currentLocation, handleCenterLocation } = useMapState();
+  const { activeLayer, setActiveLayer, getMarkerColor } = useMapLayers();
+  const { markers, setMarkers, loading: mapLoading } = useMapData(region, activeLayer);
   const [loading, setLoading] = useState(false);
-  const [selectedCard, setSelectedCard] = useState<any>(null);
+  const { discoveryResults, activityFeed } = useRealTime(setMarkers, setLoading);
   
-  // New State for Agent 5 Features
-  const [currentLocation, setCurrentLocation] = useState<{latitude: number, longitude: number} | null>(null);
+  const [selectedCard, setSelectedCard] = useState<any>(null);
   const [routeCoords, setRouteCoords] = useState<[number, number][]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [discoveryResults, setDiscoveryResults] = useState<any[]>([]);
   const [isFabOpen, setIsFabOpen] = useState(false);
-
-  // Autocomplete & Navigation State
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -44,54 +41,6 @@ export default function LocationHubScreen() {
   const [showRouteSheet, setShowRouteSheet] = useState(false);
   const [routeProfile, setRouteProfile] = useState<'driving' | 'walking' | 'cycling'>('driving');
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
-
-  // Live Activity Feed State
-  const [activityFeed, setActivityFeed] = useState<{ id: number; emoji: string; text: string; time: string }[]>([]);
-  const activityIdRef = useRef(0);
-
-  // Default region (fallback)
-  const [region, setRegion] = useState({
-    latitude: 37.7749,
-    longitude: -122.4194,
-    latitudeDelta: 0.0922,
-    longitudeDelta: 0.0421,
-  });
-
-  const fetchMapData = async () => {
-    try {
-      setLoading(true);
-      const layerParam = activeLayer === 'All' ? 'all' : activeLayer.toLowerCase();
-      const res = await locationApi.getNearby({ 
-        lat: region.latitude, 
-        lng: region.longitude, 
-        radius: 10000, 
-        layers: layerParam 
-      });
-      
-      const data = res.data || res || [];
-      if (Array.isArray(data)) {
-        const apiMarkers = data.map((item: any, i: number) => ({
-          id: item._id || item.id || i.toString(),
-          latitude: item.location?.coordinates?.[1] || item.lat || (region.latitude + (Math.random() * 0.02 - 0.01)),
-          longitude: item.location?.coordinates?.[0] || item.lng || (region.longitude + (Math.random() * 0.02 - 0.01)),
-          title: item.name || item.username || item.title || 'Unknown',
-          subtitle: item.description || item.bio || 'Tap to view details',
-          type: item.type || item.layer || 'user',
-          status: item.status || 'offline',
-          avatar: item.avatar || null,
-        }));
-        setMarkers(apiMarkers);
-      }
-    } catch (err) {
-      console.error('Error fetching map data', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchMapData();
-  }, [activeLayer]);
 
   useEffect(() => {
     const loadRecentSearches = async () => {
@@ -106,142 +55,6 @@ export default function LocationHubScreen() {
     };
     loadRecentSearches();
   }, []);
-
-  useEffect(() => {
-    let locationSubscription: Location.LocationSubscription | null = null;
-
-    (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        console.warn('Permission to access location was denied');
-        return;
-      }
-
-      try {
-        // Force an immediate fetch. Emulators often fail getCurrentPositionAsync, so we use getLastKnownPositionAsync as fallback
-        let initialLocation = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
-        
-        if (!initialLocation) {
-          initialLocation = await Location.getLastKnownPositionAsync();
-        }
-
-        if (initialLocation) {
-          const initialCoords = { latitude: initialLocation.coords.latitude, longitude: initialLocation.coords.longitude };
-          setCurrentLocation(initialCoords);
-          setRegion(r => ({ ...r, ...initialCoords }));
-        }
-
-        // Now set up the watcher for future movements
-        locationSubscription = await Location.watchPositionAsync(
-          {
-            accuracy: Location.Accuracy.Balanced,
-            timeInterval: 10000,
-            distanceInterval: 10,
-          },
-          async (location) => {
-            const coords = { latitude: location.coords.latitude, longitude: location.coords.longitude };
-            
-            // We use functional state update to avoid stale closures
-            setCurrentLocation((prev) => {
-              if (!prev) {
-                setRegion(r => ({ ...r, ...coords }));
-              }
-              return coords;
-            });
-
-            const payload = {
-              location: { lat: coords.latitude, lng: coords.longitude },
-              accuracy: location.coords.accuracy,
-              timestamp: new Date().toISOString()
-            };
-            
-            socketClient.getSocket()?.emit('location:update', payload);
-            
-            await axiosClient.post(ENDPOINTS.LOCATION.UPDATE, {
-              coordinates: coords,
-              accuracy: location.coords.accuracy
-            }).catch(() => {});
-          }
-        );
-      } catch (error) {
-        console.log('[Location Watch Error]', error);
-        // Alert.alert('GPS Error', 'Unable to start location tracking.');
-      }
-    })();
-
-    return () => {
-      if (locationSubscription) {
-        locationSubscription.remove();
-      }
-    };
-  }, []);
-
-  // Socket Listeners for Discovery & Live Users
-  useEffect(() => {
-    const socket = socketClient.getSocket();
-    if (!socket) return;
-
-    const handleUserLocationUpdate = (data: any) => {
-      setMarkers(prev => {
-        const existing = prev.find(m => m.id === data.userId);
-        if (existing) {
-          return prev.map(m => m.id === data.userId ? { ...m, latitude: data.latitude, longitude: data.longitude } : m);
-        }
-        return prev;
-      });
-    };
-
-    const handleDiscoveryResults = (data: any) => {
-      setLoading(false);
-      setDiscoveryResults(data.users || data.events || data.voiceRooms || []);
-      if (data.users?.length > 0) {
-        Alert.alert('Discovery', `Found ${data.users.length} users nearby!`);
-      } else {
-        Alert.alert('Discovery', 'No new entities found nearby.');
-      }
-    };
-
-    socket.on('user:location-update', handleUserLocationUpdate);
-    socket.on('discovery:results', handleDiscoveryResults);
-
-    // Live activity listeners
-    const handleNearbyEvent = (data: any) => {
-      const id = activityIdRef.current++;
-      setActivityFeed(prev => [{ id, emoji: '🎉', text: `New event: ${data.title || 'Happening'} nearby`, time: 'Just now' }, ...prev].slice(0, 10));
-    };
-    const handleVoiceRoomCreated = (data: any) => {
-      const id = activityIdRef.current++;
-      setActivityFeed(prev => [{ id, emoji: '🎤', text: `${data.hostName || 'Someone'} started a Voice Room`, time: 'Just now' }, ...prev].slice(0, 10));
-    };
-    const handleFriendNearby = (data: any) => {
-      const id = activityIdRef.current++;
-      setActivityFeed(prev => [{ id, emoji: '👋', text: `${data.name || 'A friend'} is nearby`, time: 'Just now' }, ...prev].slice(0, 10));
-    };
-
-    socket.on('events:nearby', handleNearbyEvent);
-    socket.on('voice-room:created', handleVoiceRoomCreated);
-    socket.on('friend:nearby', handleFriendNearby);
-
-    return () => {
-      socket.off('user:location-update', handleUserLocationUpdate);
-      socket.off('discovery:results', handleDiscoveryResults);
-      socket.off('events:nearby', handleNearbyEvent);
-      socket.off('voice-room:created', handleVoiceRoomCreated);
-      socket.off('friend:nearby', handleFriendNearby);
-    };
-  }, []);
-
-  const handleCenterLocation = () => {
-    if (currentLocation) {
-      setRegion({
-        ...region,
-        latitude: currentLocation.latitude,
-        longitude: currentLocation.longitude,
-      });
-    } else {
-      Alert.alert('GPS Unavailable', 'Could not detect location. Make sure it is enabled.');
-    }
-  };
 
   const onSearchTextChange = (text: string) => {
     setSearchQuery(text);
@@ -410,15 +223,7 @@ export default function LocationHubScreen() {
     });
   };
 
-  const getMarkerColor = (type: string) => {
-    switch (type) {
-      case 'event': return '#22c55e';
-      case 'dating': return '#ec4899';
-      case 'business': return '#f59e0b';
-      case 'user': 
-      default: return '#3b82f6';
-    }
-  };
+  // getMarkerColor is provided by useMapLayers
 
   return (
     <SafeAreaView style={[s.root, { paddingBottom: 80 }]}>
@@ -432,6 +237,7 @@ export default function LocationHubScreen() {
       />
 
       <SafeAreaView style={s.topOverlay}>
+        <GhostModeBanner />
         {/* Search Bar */}
         <View style={s.searchWrapper}>
           <View style={s.searchContainer}>

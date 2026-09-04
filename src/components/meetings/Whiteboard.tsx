@@ -120,13 +120,20 @@ export default function Whiteboard({
       }
     };
 
+    const handleConnect = () => setIsConnected(true);
+    const handleDisconnect = () => setIsConnected(false);
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
     socket.on('whiteboard:user-joined', handleUserJoined);
     socket.on('whiteboard:user-left', handleUserLeft);
     socket.on('whiteboard:remote-draw', handleRemoteDraw);
     socket.on('whiteboard:remote-clear', handleRemoteClear);
     socket.on('whiteboard:session-ended', handleSessionEnded);
 
-    setIsConnected(true);
+    if (socket.connected) {
+      setIsConnected(true);
+    }
 
     return () => {
       socket.off('whiteboard:user-joined', handleUserJoined);

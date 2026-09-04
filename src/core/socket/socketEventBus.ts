@@ -122,6 +122,10 @@ export function registerSocketEventBus(store: Store): void {
     store.dispatch({ type: 'calls/callAnswer', payload: data });
   });
 
+  socket.on('call:ring', (data) => {
+    store.dispatch({ type: 'calls/callRing', payload: data });
+  });
+
   socket.on('call:ice-candidate', (data) => {
     store.dispatch({ type: 'calls/iceCandidate', payload: data });
   });

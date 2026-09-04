@@ -28,7 +28,7 @@ export const datingApi = {
     return res.data;
   },
   swipe: async (profileId: string, action: 'like' | 'pass' | 'superlike') => {
-    const res = await axiosClient.post(ENDPOINTS.DATING.SWIPE, { profileId, action });
+    const res = await axiosClient.post(ENDPOINTS.DATING.SWIPE(profileId, action));
     return res.data;
   },
   getMatches: async () => {

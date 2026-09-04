@@ -248,16 +248,28 @@ export default function CreateStoryScreen() {
         } as any);
       }
 
+      const mainTextObj = overlays.find(o => o.type === 'text');
+      const mainText = mainTextObj ? mainTextObj.content : '';
+
+      formData.append('caption', mainText);
+      formData.append('content', mainText);
+      formData.append('backgroundColor', bgMode === 'canvas' ? CANVAS_COLORS[canvasColorIndex] : '#000000');
+      formData.append('textColor', mainTextObj?.color || '#FFFFFF');
+      formData.append('privacy', privacy);
+      formData.append('type', bgMode === 'canvas' ? 'text' : 'image');
+
+      const musicOverlay = overlays.find(o => o.type === 'music');
+      if (musicOverlay) {
+        formData.append('music', JSON.stringify({ title: musicOverlay.content, url: musicOverlay.url }));
+      }
+
       const payload = {
         overlays,
         drawingPaths,
         filter: bgMode === 'image' ? FILTERS[activeFilterIndex].name : 'None',
         canvasColor: bgMode === 'canvas' ? CANVAS_COLORS[canvasColorIndex] : null
       };
-
       formData.append('overlays', JSON.stringify(payload));
-      formData.append('privacy', privacy);
-      formData.append('type', bgMode === 'canvas' ? 'text' : 'image');
 
       await axiosClient.post(ENDPOINTS.STORIES?.CREATE || '/stories', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }

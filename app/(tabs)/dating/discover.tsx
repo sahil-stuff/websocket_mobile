@@ -9,6 +9,7 @@ import type { UnknownAction } from 'redux';
 import type { DatingProfile } from '../../../src/features/dating/datingSlice';
 import { theme } from '../../../src/theme/tokens';
 import MatchModal from '../../../src/components/dating/MatchModal';
+import { socketClient } from '../../../src/core/socket/socketClient';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = SCREEN_WIDTH - 48;
@@ -135,23 +136,28 @@ export default function DatingDiscoverScreen() {
     }
   }, [dispatch, discoveryFeed.length, isLoading]);
 
+  useEffect(() => {
+    const socket = socketClient.getSocket();
+    if (!socket) return;
+    
+    const handleMatchFound = (matchData: any) => {
+      const otherProfile = matchData?.datingProfiles?.[0] || matchData;
+      if (otherProfile) {
+        setMatchedProfile(otherProfile);
+        setShowMatchModal(true);
+        dispatch(newMatchReceived({ match: matchData }) as unknown as UnknownAction);
+      }
+    };
+
+    socket.on('dating:match-found', handleMatchFound);
+    return () => {
+      socket.off('dating:match-found', handleMatchFound);
+    };
+  }, [dispatch]);
+
   const handleSwipe = (profile: DatingProfile, action: 'like' | 'pass') => {
     dispatch(swipeProfile({ profileId: profile._id, action }) as unknown as UnknownAction);
     dispatch(removeProfileFromFeed(profile._id) as unknown as UnknownAction);
-
-    if (action === 'like' && Math.random() > 0.7) {
-      setMatchedProfile(profile);
-      setShowMatchModal(true);
-      dispatch(newMatchReceived({
-        match: {
-          _id: Date.now().toString(),
-          datingProfiles: [profile],
-          matchedAt: new Date().toISOString(),
-          compatibilityScore: 85,
-        }
-      }) as unknown as UnknownAction);
-    }
-
     setCurrentIndex(prev => prev + 1);
   };
 

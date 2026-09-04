@@ -1,10 +1,11 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, Alert, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, Alert, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../../../src/store';
 import { fetchMessages, sendMessage, messageDeleted, reactionUpdated, messageReceived, userTyping } from '../../../src/features/chat/chatSlice';
+import { sendGroupMessage } from '../../../src/features/groups/groupSlice';
 import MessageActionMenu from '../../../src/components/chat/MessageActionMenu';
 import ChatProfilePanel from '../../../src/components/chat/ChatProfilePanel';
 import { SOCKET_SERVER_URL, ENDPOINTS } from '../../../src/core/api/endpoints';
@@ -25,8 +26,21 @@ export default function DirectChatWindowScreen() {
   const [forwardingMessage, setForwardingMessage] = useState<any>(null);
   const [isProfilePanelVisible, setProfilePanelVisible] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const flatListRef = useRef<FlatList>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleJumpToMessage = (targetId: string) => {
+    if (!targetId || !reversedMessages.length) return;
+    const idx = reversedMessages.findIndex(m => m._id === targetId || (m as any).id === targetId);
+    if (idx !== -1 && flatListRef.current) {
+      try {
+        flatListRef.current.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
+      } catch (e) {
+        console.warn('Scroll to index failed:', e);
+      }
+    }
+  };
   const { messagesByChat, conversations, typingStatus } = useSelector((state: RootState) => state.chat);
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const { onlineUsers = {} } = useSelector((state: RootState) => state.presence as any);
@@ -120,11 +134,20 @@ export default function DirectChatWindowScreen() {
     if (!inputContent.trim()) return;
     emitTyping(false);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    dispatch(sendMessage({ 
-      chatId: chatId as string, 
-      content: inputContent.trim(),
-      replyTo: replyingToMessage?._id 
-    }));
+    
+    const isGroup = currentChat?.isGroup || currentChat?.type === 'group' || currentChat?.type === 'community';
+    if (isGroup) {
+      dispatch(sendGroupMessage({ 
+        groupId: chatId as string, 
+        content: inputContent.trim() 
+      }));
+    } else {
+      dispatch(sendMessage({ 
+        chatId: chatId as string, 
+        content: inputContent.trim(),
+        replyTo: replyingToMessage?._id 
+      }));
+    }
     setInputContent('');
     setReplyingToMessage(null);
   };
@@ -243,13 +266,13 @@ export default function DirectChatWindowScreen() {
         {/* Call & Info Action Shortcuts */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <TouchableOpacity
-            onPress={() => router.push(`/call/${chatId}?type=audio&chatName=${encodeURIComponent(otherUser?.name || 'User')}` as any)}
+            onPress={() => router.push(`/call/${chatId}?type=audio&mode=initiate&recipientId=${otherUser?._id}&chatName=${encodeURIComponent(otherUser?.name || 'User')}` as any)}
             style={{ padding: 8 }}
           >
             <MaterialIcons name="local-phone" size={24} color="#3b82f6" />
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => router.push(`/call/${chatId}?type=video&chatName=${encodeURIComponent(otherUser?.name || 'User')}` as any)}
+            onPress={() => router.push(`/call/${chatId}?type=video&mode=initiate&recipientId=${otherUser?._id}&chatName=${encodeURIComponent(otherUser?.name || 'User')}` as any)}
             style={{ padding: 8 }}
           >
             <MaterialIcons name="videocam" size={26} color="#3b82f6" />
@@ -360,15 +383,20 @@ export default function DirectChatWindowScreen() {
                   }}
                 >
                   {item.replyTo && (
-                    <View style={{
-                      backgroundColor: 'rgba(0,0,0,0.15)', padding: 8, borderRadius: 8, marginBottom: 8,
-                      borderLeftWidth: 3, borderLeftColor: '#f8fafc'
-                    }}>
+                    <TouchableOpacity 
+                      style={{
+                        backgroundColor: 'rgba(0,0,0,0.15)', padding: 8, borderRadius: 8, marginBottom: 8,
+                        borderLeftWidth: 3, borderLeftColor: '#f8fafc'
+                      }}
+                      onPress={() => handleJumpToMessage(typeof item.replyTo === 'object' ? (item.replyTo._id || item.replyTo.id) : item.replyTo)}
+                    >
                       <Text style={{ color: '#e2e8f0', fontSize: 11, fontWeight: 'bold', marginBottom: 2 }}>
                         {item.replyTo.sender === currentUser?._id ? 'You' : otherUser?.name || 'User'}
                       </Text>
-                      <Text style={{ color: '#cbd5e1', fontSize: 12 }} numberOfLines={1}>{item.replyTo.content}</Text>
-                    </View>
+                      <Text style={{ color: '#cbd5e1', fontSize: 12 }} numberOfLines={1}>
+                        {item.replyTo.content || 'Quoted Message'}
+                      </Text>
+                    </TouchableOpacity>
                   )}
                   <Text style={{ color: '#f8fafc', fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
                   
@@ -506,7 +534,7 @@ export default function DirectChatWindowScreen() {
             }}
           />
 
-          <TouchableOpacity style={{ padding: 8 }}>
+          <TouchableOpacity style={{ padding: 8 }} onPress={() => setShowEmojiPicker(!showEmojiPicker)}>
             <Text style={{ fontSize: 20 }}>😊</Text>
           </TouchableOpacity>
 
@@ -530,6 +558,25 @@ export default function DirectChatWindowScreen() {
             <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 18 }}>↑</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Emoji Tray */}
+        {showEmojiPicker && (
+          <View style={{ backgroundColor: '#0f172a', padding: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+              {['😊','😂','❤️','👍','🔥','😍','😭','🙏','🎉','💯','🚀','😎','💩','🤡','🥳','✨','🙌','⭐','👀','🏻'].map((emoji, index) => (
+                <TouchableOpacity 
+                  key={index} 
+                  style={{ padding: 8, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12 }}
+                  onPress={() => {
+                    setInputContent(prev => prev + emoji);
+                  }}
+                >
+                  <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
         </>
       )}
       
@@ -550,14 +597,36 @@ export default function DirectChatWindowScreen() {
               inputRef.current?.focus();
             }, 100);
           } else if (action === 'copy') {
-            await Clipboard.setStringAsync(msg.content);
+            await Clipboard.setStringAsync(msg.content || '');
             Alert.alert('Copied', 'Message copied to clipboard');
-          } else if (action === 'delete') {
+          } else if (action === 'star') {
             try {
-              await axiosClient.delete(ENDPOINTS.CHAT.DELETE(msg._id));
+              await axiosClient.post(`/messages/${msg._id}/star`);
+              Alert.alert('Starred', 'Message starred successfully.');
+            } catch (error) {
+              console.error('Failed to star message:', error);
+            }
+          } else if (action === 'delete_me' || action === 'delete') {
+            try {
+              await axiosClient.delete(`/messages/${msg._id}/delete-for-me`);
               dispatch(messageDeleted({ messageId: msg._id, chatId: chatId as string }));
             } catch (error) {
-              console.error('Failed to delete message:', error);
+              console.error('Failed to delete message for me:', error);
+            }
+          } else if (action === 'delete_everyone') {
+            try {
+              await axiosClient.delete(`/messages/${msg._id}/delete-for-everyone`);
+              dispatch(messageDeleted({ messageId: msg._id, chatId: chatId as string }));
+            } catch (error) {
+              console.error('Failed to delete message for everyone:', error);
+            }
+          } else if (action === 'clear_chat') {
+            try {
+              await axiosClient.delete(`/chats/${chatId}/clear`);
+              dispatch(fetchMessages(chatId as string));
+              Alert.alert('Cleared', 'Chat cleared successfully.');
+            } catch (error) {
+              console.error('Failed to clear chat:', error);
             }
           } else if (action === 'forward') {
             setForwardingMessage(msg);

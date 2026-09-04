@@ -25,20 +25,14 @@ const getApiBaseUrl = (): string => {
     return '/api';
   }
 
-  const baseUrl = extra.apiBaseUrl || process.env.EXPO_PUBLIC_API_BASE_URL;
+  const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL || extra.apiBaseUrl;
 
-  // On physical device or standalone APK build, default to Render URL if env is localhost/10.0.2.2
-  if (Constants.isDevice) {
-    if (!baseUrl || baseUrl.includes('localhost') || baseUrl.includes('10.0.2.2')) {
-      return RENDER_API_URL;
-    }
+  if (envUrl && !envUrl.includes('localhost') && !envUrl.includes('10.0.2.2')) {
+    return envUrl;
   }
 
-  if (isAndroidEmulator && baseUrl?.includes('localhost')) {
-    return baseUrl.replace('localhost', '10.0.2.2');
-  }
-
-  return baseUrl || RENDER_API_URL;
+  // Default to live Render backend for Android Emulator & Physical Devices
+  return RENDER_API_URL;
 };
 
 const getSocketServerUrl = (): string => {
@@ -50,19 +44,13 @@ const getSocketServerUrl = (): string => {
     return '';
   }
 
-  const socketUrl = extra.socketServerUrl || process.env.EXPO_PUBLIC_SOCKET_SERVER_URL;
+  const envUrl = process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || extra.socketServerUrl;
 
-  if (Constants.isDevice) {
-    if (!socketUrl || socketUrl.includes('localhost') || socketUrl.includes('10.0.2.2')) {
-      return RENDER_SOCKET_URL;
-    }
+  if (envUrl && !envUrl.includes('localhost') && !envUrl.includes('10.0.2.2')) {
+    return envUrl;
   }
 
-  if (isAndroidEmulator && socketUrl?.includes('localhost')) {
-    return socketUrl.replace('localhost', '10.0.2.2');
-  }
-
-  return socketUrl || RENDER_SOCKET_URL;
+  return RENDER_SOCKET_URL;
 };
 
 export const API_BASE_URL = getApiBaseUrl();
@@ -210,6 +198,7 @@ export const ENDPOINTS = {
     BY_CODE: (code: string) => `/meetings/by-code/${code}`,
     WAITING_ROOM_APPROVE: (id: string, userId: string) => `/meetings/${id}/waiting-room/approve/${userId}`,
     ACCEPT_INVITE: (id: string) => `/meetings/invitations/${id}/accept`,
+    BREAKOUT_ROOMS: (id: string) => `/meetings/${id}/breakout-rooms`,
   },
   VLOGS: {
     FEED: '/vlogs',

@@ -19,12 +19,16 @@ export default function CallScreen() {
     chatName?: string;
     avatarUrl?: string;
     isVoiceChannel?: string;
+    mode?: string;
+    recipientId?: string;
   }>();
   const id = params.id;
   const type = params.type || 'video';
   const chatName = params.chatName || 'Unknown';
   const avatarUrl = params.avatarUrl;
   const isVoiceChannel = params.isVoiceChannel;
+  const mode = params.mode;
+  const recipientId = params.recipientId;
   const router = useRouter();
   const currentUser = useSelector((state: RootState) => state.auth.user);
 
@@ -36,6 +40,7 @@ export default function CallScreen() {
     isMuted,
     isVideoOff,
     isSpeakerOn,
+    initiateCall,
     joinCall,
     leaveCall,
     toggleMute,
@@ -44,12 +49,16 @@ export default function CallScreen() {
     switchCamera,
   } = useCallManager(id, type, isVoiceChannel === 'true');
 
-  // Auto-join incoming call
+  // Auto-initiate or auto-join call
   useEffect(() => {
-    if (id && callStatus === 'idle') {
-      joinCall(id);
+    if (callStatus === 'idle') {
+      if (mode === 'initiate' && recipientId) {
+        initiateCall(recipientId, type, id).catch(() => {});
+      } else if (id) {
+        joinCall(id).catch(() => {});
+      }
     }
-  }, [id, callStatus]);
+  }, [id, callStatus, mode, recipientId]);
 
   // Navigate back when call ends/fails
   useEffect(() => {

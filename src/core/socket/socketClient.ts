@@ -1,9 +1,18 @@
 import { io, Socket } from 'socket.io-client';
 import { SOCKET_SERVER_URL } from '../api/endpoints';
 
+interface QueuedMessage {
+  event: string;
+  data: unknown;
+  timestamp: number;
+}
+
 class SocketClient {
   private socket: Socket | null = null;
   private token: string | null = null;
+  private heartbeatInterval: NodeJS.Timeout | null = null;
+  private messageQueue: QueuedMessage[] = [];
+  private readonly QUEUE_TIMEOUT_MS = 5000;
 
   public connect(token: string): Socket {
     if (this.socket && this.token === token && this.socket.connected) {
@@ -27,10 +36,13 @@ class SocketClient {
 
     this.socket.on('connect', () => {
       console.log('[SocketClient] Connected successfully. ID:', this.socket?.id);
+      this.startHeartbeat();
+      this.processQueue();
     });
 
     this.socket.on('disconnect', (reason) => {
       console.warn('[SocketClient] Disconnected. Reason:', reason);
+      this.stopHeartbeat();
     });
 
     this.socket.on('connect_error', (error) => {
@@ -46,18 +58,59 @@ class SocketClient {
 
   public disconnect(): void {
     if (this.socket) {
+      this.stopHeartbeat();
       this.socket.disconnect();
       this.socket = null;
       this.token = null;
+      this.messageQueue = [];
       console.log('[SocketClient] Socket disconnected and cleared.');
     }
+  }
+
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    // Emit heartbeat every 30 seconds
+    this.heartbeatInterval = setInterval(() => {
+      if (this.socket && this.socket.connected) {
+        this.socket.emit('presence:heartbeat');
+      }
+    }, 30000);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+      this.heartbeatInterval = null;
+    }
+  }
+
+  private processQueue(): void {
+    const now = Date.now();
+    // Filter out expired messages and emit valid ones
+    this.messageQueue = this.messageQueue.filter(msg => {
+      if (now - msg.timestamp <= this.QUEUE_TIMEOUT_MS) {
+        this.socket?.emit(msg.event, msg.data);
+        return false; // Remove from queue since it's sent
+      }
+      return false; // Remove expired message
+    });
   }
 
   public emit(event: string, data?: unknown): void {
     if (this.socket && this.socket.connected) {
       this.socket.emit(event, data);
     } else {
-      console.warn(`[SocketClient] Cannot emit "${event}". Socket not connected.`);
+      console.warn(`[SocketClient] Socket not connected. Queueing event: "${event}".`);
+      // Add to offline queue
+      this.messageQueue.push({
+        event,
+        data,
+        timestamp: Date.now()
+      });
+      
+      // Clean up old messages in queue immediately so it doesn't grow indefinitely
+      const now = Date.now();
+      this.messageQueue = this.messageQueue.filter(msg => now - msg.timestamp <= this.QUEUE_TIMEOUT_MS);
     }
   }
 }

@@ -2,18 +2,21 @@ import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, Modal, FlatList,
-  SafeAreaView, Platform, StatusBar, Alert, Image
+  SafeAreaView, Platform, StatusBar, Alert, Image, RefreshControl
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
-import { fetchFeed } from '../../src/features/post/postSlice';
+import { fetchFeed, toggleLike } from '../../src/features/post/postSlice';
 import { logout } from '../../src/features/auth/authSlice';
 import { removeSecureItem } from '../../src/core/storage/secureStore';
 import { socketClient } from '../../src/core/socket/socketClient';
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS, SOCKET_SERVER_URL } from '../../src/core/api/endpoints';
 import { usePresence } from '../../src/hooks/usePresence';
+import CommentsModal from '../../src/components/post/CommentsModal';
+import * as ImagePicker from 'expo-image-picker';
+import { uploadMedia } from '../../src/core/api/uploadMedia';
 
 const getMediaUrl = (url: string) => {
   if (!url) return '';
@@ -27,12 +30,78 @@ export default function HomeScreen() {
   const dispatch = useDispatch<any>();
   const authUser = useSelector((state: any) => state.auth.user);
   const { feed, isLoading: feedLoading } = useSelector((state: any) => state.post);
+  const unreadCount = useSelector((state: any) => state.notification?.unreadCount || 0);
 
+  const [refreshing, setRefreshing] = useState(false);
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
   const [showMoreDrawer, setShowMoreDrawer] = useState(false);
   const [showActiveUsersModal, setShowActiveUsersModal] = useState(false);
+  const [showCreatePostModal, setShowCreatePostModal] = useState(false);
+  const [selectedPostForComments, setSelectedPostForComments] = useState<any>(null);
+  const [selectedAvatarModalUrl, setSelectedAvatarModalUrl] = useState<string | null>(null);
+  const [postContent, setPostContent] = useState('');
+  const [postMediaUri, setPostMediaUri] = useState<string | null>(null);
+  const [isPosting, setIsPosting] = useState(false);
   const [storyGroups, setStoryGroups] = useState<any[]>([]);
   const { isOnline } = usePresence();
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        dispatch(fetchFeed()).unwrap().catch(() => {}),
+        fetchStories()
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handlePickPostMedia = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission Denied', 'Camera roll access needed');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.All,
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets && result.assets.length > 0) {
+      setPostMediaUri(result.assets[0].uri);
+    }
+  };
+
+  const handleCreatePost = async () => {
+    if (!postContent.trim() && !postMediaUri) return;
+    setIsPosting(true);
+    try {
+      let mediaUrl = null;
+      let mediaType = undefined;
+      
+      if (postMediaUri) {
+        const response = await uploadMedia(postMediaUri);
+        mediaUrl = response.fileUrl || response.url || response.filePath || response;
+        mediaType = postMediaUri.toLowerCase().endsWith('.mp4') || postMediaUri.toLowerCase().endsWith('.mov') ? 'video' : 'image';
+      }
+
+      await axiosClient.post(ENDPOINTS.POSTS.CREATE, {
+        content: postContent,
+        mediaUrl,
+        mediaType
+      });
+
+      setPostContent('');
+      setPostMediaUri(null);
+      setShowCreatePostModal(false);
+      dispatch(fetchFeed());
+      Alert.alert('Success', 'Post created successfully');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Failed to create post');
+    } finally {
+      setIsPosting(false);
+    }
+  };
 
   const fetchStories = async () => {
     try {
@@ -63,19 +132,63 @@ export default function HomeScreen() {
     React.useCallback(() => { fetchStories(); }, [])
   );
 
+  const onlineUsersMap = useSelector((state: any) => state.presence?.onlineUsers || {});
+
   useEffect(() => {
     dispatch(fetchFeed());
-    // Only fetch feed on mount; stories are handled by useFocusEffect above
+    
+    // Build active users list including self logged-in user
+    const loadActiveUsers = async () => {
+      const list: any[] = [];
+      if (authUser) {
+        list.push({
+          id: authUser._id,
+          name: `${authUser.name || 'You'} (You)`,
+          avatar: authUser.avatar,
+          status: 'online',
+          isSelf: true
+        });
+      }
+      try {
+        const res = await axiosClient.get(ENDPOINTS.FRIENDS.ALL);
+        const friends = res.data?.friends || res.data?.data || res.data || [];
+        if (Array.isArray(friends)) {
+          friends.forEach((f: any) => {
+            const friendUser = f.friend || f;
+            if (friendUser?._id && friendUser._id !== authUser?._id) {
+              const isFriendOnline = onlineUsersMap[friendUser._id] === 'online';
+              if (isFriendOnline) {
+                list.push({
+                  id: friendUser._id,
+                  name: friendUser.name || friendUser.username || 'Friend',
+                  avatar: friendUser.avatar,
+                  status: 'online'
+                });
+              }
+            }
+          });
+        }
+      } catch (err) {
+        console.error('Failed to fetch friends for active users list', err);
+      }
+      setActiveUsers(list);
+    };
+
+    loadActiveUsers();
+
     const socket = socketClient.getSocket();
     if (socket) {
-      socket.on('presence:update', (data: any) => {
-        if (Array.isArray(data)) setActiveUsers(data);
-      });
+      const onPresenceUpdate = () => { loadActiveUsers(); };
+      socket.on('presence:update', onPresenceUpdate);
+      socket.on('presence:friend-online', onPresenceUpdate);
+      socket.on('presence:friend-offline', onPresenceUpdate);
+      return () => {
+        socket.off('presence:update', onPresenceUpdate);
+        socket.off('presence:friend-online', onPresenceUpdate);
+        socket.off('presence:friend-offline', onPresenceUpdate);
+      };
     }
-    return () => {
-      if (socket) socket.off('presence:update');
-    };
-  }, [dispatch]);
+  }, [dispatch, authUser?._id, JSON.stringify(onlineUsersMap)]);
 
   const initials = (name: string) => name ? name.substring(0, 2).toUpperCase() : 'JB';
 
@@ -125,12 +238,18 @@ export default function HomeScreen() {
           </TouchableOpacity>
           <TouchableOpacity style={s.iconBtn} onPress={() => router.push('/(tabs)/notifications' as any)}>
             <MaterialIcons name="notifications-none" size={20} color="#94a3b8" />
-            <View style={s.notifDot} />
+            {unreadCount > 0 && <View style={s.notifDot} />}
           </TouchableOpacity>
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        contentContainerStyle={s.scroll} 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={['#3b82f6']} tintColor="#3b82f6" />
+        }
+      >
         {/* Search Bar */}
         <View style={s.searchBar}>
           <MaterialIcons name="search" size={18} color="#64748b" />
@@ -335,27 +454,55 @@ export default function HomeScreen() {
               <View style={[s.postCard, { marginBottom: 10 }]}>
                 <View style={s.postHead}>
                   <View style={s.userListLeft}>
-                    <View style={[s.smallAvatar, { backgroundColor: '#3b82f6' }]}>
-                      <Text style={s.smallAvatarText}>
-                        {post.author?.name ? initials(post.author.name) : 'U'}
-                      </Text>
-                    </View>
-                    <View>
+                    <TouchableOpacity 
+                      onPress={() => {
+                        const avatarPath = post.author?.avatar?.url || post.author?.avatar;
+                        if (avatarPath) setSelectedAvatarModalUrl(getMediaUrl(avatarPath));
+                      }}
+                    >
+                      <View style={[s.smallAvatar, { backgroundColor: '#3b82f6', overflow: 'hidden' }]}>
+                        {post.author?.avatar ? (
+                          <Image source={{ uri: getMediaUrl(post.author.avatar.url || post.author.avatar) }} style={{ width: '100%', height: '100%' }} />
+                        ) : (
+                          <Text style={s.smallAvatarText}>
+                            {post.author?.name ? initials(post.author.name) : 'U'}
+                          </Text>
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity 
+                      onPress={() => {
+                        const targetId = post.author?._id || post.author?.id;
+                        if (targetId) router.push(`/(tabs)/profile/${targetId}` as any);
+                      }}
+                    >
                       <Text style={s.userListName}>{post.author?.name || 'Unknown'}</Text>
                       <Text style={s.postTime}>{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</Text>
-                    </View>
+                    </TouchableOpacity>
                   </View>
                   <Feather name="more-horizontal" size={18} color="#475569" />
                 </View>
                 <Text style={s.postBody}>{post.content || ''}</Text>
                 <View style={s.postActions}>
-                  <TouchableOpacity style={s.postActionBtn}>
-                    <Feather name="heart" size={14} color="#64748b" />
-                    <Text style={s.postActionText}>{post.likes?.length || 0}</Text>
+                  <TouchableOpacity 
+                    style={s.postActionBtn}
+                    onPress={() => dispatch(toggleLike(post.id || post._id))}
+                  >
+                    <Feather 
+                      name="heart" 
+                      size={14} 
+                      color={post.likes?.includes(authUser?._id) || post.isLiked ? '#ef4444' : '#64748b'} 
+                    />
+                    <Text style={[s.postActionText, (post.likes?.includes(authUser?._id) || post.isLiked) && { color: '#ef4444' }]}>
+                      {post.likesCount ?? post.likes?.length ?? 0}
+                    </Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={s.postActionBtn}>
+                  <TouchableOpacity 
+                    style={s.postActionBtn}
+                    onPress={() => setSelectedPostForComments(post)}
+                  >
                     <Feather name="message-circle" size={14} color="#64748b" />
-                    <Text style={s.postActionText}>{post.comments?.length || 0}</Text>
+                    <Text style={s.postActionText}>{post.commentsCount ?? post.comments?.length ?? 0}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={s.postActionBtn}>
                     <Feather name="share-2" size={14} color="#64748b" />
@@ -371,11 +518,71 @@ export default function HomeScreen() {
       {/* Floating Create Post Button */}
       <TouchableOpacity 
         style={s.fab} 
-        onPress={() => router.push('/(tabs)/vlogging' as any)}
+        onPress={() => setShowCreatePostModal(true)}
       >
         <MaterialIcons name="add" size={18} color="#ffffff" />
         <Text style={s.fabText}>Create Post</Text>
       </TouchableOpacity>
+
+      {/* Large Avatar Circle Preview Modal */}
+      <Modal visible={!!selectedAvatarModalUrl} transparent animationType="fade" onRequestClose={() => setSelectedAvatarModalUrl(null)}>
+        <TouchableOpacity style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' }} activeOpacity={1} onPress={() => setSelectedAvatarModalUrl(null)}>
+          <View style={{ width: 260, height: 260, borderRadius: 130, borderWidth: 4, borderColor: '#3b82f6', overflow: 'hidden', backgroundColor: '#1e293b' }}>
+            {selectedAvatarModalUrl && (
+              <Image source={{ uri: selectedAvatarModalUrl }} style={{ width: '100%', height: '100%' }} />
+            )}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Create Post Modal */}
+      <Modal visible={showCreatePostModal} animationType="slide" transparent>
+        <View style={s.modalOverlay}>
+           <View style={s.modalCard}>
+              <View style={s.modalHeader}>
+                 <Text style={s.modalTitle}>Create Post</Text>
+                 <TouchableOpacity onPress={() => setShowCreatePostModal(false)}>
+                   <MaterialIcons name="close" size={20} color="#94a3b8" />
+                 </TouchableOpacity>
+              </View>
+              
+              <TextInput 
+                 style={{ backgroundColor: 'rgba(255,255,255,0.05)', color: '#fff', padding: 12, borderRadius: 12, height: 100, textAlignVertical: 'top' }}
+                 placeholder="What's on your mind?"
+                 placeholderTextColor="#64748b"
+                 multiline
+                 value={postContent}
+                 onChangeText={setPostContent}
+              />
+              
+              {postMediaUri && (
+                <View style={{ position: 'relative', marginTop: 10 }}>
+                  <Image source={{ uri: postMediaUri }} style={{ width: '100%', height: 200, borderRadius: 12, resizeMode: 'cover' }} />
+                  <TouchableOpacity 
+                    style={{ position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.5)', padding: 6, borderRadius: 16 }}
+                    onPress={() => setPostMediaUri(null)}
+                  >
+                     <MaterialIcons name="close" size={16} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+                 <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8 }} onPress={handlePickPostMedia}>
+                   <MaterialIcons name="image" size={24} color="#3b82f6" />
+                   <Text style={{ color: '#3b82f6', fontWeight: 'bold' }}>Photo/Video</Text>
+                 </TouchableOpacity>
+                 <TouchableOpacity 
+                    style={{ backgroundColor: '#3b82f6', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, opacity: isPosting ? 0.7 : 1 }}
+                    onPress={handleCreatePost}
+                    disabled={isPosting}
+                 >
+                    {isPosting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#fff', fontWeight: 'bold' }}>Post</Text>}
+                 </TouchableOpacity>
+              </View>
+           </View>
+        </View>
+      </Modal>
 
       {/* Active Users Modal */}
       <Modal visible={showActiveUsersModal} animationType="slide" transparent>
@@ -412,6 +619,14 @@ export default function HomeScreen() {
           </View>
         </View>
       </Modal>
+
+      {selectedPostForComments && (
+        <CommentsModal 
+          visible={!!selectedPostForComments} 
+          postId={selectedPostForComments.id || selectedPostForComments._id} 
+          onClose={() => setSelectedPostForComments(null)} 
+        />
+      )}
 
       {/* More Services Drawer */}
       <Modal visible={showMoreDrawer} animationType="slide" transparent>

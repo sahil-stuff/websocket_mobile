@@ -190,9 +190,23 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     };
 
     const handleJoined = (data: { callId: string }) => {
-      if (data.callId === callState.callId) {
+      if (isVoiceChannel && data.callId === callState.callId) {
         setCallState(prev => ({ ...prev, status: 'connected' }));
         startDurationTimer();
+      }
+    };
+
+    const handleCallAccepted = (data: { callId?: string }) => {
+      if (!isVoiceChannel) {
+        setCallState(prev => ({ ...prev, status: 'connected' }));
+        startDurationTimer();
+      }
+    };
+
+    const handleCallRejected = (data: { callId?: string; reason?: string }) => {
+      if (!isVoiceChannel) {
+        cleanup();
+        setCallState(prev => ({ ...prev, status: 'ended', error: data?.reason || 'Call declined' }));
       }
     };
 
@@ -254,6 +268,8 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     socket.on(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', handleIceCandidate);
     socket.on(isVoiceChannel ? 'channel:ended' : 'call:ended', handleCallEnded);
     socket.on(isVoiceChannel ? 'voice-channel:user-joined' : 'call:joined', handleJoined);
+    socket.on('call:accepted', handleCallAccepted);
+    socket.on('call:rejected', handleCallRejected);
     socket.on(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
     socket.on(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
 
@@ -268,6 +284,8 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       socket.off(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', handleIceCandidate);
       socket.off(isVoiceChannel ? 'channel:ended' : 'call:ended', handleCallEnded);
       socket.off(isVoiceChannel ? 'voice-channel:user-joined' : 'call:joined', handleJoined);
+      socket.off('call:accepted', handleCallAccepted);
+      socket.off('call:rejected', handleCallRejected);
       socket.off(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
       socket.off(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
     };
@@ -328,11 +346,11 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       if (localStream) setCallState(prev => ({ ...prev, localStream }));
 
       const res = await axiosClient.post(ENDPOINTS.CALLS.INITIATE, { recipientId, callType: type, chatId });
-      const newCallId = res.data.data?.callId || res.data.callId;
+      const newCallId = res.data.data?._id || res.data.data?.id || res.data.data?.callId || res.data?._id || res.data?.id || res.data?.callId;
       if (!newCallId) throw new Error('No call ID returned');
 
       setCallState(prev => ({ ...prev, callId: newCallId, status: 'ringing' }));
-      socket?.emit('call:join', { callId: newCallId });
+      socket?.emit('call:initiate', { recipientId, callType: type, chatId, callId: newCallId });
     } catch (error: any) {
       setCallState(prev => ({ ...prev, status: 'failed', error: error.message }));
       throw error;
@@ -352,8 +370,8 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         setCallState(prev => ({ ...prev, status: 'connected' }));
         startDurationTimer();
       } else {
-        socket?.emit('call:join', { callId: joinCallId });
-        setCallState(prev => ({ ...prev, status: 'ringing' }));
+        socket?.emit('call:accept', { callId: joinCallId });
+        setCallState(prev => ({ ...prev, status: 'connecting' }));
       }
     } catch (error: any) {
       setCallState(prev => ({ ...prev, status: 'failed', error: error.message }));

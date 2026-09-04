@@ -1,13 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Animated, TextInput } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Animated, TextInput, Alert } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { MaterialIcons } from '@expo/vector-icons';
 import { axiosClient } from '../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { ENDPOINTS, SOCKET_SERVER_URL } from '../../src/core/api/endpoints';
 
 const { width, height } = Dimensions.get('window');
 const STORY_DURATION = 5000;
+
+const getMediaUrl = (url: string) => {
+  if (!url) return '';
+  if (url.startsWith('http')) return url;
+  if (url.startsWith('/')) return `${SOCKET_SERVER_URL}${url}`;
+  return `${SOCKET_SERVER_URL}/${url}`;
+};
 
 export default function StoryViewerScreen() {
   const router = useRouter();
@@ -32,29 +40,54 @@ export default function StoryViewerScreen() {
   const loadStories = async () => {
     try {
       const response = await axiosClient.get(ENDPOINTS.STORIES.GET_ALL);
-      if (response.data.success) {
-        const storiesData = response.data.stories || [];
-        // Group stories by user (simplified for mock parity)
-        const groups: any[] = [];
-        storiesData.forEach((st: any) => {
-          let group = groups.find(g => g.user._id === st.user._id);
-          if (!group) {
-            group = { user: st.user, stories: [] };
-            groups.push(group);
-          }
-          group.stories.push(st);
-        });
+      const resData = response.data?.data?.stories || response.data?.stories || response.data?.data || response.data || [];
+      let rawStories: any[] = [];
+      if (Array.isArray(resData)) {
+        rawStories = resData;
+      } else if (typeof resData === 'object') {
+        const storiesList = resData.stories || resData.items || [];
+        const userSt = resData.userStories || resData.myStories || [];
+        const friendSt = resData.friendStories || resData.friendsStories || [];
+        rawStories = Array.isArray(storiesList) && storiesList.length > 0 ? storiesList : [...userSt, ...friendSt];
+      }
 
-        setStoryGroups(groups);
-
-        // Find initial user
-        if (initialUserId) {
-          const idx = groups.findIndex(g => g.user._id === initialUserId);
-          if (idx !== -1) setCurrentGroupIndex(idx);
+      const groups: any[] = [];
+      rawStories.forEach((st: any) => {
+        const userObj = st.user || st.author || st.creator || (typeof st.userId === 'object' ? st.userId : { _id: st.userId || authUser?._id, name: authUser?.name || 'User', avatar: authUser?.avatar });
+        if (!userObj || !userObj._id) return;
+        
+        let group = groups.find(g => g.user._id === userObj._id);
+        if (!group) {
+          group = { user: userObj, stories: [] };
+          groups.push(group);
         }
+        let parsedOverlays: any = null;
+        if (st.overlays) {
+          try {
+            parsedOverlays = typeof st.overlays === 'string' ? JSON.parse(st.overlays) : st.overlays;
+          } catch (_) {}
+        }
+        const overlayElements = parsedOverlays?.overlays || [];
+        const textOverlayObj = overlayElements.find((o: any) => o.type === 'text');
+        const extractedCaption = st.caption || st.content || textOverlayObj?.content || (typeof st.text === 'string' ? st.text : '');
+        const extractedBgColor = st.backgroundColor && st.backgroundColor !== '#000000' ? st.backgroundColor : (parsedOverlays?.canvasColor || '#ff7e5f');
+
+        group.stories.push({
+          ...st,
+          caption: extractedCaption,
+          backgroundColor: extractedBgColor,
+          mediaUrl: st.mediaUrl || st.media || st.url || st.image
+        });
+      });
+
+      setStoryGroups(groups);
+
+      if (initialUserId && groups.length > 0) {
+        const idx = groups.findIndex(g => g.user._id === initialUserId);
+        if (idx !== -1) setCurrentGroupIndex(idx);
       }
     } catch (err) {
-      console.error(err);
+      console.error('Failed to load stories:', err);
     } finally {
       setLoading(false);
     }
@@ -167,6 +200,60 @@ export default function StoryViewerScreen() {
     });
   };
 
+  const handleDeleteStory = async () => {
+    const group = storyGroups[currentGroupIndex];
+    const story = group?.stories[currentStoryIndex];
+    if (!story?._id) return;
+    
+    isPausedRef.current = true;
+    progressAnim.stopAnimation();
+
+    Alert.alert(
+      'Delete Story',
+      'Are you sure you want to delete this story permanently?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+          onPress: () => {
+            isPausedRef.current = false;
+            startAnimation();
+          }
+        },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await axiosClient.delete(ENDPOINTS.STORIES.DELETE(story._id));
+              Alert.alert('Deleted', 'Story deleted successfully');
+              
+              // Remove story from local React state
+              const updatedGroupStories = group.stories.filter((s: any) => s._id !== story._id);
+              if (updatedGroupStories.length > 0) {
+                const updatedGroups = [...storyGroups];
+                updatedGroups[currentGroupIndex] = { ...group, stories: updatedGroupStories };
+                setStoryGroups(updatedGroups);
+                setCurrentStoryIndex(Math.max(0, currentStoryIndex - 1));
+              } else {
+                const updatedGroups = storyGroups.filter((_, idx) => idx !== currentGroupIndex);
+                if (updatedGroups.length > 0) {
+                  setStoryGroups(updatedGroups);
+                  setCurrentGroupIndex(Math.max(0, currentGroupIndex - 1));
+                  setCurrentStoryIndex(0);
+                } else {
+                  router.back();
+                }
+              }
+            } catch (err) {
+              Alert.alert('Error', 'Could not delete story');
+            }
+          }
+        }
+      ]
+    );
+  };
+
   if (loading || storyGroups.length === 0) {
     return <View style={s.container}><MaterialIcons name="hourglass-empty" size={40} color="#fff" /></View>;
   }
@@ -177,19 +264,36 @@ export default function StoryViewerScreen() {
 
   const initials = (name: string) => name ? name.substring(0, 2).toUpperCase() : 'U';
 
+  // Parse overlays object if stringified
+  let parsedOverlaysObj: any = null;
+  if (currentStory.overlays) {
+    try {
+      parsedOverlaysObj = typeof currentStory.overlays === 'string' ? JSON.parse(currentStory.overlays) : currentStory.overlays;
+    } catch (_) {}
+  }
+  const overlayList = parsedOverlaysObj?.overlays || [];
+  const drawingPaths = parsedOverlaysObj?.drawingPaths || currentStory.drawingPaths || currentStory.drawings || [];
+
+  const musicOverlay = overlayList.find((o: any) => o.type === 'music');
+  const musicTitle = musicOverlay?.content || musicOverlay?.title || currentStory.music?.title || currentStory.music?.name;
+  const musicArtist = musicOverlay?.artist || currentStory.music?.artist;
+  const hasMusic = Boolean(musicTitle);
+
+  const locationOverlay = overlayList.find((o: any) => o.type === 'location');
+  const locationName = locationOverlay?.content || currentStory.address || currentStory.locationName;
+  const hasLocation = Boolean(locationName);
+
+  const storyTextContent = currentStory.caption || currentStory.content || (typeof currentStory.text === 'string' ? currentStory.text : '') || '✨ Story';
+
   return (
     <View style={s.container}>
       {/* Media Layer */}
       <View style={s.mediaContainer}>
         {currentStory.type === 'text' ? (
-          <View style={[s.textStoryBg, { backgroundColor: currentStory.backgroundColor || '#667eea' }]}>
-            <Text style={[s.textStoryText, { color: currentStory.textColor || '#fff' }]}>
-              {currentStory.caption}
-            </Text>
-          </View>
+          <View style={[s.textStoryBg, { backgroundColor: currentStory.backgroundColor || '#ff7e5f' }]} />
         ) : (
           <>
-            <Image source={{ uri: currentStory.mediaUrl }} style={s.mediaImage} resizeMode="contain" />
+            <Image source={{ uri: getMediaUrl(currentStory.mediaUrl) }} style={s.mediaImage} resizeMode="contain" />
             {currentStory.caption && (
               <View style={s.captionOverlay}>
                 <Text style={s.captionText}>{currentStory.caption}</Text>
@@ -197,6 +301,83 @@ export default function StoryViewerScreen() {
             )}
           </>
         )}
+
+        {/* SVG Drawing Layer */}
+        {Array.isArray(drawingPaths) && drawingPaths.length > 0 && (
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+            {drawingPaths.map((p: any, idx: number) => (
+              <Path 
+                key={idx} 
+                d={p.d || p.path || p} 
+                stroke={p.color || '#ffffff'} 
+                strokeWidth={p.strokeWidth || 5} 
+                fill="none" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+              />
+            ))}
+          </Svg>
+        )}
+
+        {/* Rich Overlays: Music Pill Badge */}
+        {hasMusic && (
+          <View style={{ position: 'absolute', bottom: 100, alignSelf: 'center', backgroundColor: '#ffffff', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 8, elevation: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 5 }}>
+            <MaterialIcons name="music-note" size={18} color="#007aff" />
+            <Text style={{ color: '#007aff', fontSize: 13, fontWeight: 'bold' }}>
+              {musicTitle} {musicArtist ? `• ${musicArtist}` : ''}
+            </Text>
+          </View>
+        )}
+
+        {/* Rich Overlays: Location Badge */}
+        {hasLocation && (
+          <View style={{ position: 'absolute', top: 110, left: 16, backgroundColor: 'rgba(0,0,0,0.65)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}>
+            <MaterialIcons name="location-on" size={16} color="#ef4444" />
+            <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
+              {locationName}
+            </Text>
+          </View>
+        )}
+
+        {/* Rich Overlays: Stickers, Gifs, Mentions & Text from overlayList at exact Canvas X, Y coordinates */}
+        {overlayList.map((item: any, idx: number) => {
+          if (item.type === 'sticker' || item.type === 'gif') {
+            const isEmoji = !item.content?.startsWith('http');
+            return (
+              <View key={item.id || idx} style={{ position: 'absolute', left: item.x ?? 100, top: item.y ?? 200, transform: [{ scale: item.scale || 1 }, { rotate: `${item.rotation || 0}deg` }] }}>
+                {isEmoji ? (
+                  <Text style={{ fontSize: 44 }}>{item.content}</Text>
+                ) : (
+                  <Image source={{ uri: item.content }} style={{ width: 150, height: 150 }} resizeMode="contain" />
+                )}
+              </View>
+            );
+          }
+          if (item.type === 'mention') {
+            return (
+              <View key={item.id || idx} style={{ position: 'absolute', left: item.x ?? 100, top: item.y ?? 200, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: '#60a5fa' }}>
+                <Text style={{ color: '#60a5fa', fontSize: 16, fontWeight: 'bold' }}>{item.content}</Text>
+              </View>
+            );
+          }
+          if (item.type === 'text') {
+            return (
+              <View key={item.id || idx} style={{ position: 'absolute', left: item.x ?? 40, top: item.y ?? 250, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Text style={{ color: item.color || '#000000', fontSize: item.fontSize || 32, fontWeight: 'bold' }}>
+                  {item.content}
+                </Text>
+              </View>
+            );
+          }
+          return null;
+        })}
+
+        {/* Fallback stickers array from story object */}
+        {Array.isArray(currentStory.stickers) && currentStory.stickers.map((st: any, idx: number) => (
+          <View key={idx} style={{ position: 'absolute', left: st.position?.x ?? 50, top: st.position?.y ?? 200, backgroundColor: 'rgba(0,0,0,0.5)', padding: 6, borderRadius: 8 }}>
+            <Text style={{ fontSize: 28 }}>{st.emoji || st.text || '⭐'}</Text>
+          </View>
+        ))}
       </View>
 
       {/* Tap Zones */}
@@ -243,8 +424,12 @@ export default function StoryViewerScreen() {
         {/* User Info & Close */}
         <View style={s.userInfoRow}>
           <View style={s.userInfoLeft}>
-            <View style={s.avatar}>
-              <Text style={s.avatarText}>{initials(currentGroup.user.name)}</Text>
+            <View style={[s.avatar, { overflow: 'hidden' }]}>
+              {currentGroup.user.avatar ? (
+                <Image source={{ uri: getMediaUrl(currentGroup.user.avatar) }} style={{ width: '100%', height: '100%' }} />
+              ) : (
+                <Text style={s.avatarText}>{initials(currentGroup.user.name)}</Text>
+              )}
             </View>
             <View>
               <Text style={s.userName}>{currentGroup.user.name}</Text>
@@ -253,7 +438,7 @@ export default function StoryViewerScreen() {
           </View>
           <View style={s.headerActions}>
             {isOwn && (
-              <TouchableOpacity style={s.actionBtn}>
+              <TouchableOpacity style={s.actionBtn} onPress={handleDeleteStory}>
                 <MaterialIcons name="delete" size={24} color="#fff" />
               </TouchableOpacity>
             )}

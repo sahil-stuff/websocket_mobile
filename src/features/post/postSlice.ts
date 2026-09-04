@@ -27,6 +27,19 @@ export const createPost = createAsyncThunk(
   }
 );
 
+export const toggleLike = createAsyncThunk(
+  'post/toggleLike',
+  async (postId: string, { dispatch, rejectWithValue }) => {
+    try {
+      const response = await axiosClient.post(ENDPOINTS.POSTS.LIKE(postId));
+      dispatch(fetchFeed());
+      return response.data;
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to toggle like');
+    }
+  }
+);
+
 interface PostState {
   feed: any[];
   isLoading: boolean;

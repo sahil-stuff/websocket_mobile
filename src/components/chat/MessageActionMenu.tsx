@@ -47,12 +47,27 @@ export default function MessageActionMenu({ visible, onClose, onAction, isMyMess
                   <Text style={styles.menuText}>Forward</Text>
                 </TouchableOpacity>
 
+                <TouchableOpacity style={styles.menuItem} onPress={() => onAction('star')}>
+                  <MaterialIcons name="star-outline" size={20} color="#eab308" style={styles.menuIconScale} />
+                  <Text style={styles.menuText}>Star Message</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.menuItem} onPress={() => onAction('delete_me')}>
+                  <MaterialIcons name="delete-outline" size={20} color="#e2e8f0" style={styles.menuIconScale} />
+                  <Text style={styles.menuText}>Delete for me</Text>
+                </TouchableOpacity>
+
                 {isMyMessage && (
-                  <TouchableOpacity style={styles.menuItem} onPress={() => onAction('delete')}>
-                    <MaterialIcons name="delete-outline" size={20} color="#e2e8f0" style={styles.menuIconScale} />
-                    <Text style={styles.menuText}>Delete for me</Text>
+                  <TouchableOpacity style={styles.menuItem} onPress={() => onAction('delete_everyone')}>
+                    <MaterialIcons name="delete-forever" size={20} color="#ef4444" style={styles.menuIconScale} />
+                    <Text style={[styles.menuText, { color: '#ef4444' }]}>Delete for everyone</Text>
                   </TouchableOpacity>
                 )}
+
+                <TouchableOpacity style={styles.menuItem} onPress={() => onAction('clear_chat')}>
+                  <MaterialIcons name="cleaning-services" size={20} color="#f97316" style={styles.menuIconScale} />
+                  <Text style={[styles.menuText, { color: '#f97316' }]}>Clear Chat</Text>
+                </TouchableOpacity>
               </View>
             </View>
           </TouchableWithoutFeedback>
