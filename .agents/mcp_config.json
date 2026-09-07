@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "websocket_mobile_docs": {
+      "serverUrl": "https://gitmcp.io/sahil-stuff/websocket_mobile"
+    },
+    "websocket_backend_docs": {
+      "serverUrl": "https://gitmcp.io/sahil-stuff/websocket_chat_app"
+    }
+  }
+}

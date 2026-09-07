@@ -66,10 +66,10 @@ export const swipeProfile = createAsyncThunk(
   async ({ profileId, action, isSuperLike = false }: { profileId: string; action: 'like' | 'pass'; isSuperLike?: boolean }, { rejectWithValue }) => {
     try {
       if (action === 'like') {
-        const res = await axiosClient.post(`/dating/discovery/like/${profileId}`, { isSuperLike });
+        const res = await axiosClient.post(ENDPOINTS.DISCOVERY.LIKE(profileId), { isSuperLike });
         return res.data;
       } else {
-        const res = await axiosClient.post(`/dating/discovery/pass/${profileId}`);
+        const res = await axiosClient.post(ENDPOINTS.DISCOVERY.PASS(profileId));
         return res.data;
       }
     } catch (error: any) {

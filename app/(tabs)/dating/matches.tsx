@@ -28,7 +28,10 @@ export default function DatingMatchesScreen() {
 
     return (
       <TouchableOpacity
-        onPress={() => router.push(`/chat/${item._id}`)}
+        onPress={() => router.push({
+          pathname: '/(tabs)/chats/[chatId]',
+          params: { chatId: item._id, name: otherProfile?.displayName || 'Match' }
+        })}
         style={styles.matchCard}
         activeOpacity={0.8}
       >

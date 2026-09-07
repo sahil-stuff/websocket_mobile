@@ -1,18 +1,18 @@
 import axios, { InternalAxiosRequestConfig, AxiosError } from 'axios';
-import { API_BASE_URL, ENDPOINTS } from './endpoints';
+import { API_BASE_URL, getApiBaseUrl, ENDPOINTS } from './endpoints';
 import { getSecureItem, setSecureItem, removeSecureItem } from '../storage/secureStore';
 
 export const axiosClient = axios.create({
-  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 30000,
+  timeout: 45000,
 });
 
-// Request Interceptor: Attach bearer token from SecureStore
+// Request Interceptor: Dynamically attach baseURL & bearer token
 axiosClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
+    config.baseURL = getApiBaseUrl();
     const token = await getSecureItem('accessToken');
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -43,7 +43,8 @@ axiosClient.interceptors.response.use(
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
     if (!error.response) {
-      console.warn(`[Network Connection Warning] Could not reach server at ${API_BASE_URL}. Verify internet or backend server URL.`);
+      const activeBaseUrl = getApiBaseUrl();
+      console.warn(`[Network Connection Warning] Could not reach server at ${activeBaseUrl}. Verify internet or backend server URL.`);
     }
 
     if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url?.includes(ENDPOINTS.AUTH.LOGIN)) {
@@ -90,13 +91,19 @@ axiosClient.interceptors.response.use(
         processQueue(refreshErr as Error, null);
         await removeSecureItem('accessToken');
         await removeSecureItem('refreshToken');
+        delete axiosClient.defaults.headers.common.Authorization;
+        try {
+          const { socketClient } = require('../socket/socketClient');
+          socketClient.disconnect();
+        } catch {}
         return Promise.reject(refreshErr);
       } finally {
         isRefreshing = false;
       }
     }
     if (error.response?.status !== 404 || !originalRequest?.url?.includes('/views')) {
-      console.error(`[AxiosError] ${error.response?.status} on ${originalRequest?.url}`);
+      const statusStr = error.response?.status ? `${error.response.status}` : 'Network Timeout / Cold Start';
+      console.error(`[AxiosError] ${statusStr} on ${originalRequest?.url}`);
     }
     return Promise.reject(error);
   }

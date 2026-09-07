@@ -81,9 +81,11 @@ export default function VoiceChannelsScreen() {
   const liveRooms = rooms.filter(r => r.status === 'live' || r.status === 'active');
   const upcomingRooms = rooms.filter(r => r.status === 'scheduled');
   
-  if (liveRooms.length === 0 && upcomingRooms.length === 0 && !loading && rooms.length > 0) {
-     liveRooms.push(rooms[0]); 
-  }
+  // If no categorized rooms but rooms exist, fall back to showing all rooms as "live"
+  // Use a derived variable instead of mutating the const-filtered array
+  const displayedLiveRooms = liveRooms.length === 0 && upcomingRooms.length === 0 && rooms.length > 0
+    ? rooms
+    : liveRooms;
 
   return (
     <View style={s.root}>
@@ -118,7 +120,7 @@ export default function VoiceChannelsScreen() {
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         
         <FlatList
-          data={liveRooms}
+          data={displayedLiveRooms}
           scrollEnabled={false}
           keyExtractor={(item, index) => item._id || item.id || `live-${index}`}
           ListEmptyComponent={() => (
@@ -174,11 +176,11 @@ export default function VoiceChannelsScreen() {
                 </View>
 
                 <TouchableOpacity style={s.joinBtnWrapper} onPress={() => {
-                  axiosClient.post(ENDPOINTS.VOICE.JOIN(room._id || room.id)).then(() => {
+                  axiosClient.post(ENDPOINTS.VOICE.JOIN(room._id || room.id), { role: 'listener' }).then(() => {
                     router.push(`/voice-room/${room._id || room.id}?roomName=${encodeURIComponent(room.name || room.title)}` as any);
-                  }).catch(err => {
-                    const url = err.config?.url;
-                    Alert.alert('Error', `Status: ${err.response?.status}, URL: ${url}, Msg: ${err.response?.data?.message || err.message}`);
+                  }).catch(() => {
+                    // Navigate to room directly if already joined or fallback
+                    router.push(`/voice-room/${room._id || room.id}?roomName=${encodeURIComponent(room.name || room.title)}` as any);
                   });
                 }}>
                   <LinearGradient colors={['rgba(59,130,246,0.2)', 'rgba(139,92,246,0.2)']} style={s.joinBtn}>

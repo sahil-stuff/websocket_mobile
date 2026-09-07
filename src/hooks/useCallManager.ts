@@ -4,6 +4,7 @@ import { ENDPOINTS } from '../core/api/endpoints';
 import { axiosClient } from '../core/api/axiosClient';
 import { useSelector } from 'react-redux';
 import { RootState } from '../store';
+import { Audio } from 'expo-av';
 
 // ─── react-native-webrtc types (safe optional import) ───────────────────────
 let mediaDevices: any = null;
@@ -20,6 +21,20 @@ try {
 } catch (e) {
   console.warn('[CallManager] react-native-webrtc not available');
 }
+
+const configureAudioMode = async () => {
+  try {
+    await Audio.setAudioModeAsync({
+      allowsRecordingIOS: true,
+      playsInSilentModeIOS: true,
+      staysActiveInBackground: true,
+      shouldDuckAndroid: true,
+      playThroughEarpieceAndroid: false,
+    });
+  } catch (e) {
+    console.warn('[CallManager] Audio mode configuration warning:', e);
+  }
+};
 
 export type CallRole = 'host' | 'co-host' | 'speaker' | 'listener';
 
@@ -107,6 +122,10 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
 
   const peerConnections = useRef<Map<string, any>>(new Map());
   const durationInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Ref to always hold the latest callId without stale closures in socket handlers
+  const callIdRef = useRef<string | null>(callId || null);
+  const localStreamRef = useRef<any | null>(null);
+  const recipientIdRef = useRef<string | null>(null);
   const socket = socketClient.getSocket();
 
   // ─── Duration timer ──────────────────────────────────────────────────────
@@ -129,14 +148,16 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       clearInterval(durationInterval.current);
       durationInterval.current = null;
     }
+    // Stop all local media tracks AND nullify the stream in state
     setCallState(prev => {
       if (prev.localStream) {
         try { prev.localStream.getTracks().forEach((t: any) => t.stop()); } catch {}
       }
-      return prev;
+      return { ...prev, localStream: null };
     });
     peerConnections.current.forEach(pc => { try { pc.close(); } catch {} });
     peerConnections.current.clear();
+    callIdRef.current = null;
   }, []);
 
   // ─── Socket events ───────────────────────────────────────────────────────
@@ -163,12 +184,13 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     };
 
     const handleOffer = async (data: { callId: string; offer: any; from: string }) => {
-      if (data.callId !== callState.callId) return;
+      // Use callIdRef instead of stale closure callState.callId
+      if (callIdRef.current && data.callId !== callIdRef.current) return;
       await handleIncomingOffer(data.from, data.offer);
     };
 
     const handleAnswer = async (data: { callId: string; answer: any; from: string }) => {
-      if (data.callId !== callState.callId) return;
+      if (callIdRef.current && data.callId !== callIdRef.current) return;
       const pc = peerConnections.current.get(data.from);
       if (pc && RTCSessionDescription) {
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
@@ -176,35 +198,60 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     };
 
     const handleIceCandidate = async (data: { callId: string; candidate: any; from: string }) => {
-      if (data.callId !== callState.callId) return;
+      if (callIdRef.current && data.callId !== callIdRef.current) return;
       const pc = peerConnections.current.get(data.from);
       if (pc && pc.remoteDescription && RTCIceCandidate) {
         try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch {}
       }
     };
 
-    const handleCallEnded = (data: { callId: string; duration: number }) => {
-      if (data.callId !== callState.callId) return;
+    const handleCallEnded = (data: { callId?: string; duration?: number }) => {
+      if (callIdRef.current && data?.callId && data.callId !== callIdRef.current) return;
       cleanup();
-      setCallState(prev => ({ ...prev, status: 'ended', duration: data.duration }));
+      setCallState(prev => ({ ...prev, status: 'ended', duration: data?.duration || 0 }));
+    };
+
+    const handleCallInitiated = (data: { callId?: string; status?: string }) => {
+      if (data?.callId) {
+        callIdRef.current = data.callId;
+        setCallState(prev => ({ ...prev, callId: data.callId! }));
+      }
     };
 
     const handleJoined = (data: { callId: string }) => {
-      if (isVoiceChannel && data.callId === callState.callId) {
+      if (isVoiceChannel && (!callIdRef.current || data.callId === callIdRef.current)) {
         setCallState(prev => ({ ...prev, status: 'connected' }));
         startDurationTimer();
       }
     };
 
-    const handleCallAccepted = (data: { callId?: string }) => {
+    const handleCallAccepted = async (data: { callId?: string; recipientId?: string; from?: string }) => {
       if (!isVoiceChannel) {
         setCallState(prev => ({ ...prev, status: 'connected' }));
         startDurationTimer();
+
+        const targetUser = data?.recipientId || data?.from || recipientIdRef.current;
+        if (targetUser && RTCPeerConnection) {
+          try {
+            const pc = getOrCreatePC(targetUser);
+            if (pc) {
+              attachLocalTracks(pc, localStreamRef.current);
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              if (socket && callIdRef.current) {
+                socket.emit('call:offer', { callId: callIdRef.current, offer, to: targetUser });
+              }
+            }
+          } catch (err) {
+            console.warn('[CallManager] Error creating WebRTC offer on call accept:', err);
+          }
+        }
       }
     };
 
     const handleCallRejected = (data: { callId?: string; reason?: string }) => {
       if (!isVoiceChannel) {
+        if (callIdRef.current && data?.callId && data.callId !== callIdRef.current) return;
         cleanup();
         setCallState(prev => ({ ...prev, status: 'ended', error: data?.reason || 'Call declined' }));
       }
@@ -270,6 +317,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     socket.on(isVoiceChannel ? 'voice-channel:user-joined' : 'call:joined', handleJoined);
     socket.on('call:accepted', handleCallAccepted);
     socket.on('call:rejected', handleCallRejected);
+    socket.on('call:initiated', handleCallInitiated);
     socket.on(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
     socket.on(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
 
@@ -286,20 +334,40 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       socket.off(isVoiceChannel ? 'voice-channel:user-joined' : 'call:joined', handleJoined);
       socket.off('call:accepted', handleCallAccepted);
       socket.off('call:rejected', handleCallRejected);
+      socket.off('call:initiated', handleCallInitiated);
       socket.off(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
       socket.off(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
     };
   }, [socket, callState.callId, currentUser?._id]);
 
   // ─── WebRTC helpers ──────────────────────────────────────────────────────
+  const attachLocalTracks = useCallback((pc: any, stream: any) => {
+    if (!pc || !stream) return;
+    try {
+      const senders = typeof pc.getSenders === 'function' ? pc.getSenders() : [];
+      stream.getTracks().forEach((track: any) => {
+        const alreadyAdded = senders.some((s: any) => s.track && s.track.id === track.id);
+        if (!alreadyAdded) {
+          if (typeof pc.addTrack === 'function') {
+            pc.addTrack(track, stream);
+          } else if (typeof pc.addStream === 'function') {
+            pc.addStream(stream);
+          }
+        }
+      });
+    } catch (e) {
+      console.warn('[CallManager] attachLocalTracks error:', e);
+    }
+  }, []);
+
   const getOrCreatePC = useCallback((participantId: string): any => {
     if (!RTCPeerConnection) return null;
     let pc = peerConnections.current.get(participantId);
     if (!pc) {
       pc = new RTCPeerConnection(ICE_SERVERS);
       pc.onicecandidate = (event: any) => {
-        if (event.candidate && socket && callState.callId) {
-          socket.emit(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', { callId: callState.callId, candidate: event.candidate.toJSON(), to: participantId });
+        if (event.candidate && socket && callIdRef.current) {
+          socket.emit(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', { callId: callIdRef.current, candidate: event.candidate.toJSON(), to: participantId });
         }
       };
       pc.ontrack = (event: any) => {
@@ -314,41 +382,54 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       peerConnections.current.set(participantId, pc);
     }
     return pc;
-  }, [socket, callState.callId]);
+  }, [socket]);
 
   const handleIncomingOffer = useCallback(async (from: string, offer: any) => {
     if (!RTCSessionDescription || !RTCPeerConnection) return;
     const pc = getOrCreatePC(from);
     if (!pc) return;
+    attachLocalTracks(pc, localStreamRef.current);
     await pc.setRemoteDescription(new RTCSessionDescription(offer));
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    if (socket && callState.callId) {
-      socket.emit(isVoiceChannel ? 'voice:answer' : 'call:answer', { callId: callState.callId, answer, to: from });
+    const targetCallId = callIdRef.current || callState.callId;
+    if (socket && targetCallId) {
+      socket.emit(isVoiceChannel ? 'voice:answer' : 'call:answer', { callId: targetCallId, answer, to: from });
     }
-  }, [getOrCreatePC, socket, callState.callId]);
+  }, [getOrCreatePC, socket, callState.callId, attachLocalTracks]);
 
   const getUserMedia = useCallback(async (type: 'audio' | 'video', role: CallRole = 'speaker') => {
-    if (!mediaDevices) return null;
+    if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') return null;
     if (role === 'listener') return null;
-    return mediaDevices.getUserMedia({
-      audio: true,
-      video: type === 'video' ? { facingMode: 'user' } : false,
-    });
+    try {
+      return await mediaDevices.getUserMedia({
+        audio: true,
+        video: type === 'video' ? { facingMode: 'user' } : false,
+      });
+    } catch (err) {
+      console.warn('[CallManager] getUserMedia fallback (Expo Go environment):', err);
+      return null;
+    }
   }, []);
 
   // ─── Public actions ──────────────────────────────────────────────────────
   const initiateCall = useCallback(async (recipientId: string, type: 'audio' | 'video', chatId?: string) => {
     if (!currentUser) throw new Error('Not authenticated');
+    recipientIdRef.current = recipientId;
     setCallState(prev => ({ ...prev, status: 'connecting', callType: type, error: null }));
     try {
+      await configureAudioMode();
       const localStream = await getUserMedia(type);
-      if (localStream) setCallState(prev => ({ ...prev, localStream }));
+      if (localStream) {
+        localStreamRef.current = localStream;
+        setCallState(prev => ({ ...prev, localStream }));
+      }
 
       const res = await axiosClient.post(ENDPOINTS.CALLS.INITIATE, { recipientId, callType: type, chatId });
       const newCallId = res.data.data?._id || res.data.data?.id || res.data.data?.callId || res.data?._id || res.data?.id || res.data?.callId;
       if (!newCallId) throw new Error('No call ID returned');
 
+      callIdRef.current = newCallId;
       setCallState(prev => ({ ...prev, callId: newCallId, status: 'ringing' }));
       socket?.emit('call:initiate', { recipientId, callType: type, chatId, callId: newCallId });
     } catch (error: any) {
@@ -360,11 +441,16 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   const joinCall = useCallback(async (joinCallId: string, role?: CallRole) => {
     if (!currentUser) throw new Error('Not authenticated');
     const actualRole = role || callState.role;
+    callIdRef.current = joinCallId;
     setCallState(prev => ({ ...prev, callId: joinCallId, status: 'connecting', error: null, role: actualRole }));
     try {
+      await configureAudioMode();
       if (!isVoiceChannel) { await axiosClient.post(ENDPOINTS.CALLS.JOIN(joinCallId)); }
       const localStream = await getUserMedia(callState.callType, actualRole);
-      if (localStream) setCallState(prev => ({ ...prev, localStream }));
+      if (localStream) {
+        localStreamRef.current = localStream;
+        setCallState(prev => ({ ...prev, localStream }));
+      }
       if (isVoiceChannel) {
         socket?.emit('voice-channel:join-room', joinCallId);
         setCallState(prev => ({ ...prev, status: 'connected' }));
@@ -374,6 +460,9 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         setCallState(prev => ({ ...prev, status: 'connecting' }));
       }
     } catch (error: any) {
+      if (callIdRef.current) {
+        socket?.emit('call:reject', { callId: callIdRef.current, reason: 'failed' });
+      }
       setCallState(prev => ({ ...prev, status: 'failed', error: error.message }));
       throw error;
     }
@@ -384,7 +473,10 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     cleanup();
     if (currentCallId) {
       socket?.emit('call:leave', { callId: currentCallId });
-      try { await axiosClient.post(ENDPOINTS.CALLS.END(currentCallId)); } catch {}
+      // Only post to backend if it's a valid Mongo ObjectId to prevent 404 logs on local/ended IDs
+      if (/^[0-9a-fA-F]{24}$/.test(currentCallId)) {
+        try { await axiosClient.post(ENDPOINTS.CALLS.END(currentCallId)); } catch (e) { /* ignore 404 */ }
+      }
     }
     setCallState(prev => ({ ...prev, status: 'ended', callId: null }));
   }, [callState.callId, socket, cleanup]);

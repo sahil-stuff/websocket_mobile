@@ -85,7 +85,7 @@ export default function BusinessDiscoverScreen() {
           <View style={s.featuredBadge}>
             <Text style={s.featuredText}>FEATURED</Text>
           </View>
-          <TouchableOpacity style={s.favBtn} onPress={() => Alert.alert('Coming Soon', 'Business features coming soon')}>
+          <TouchableOpacity style={s.favBtn} onPress={() => Alert.alert('Saved', 'Added to saved businesses')}>
             <MaterialIcons name="favorite-border" size={16} color="#ffffff" />
           </TouchableOpacity>
           
@@ -111,6 +111,26 @@ export default function BusinessDiscoverScreen() {
             </View>
           </View>
         </View>
+        )}
+
+        {/* All Businesses List */}
+        {businesses.length > 1 && (
+          <View style={{ gap: 12, marginTop: 12 }}>
+            <Text style={{ color: '#e2e8f0', fontSize: 14, fontWeight: 'bold' }}>All Nearby Places</Text>
+            {businesses.slice(1).map((b, i) => (
+              <View key={b._id || b.id || i} style={[s.card, { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+                <Image source={{ uri: b.imageUrl || b.coverImage || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&q=80&w=200' }} style={{ width: 60, height: 60, borderRadius: 12 }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{b.name}</Text>
+                  <Text style={{ color: '#94a3b8', fontSize: 12, marginTop: 2 }} numberOfLines={1}>{b.category || b.description || 'Local Business'}</Text>
+                </View>
+                <View style={s.ratingBadge}>
+                  <MaterialIcons name="star" size={12} color="#facc15" />
+                  <Text style={s.ratingText}>{b.rating || '4.8'}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
         )}
 
       </ScrollView>

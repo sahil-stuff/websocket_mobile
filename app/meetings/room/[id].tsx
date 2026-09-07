@@ -2,7 +2,22 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, SafeAreaView, ActivityIndicator, Alert, ScrollView, FlatList, Modal, Platform, PermissionsAndroid, PanResponder, Animated, StatusBar, Dimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
-import { RTCView, mediaDevices, RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, MediaStream } from 'react-native-webrtc';
+let RTCView: any = null;
+let mediaDevices: any = null;
+let RTCPeerConnection: any = null;
+let RTCSessionDescription: any = null;
+let RTCIceCandidate: any = null;
+
+try {
+  const webrtc = require('react-native-webrtc');
+  RTCView = webrtc.RTCView;
+  mediaDevices = webrtc.mediaDevices;
+  RTCPeerConnection = webrtc.RTCPeerConnection;
+  RTCSessionDescription = webrtc.RTCSessionDescription;
+  RTCIceCandidate = webrtc.RTCIceCandidate;
+} catch (e) {
+  console.warn('[MeetingRoom] react-native-webrtc not available');
+}
 import { useSelector } from 'react-redux';
 import { socketClient } from '../../../src/core/socket/socketClient';
 import { axiosClient } from '../../../src/core/api/axiosClient';
@@ -116,6 +131,7 @@ export default function MeetingRoomScreen() {
   const joinedRef = useRef(false); // true only after meeting:joined received
 
   const createPeerConnection = (targetUserId: string, stream: any) => {
+    if (!RTCPeerConnection) return null;
     const pc = new RTCPeerConnection(ICE_SERVERS);
     pcs.current[targetUserId] = pc;
 
@@ -233,7 +249,7 @@ export default function MeetingRoomScreen() {
         });
 
         socket.on('meeting:reaction', (data: { userId: string, emoji: string }) => {
-          const reactionId = Math.random().toString();
+          const reactionId = `react_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
           setActiveReactions(prev => [...prev, { id: reactionId, ...data }]);
           setTimeout(() => {
             setActiveReactions(prev => prev.filter(r => r.id !== reactionId));
@@ -284,6 +300,8 @@ export default function MeetingRoomScreen() {
     init();
 
     return () => {
+      stream?.getTracks?.().forEach((t: any) => t.stop?.());
+      localStreamRef.current?.getTracks?.().forEach((t: any) => t.stop?.());
       stream?.release?.();
       localStreamRef.current?.release?.();
       Object.values(pcs.current).forEach((pc: any) => pc.close());

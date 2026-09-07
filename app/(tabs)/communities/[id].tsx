@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, Image,
+  View, Text, FlatList, TouchableOpacity, Image, Alert,
   StyleSheet, ActivityIndicator, SafeAreaView, Dimensions, Platform
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -128,8 +128,15 @@ export default function CommunityDetailScreen() {
               <TouchableOpacity 
                 style={s.channelRow}
                 onPress={() => {
-                  if (!isMember) return alert('You must join to view channels.');
-                  // Navigate to specific channel
+                  if (!isMember) {
+                    Alert.alert('Join Required', 'You must join this community to view and participate in channels.');
+                    return;
+                  }
+                  const channelId = item._id || item.id;
+                  router.push({
+                    pathname: '/(tabs)/chats/[chatId]',
+                    params: { chatId: channelId, name: item.name || 'general', type: 'group' }
+                  });
                 }}
               >
                 <MaterialIcons name="tag" size={20} color="#64748b" />

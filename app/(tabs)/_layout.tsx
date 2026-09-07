@@ -100,6 +100,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="hub/index" options={{ href: null }} />
       <Tabs.Screen name="chats/groups/index" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="chats/groups/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="chats/groups/settings/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
+      <Tabs.Screen name="chats/groups/call/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
     </Tabs>
   );
 }

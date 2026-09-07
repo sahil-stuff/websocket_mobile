@@ -66,15 +66,19 @@ export default function VloggingScreen() {
           if (video) {
             console.log('Video taken:', video.uri);
             const uploadRes = await uploadMedia(video.uri);
+            // Extract the URL string from the upload response — uploadRes is an object
+            const videoUrl = uploadRes?.fileUrl || uploadRes?.url || uploadRes?.filePath || String(uploadRes);
             await axiosClient.post(ENDPOINTS.VLOGS.CREATE, {
-              videoUrl: uploadRes,
+              videoUrl,
               description: 'My new vlog!'
             });
             Alert.alert('Success', 'Vlog uploaded successfully!');
           }
         } catch (e: any) {
-          setIsRecording(false);
           Alert.alert('Error', e.message || 'Recording failed');
+        } finally {
+          // Always reset recording state whether success or failure
+          setIsRecording(false);
         }
       }
     }

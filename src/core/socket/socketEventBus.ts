@@ -1,6 +1,17 @@
 import { socketClient } from './socketClient';
 import { Store } from '@reduxjs/toolkit';
 
+let incomingCallListener: ((data: any) => void) | null = null;
+let callEndedListener: (() => void) | null = null;
+
+export function registerIncomingCallListener(
+  onCall: (data: any) => void,
+  onEnd: () => void
+) {
+  incomingCallListener = onCall;
+  callEndedListener = onEnd;
+}
+
 /**
  * Maps raw Socket.io events to Redux Store dispatch actions
  */
@@ -10,6 +21,8 @@ export function registerSocketEventBus(store: Store): void {
     console.warn('[SocketEventBus] Socket instance unavailable for event registration.');
     return;
   }
+
+  // Register event bus handlers without wiping custom component listeners
 
   // 1. New Message
   socket.on('chat:message', (data) => {
@@ -95,7 +108,15 @@ export function registerSocketEventBus(store: Store): void {
 
   // 7. Call Events
   socket.on('call:incoming', (data) => {
+    console.log('[SocketEventBus] call:incoming received:', data);
+    if (incomingCallListener) incomingCallListener(data);
     store.dispatch({ type: 'calls/incomingCall', payload: data });
+  });
+
+  socket.on('call:ring', (data) => {
+    console.log('[SocketEventBus] call:ring received:', data);
+    if (incomingCallListener) incomingCallListener(data);
+    store.dispatch({ type: 'calls/callRing', payload: data });
   });
 
   socket.on('call:accepted', (data) => {
@@ -103,14 +124,17 @@ export function registerSocketEventBus(store: Store): void {
   });
 
   socket.on('call:rejected', (data) => {
+    if (callEndedListener) callEndedListener();
     store.dispatch({ type: 'calls/callRejected', payload: data });
   });
 
   socket.on('call:ended', (data) => {
+    if (callEndedListener) callEndedListener();
     store.dispatch({ type: 'calls/callEnded', payload: data });
   });
 
   socket.on('call:missed', (data) => {
+    if (callEndedListener) callEndedListener();
     store.dispatch({ type: 'calls/callMissed', payload: data });
   });
 
@@ -120,10 +144,6 @@ export function registerSocketEventBus(store: Store): void {
 
   socket.on('call:answer', (data) => {
     store.dispatch({ type: 'calls/callAnswer', payload: data });
-  });
-
-  socket.on('call:ring', (data) => {
-    store.dispatch({ type: 'calls/callRing', payload: data });
   });
 
   socket.on('call:ice-candidate', (data) => {
@@ -205,12 +225,23 @@ export function registerSocketEventBus(store: Store): void {
   });
 
   // 10. Group Events
+  // Normalize incoming message payload: backend may send { message, groupId } or flat message with .group field
+  const normalizeGroupMessage = (data: any) => ({
+    groupId: data.groupId || data.group?._id || data.group || data.message?.group,
+    message: data.message || data,
+  });
+
   socket.on('group:message', (data) => {
-    store.dispatch({ type: 'groups/messageReceived', payload: data });
+    store.dispatch({ type: 'groups/messageReceived', payload: normalizeGroupMessage(data) });
   });
 
   socket.on('group:message:new', (data) => {
-    store.dispatch({ type: 'groups/messageReceived', payload: data });
+    store.dispatch({ type: 'groups/messageReceived', payload: normalizeGroupMessage(data) });
+  });
+
+  // Some backends emit just 'newGroupMessage'
+  socket.on('newGroupMessage', (data) => {
+    store.dispatch({ type: 'groups/messageReceived', payload: normalizeGroupMessage(data) });
   });
 
   socket.on('group:message:edited', (data) => {
@@ -251,6 +282,18 @@ export function registerSocketEventBus(store: Store): void {
 
   socket.on('group:call:incoming', (data) => {
     store.dispatch({ type: 'groups/callIncoming', payload: data });
+  });
+
+  socket.on('group:call:started', (data) => {
+    store.dispatch({ type: 'groups/callStarted', payload: data });
+  });
+
+  socket.on('group:call:user-joined', (data) => {
+    store.dispatch({ type: 'groups/callUserJoined', payload: data });
+  });
+
+  socket.on('group:call:user-left', (data) => {
+    store.dispatch({ type: 'groups/callUserLeft', payload: data });
   });
 
   socket.on('group:call:ended', (data) => {

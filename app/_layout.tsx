@@ -10,7 +10,10 @@ import { getSecureItem, removeSecureItem } from '../src/core/storage/secureStore
 import { setCredentials, logout } from '../src/features/auth/authSlice';
 import { socketClient } from '../src/core/socket/socketClient';
 import { API_BASE_URL, ENDPOINTS } from '../src/core/api/endpoints';
+import { axiosClient } from '../src/core/api/axiosClient';
 import { AlertProvider } from '../src/context/AlertContext';
+
+import IncomingCallModal from '../src/components/chat/IncomingCallModal';
 
 function AppInitializer() {
   const dispatch = useDispatch();
@@ -22,15 +25,10 @@ function AppInitializer() {
       const token = await getSecureItem('accessToken');
       if (token) {
         try {
-          // Validate token with backend
-          const res = await fetch(`${API_BASE_URL}${ENDPOINTS.AUTH.ME}`, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          
-          if (!res.ok) throw new Error('Invalid token');
-          
-          const data = await res.json();
-          const user = data.user || data.data?.user;
+          // Validate token with backend using axiosClient
+          const res = await axiosClient.get(ENDPOINTS.AUTH.ME);
+          const data = res.data;
+          const user = data.user || data.data?.user || data.data;
           
           store.dispatch(
             setCredentials({
@@ -40,12 +38,15 @@ function AppInitializer() {
           );
           socketClient.connect(token);
           registerSocketEventBus(store);
-        } catch (err) {
-          // Token is invalid or expired (like our old dummy token!)
-          console.log('Session expired, clearing token');
-          await removeSecureItem('accessToken');
-          store.dispatch(logout());
-          router.replace('/(auth)/login' as any);
+        } catch (err: any) {
+          if (err.response?.status === 401 || err.response?.status === 403) {
+            console.log('[AppInitializer] Session expired (401/403), clearing token');
+            await removeSecureItem('accessToken');
+            store.dispatch(logout());
+            router.replace('/(auth)/login' as any);
+          } else {
+            console.warn('[AppInitializer] Network error during session restore, preserving token:', err.message);
+          }
         }
       } else {
         router.replace('/(auth)/login' as any);
@@ -57,6 +58,7 @@ function AppInitializer() {
   return (
     <>
       <StatusBar style="light" />
+      <IncomingCallModal />
       <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="(auth)/login" />

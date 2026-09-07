@@ -31,12 +31,18 @@ export default function LoginScreen() {
       const user = data.user || data.data?.user;
 
       await setSecureItem('accessToken', token);
+      const { socketClient } = await import('../../src/core/socket/socketClient');
+      const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
+      const { store: reduxStore } = await import('../../src/store');
+      socketClient.connect(token);
+      registerSocketEventBus(reduxStore);
       dispatch(setCredentials({ user, token }));
       router.replace('/(tabs)' as any);
     } catch (err: any) {
       console.error('Login error:', err);
       const backendMessage = err.response?.data?.message || err.response?.data?.error || (typeof err.response?.data === 'string' ? err.response?.data : err.message) || 'Unknown error occurred';
-      Alert.alert('Login Failed', backendMessage);
+      const targetUrl = err.config?.url ? `${err.config.baseURL || ''}${err.config.url}` : 'backend';
+      Alert.alert('Login Failed', `${backendMessage}\n\n[Attempted URL: ${targetUrl}]`);
     } finally {
       setLoading(false);
     }

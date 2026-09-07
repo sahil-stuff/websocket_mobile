@@ -87,7 +87,8 @@ export default function ChatListScreen() {
     setFriendsLoading(true);
     try {
       const res = await axiosClient.get(ENDPOINTS.FRIENDS.ALL);
-      setFriends(res.data.data || res.data || []);
+      const payload = res.data?.friends || res.data?.data?.friends || res.data?.data || res.data || [];
+      setFriends(Array.isArray(payload) ? payload : []);
     } catch {
       Alert.alert('Error', 'Could not load friends');
     } finally {

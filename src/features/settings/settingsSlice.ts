@@ -1,11 +1,12 @@
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { axiosClient } from '../../core/api/axiosClient';
+import { ENDPOINTS } from '../../core/api/endpoints';
 
 export const fetchSettings = createAsyncThunk(
   'settings/fetch',
   async (_, { rejectWithValue }) => {
     try {
-      const res = await axiosClient.get('/settings');
+      const res = await axiosClient.get(ENDPOINTS.USERS.SETTINGS);
       return res.data?.data || res.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch settings');
@@ -17,7 +18,7 @@ export const updateAccountSettings = createAsyncThunk(
   'settings/updateAccount',
   async (payload: Record<string, any>, { rejectWithValue }) => {
     try {
-      const res = await axiosClient.put('/settings/account', payload);
+      const res = await axiosClient.patch(ENDPOINTS.USERS.SETTINGS, { account: payload });
       return res.data?.data || res.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to update account settings');
@@ -29,7 +30,7 @@ export const updatePrivacySettings = createAsyncThunk(
   'settings/updatePrivacy',
   async (payload: Record<string, any>, { rejectWithValue }) => {
     try {
-      const res = await axiosClient.put('/settings/privacy', payload);
+      const res = await axiosClient.patch(ENDPOINTS.USERS.SETTINGS, { privacySettings: payload });
       return res.data?.data || res.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to update privacy settings');
@@ -41,7 +42,7 @@ export const updateNotificationSettings = createAsyncThunk(
   'settings/updateNotifications',
   async (payload: Record<string, any>, { rejectWithValue }) => {
     try {
-      const res = await axiosClient.put('/settings/notifications', payload);
+      const res = await axiosClient.patch(ENDPOINTS.USERS.SETTINGS, { notificationSettings: payload });
       return res.data?.data || res.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to update notification settings');
@@ -53,7 +54,7 @@ export const updateAppearanceSettings = createAsyncThunk(
   'settings/updateAppearance',
   async (payload: Record<string, any>, { rejectWithValue }) => {
     try {
-      const res = await axiosClient.put('/settings/appearance', payload);
+      const res = await axiosClient.patch(ENDPOINTS.USERS.SETTINGS, { preferences: payload });
       return res.data?.data || res.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to update appearance settings');

@@ -86,7 +86,8 @@ export default function VoiceRoomScreen() {
     if (id && callStatus === 'idle') {
       joinCall(id);
     }
-  }, [id, callStatus]);
+    // joinCall is stable (useCallback) so it's safe in deps
+  }, [id, callStatus, joinCall]);
 
   useEffect(() => {
     if (callStatus === 'ended' || callStatus === 'failed') {
@@ -155,16 +156,18 @@ export default function VoiceRoomScreen() {
   const sendReaction = () => {
     if (socket) {
       const emoji = '❤️';
-      socket.emit('voice-room:reaction-received', { emoji, from: currentUser?._id, roomId: id });
-      triggerReaction(emoji); // show locally
+      // Emit to server so it broadcasts to all room participants
+      socket.emit('voice-room:send-reaction', { emoji, from: currentUser?._id, roomId: id });
+      triggerReaction(emoji); // show locally immediately (optimistic)
     }
   };
 
   const playSound = (soundId: string) => {
     if (socket) {
+      // Emit server event to broadcast to all room participants
       socket.emit('voice-room:soundboard', { soundId, roomId: id, by: currentUser?._id });
-      // Emit event optimistic UI not handled here since we listen to server, but we can do it:
-      socket.emit('voice-room:sound-played', { soundId, by: currentUser?._id });
+      // Note: do NOT emit 'voice-room:sound-played' here — that is a server→client broadcast event.
+      // The local sound will play when the server echoes 'voice-room:sound-played' back.
     }
     setIsSoundboardOpen(false);
   };
@@ -831,17 +834,19 @@ function SpatialRoomView({ fullList, socket, roomId, currentUser, renderAvatar }
     };
   }, [socket]);
 
-  // Initial distribution
+  // Initial position distribution — use functional update to avoid reading stale `positions`
   useEffect(() => {
-    const newPos = { ...positions };
-    let changed = false;
-    fullList.forEach((p, idx) => {
-      if (!newPos[p.userId]) {
-        newPos[p.userId] = { x: 50 + (idx % 3) * 80, y: 50 + Math.floor(idx / 3) * 80 };
-        changed = true;
-      }
+    setPositions(prev => {
+      const newPos = { ...prev };
+      let changed = false;
+      fullList.forEach((p, idx) => {
+        if (!newPos[p.userId]) {
+          newPos[p.userId] = { x: 50 + (idx % 3) * 80, y: 50 + Math.floor(idx / 3) * 80 };
+          changed = true;
+        }
+      });
+      return changed ? newPos : prev;
     });
-    if (changed) setPositions(newPos);
   }, [fullList]);
 
   return (

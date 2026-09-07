@@ -1,0 +1,243 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View, Text, TouchableOpacity, StyleSheet, Modal, Image, Animated,
+} from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { socketClient } from '../../core/socket/socketClient';
+
+interface IncomingCallData {
+  callId: string;
+  callerId?: string;
+  callerName?: string;
+  callerAvatar?: string;
+  callType?: 'audio' | 'video';
+  groupId?: string;
+  groupName?: string;
+  isGroup?: boolean;
+}
+
+export default function IncomingCallModal() {
+  const [incomingCall, setIncomingCall] = useState<IncomingCallData | null>(null);
+  const router = useRouter();
+  const pulseAnim = React.useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    // Start subtle pulse animation when call is active
+    let loop: Animated.CompositeAnimation | null = null;
+    if (incomingCall) {
+      loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, { toValue: 1.15, duration: 800, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+        ])
+      );
+      loop.start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+
+    return () => {
+      loop?.stop();
+    };
+  }, [incomingCall]);
+
+  useEffect(() => {
+    // 1-on-1 direct call incoming
+    const handleDirectCallIncoming = (data: any) => {
+      console.log('[IncomingCallModal] Incoming call received:', data);
+      setIncomingCall({
+        callId: data.callId || data._id || data.id,
+        callerId: data.callerId || data.caller?._id || data.from,
+        callerName: data.callerName || data.caller?.name || data.fromName || 'Incoming Call',
+        callerAvatar: data.callerAvatar || data.caller?.avatar,
+        callType: data.callType || data.type || 'audio',
+        isGroup: false,
+      });
+    };
+
+    // Call ended/cancelled remotely
+    const handleCallEnded = () => {
+      setIncomingCall(null);
+    };
+
+    // Register with global socket event bus callback listener
+    const { registerIncomingCallListener } = require('../../core/socket/socketEventBus');
+    registerIncomingCallListener(handleDirectCallIncoming, handleCallEnded);
+
+    // Fallback direct socket listeners if socket is already initialized
+    const socket = socketClient.getSocket();
+    if (socket) {
+      socket.on('call:incoming', handleDirectCallIncoming);
+      socket.on('call:ring', handleDirectCallIncoming);
+      socket.on('call:ended', handleCallEnded);
+      socket.on('call:rejected', handleCallEnded);
+    }
+  }, []);
+
+  if (!incomingCall) return null;
+
+  const handleAccept = () => {
+    const call = incomingCall;
+    setIncomingCall(null);
+
+    const socket = socketClient.getSocket();
+    if (call.isGroup && call.groupId) {
+      socket?.emit('group:call:join', { groupId: call.groupId, callId: call.callId });
+      router.push(`/(tabs)/chats/groups/call/${call.groupId}?type=${call.callType || 'audio'}` as any);
+    } else {
+      socket?.emit('call:accept', { callId: call.callId });
+      router.push(`/call/${call.callId}?mode=accept&type=${call.callType || 'audio'}` as any);
+    }
+  };
+
+  const handleDecline = () => {
+    const call = incomingCall;
+    setIncomingCall(null);
+
+    const socket = socketClient.getSocket();
+    if (call.isGroup && call.groupId) {
+      socket?.emit('group:call:leave', { groupId: call.groupId });
+    } else {
+      socket?.emit('call:reject', { callId: call.callId });
+    }
+  };
+
+  return (
+    <Modal transparent animationType="fade" visible={!!incomingCall}>
+      <View style={s.overlay}>
+        <View style={s.card}>
+          <Text style={s.title}>{incomingCall.isGroup ? 'Group Call' : 'Incoming Call'}</Text>
+          
+          <Animated.View style={[s.avatarContainer, { transform: [{ scale: pulseAnim }] }]}>
+            {incomingCall.callerAvatar ? (
+              <Image source={{ uri: incomingCall.callerAvatar }} style={s.avatar} />
+            ) : (
+              <View style={s.avatarPlaceholder}>
+                <Text style={s.avatarText}>
+                  {(incomingCall.groupName || incomingCall.callerName)?.[0]?.toUpperCase() || 'C'}
+                </Text>
+              </View>
+            )}
+          </Animated.View>
+
+          <Text style={s.callerName}>
+            {incomingCall.isGroup ? incomingCall.groupName : incomingCall.callerName}
+          </Text>
+          <Text style={s.callTypeSub}>
+            Incoming {incomingCall.callType === 'video' ? 'Video' : 'Audio'} Call...
+          </Text>
+
+          {/* Action Buttons */}
+          <View style={s.actions}>
+            <TouchableOpacity style={[s.btn, s.btnDecline]} onPress={handleDecline}>
+              <MaterialIcons name="call-end" size={28} color="#fff" />
+              <Text style={s.btnText}>Decline</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={[s.btn, s.btnAccept]} onPress={handleAccept}>
+              <MaterialIcons
+                name={incomingCall.callType === 'video' ? 'videocam' : 'call'}
+                size={28}
+                color="#fff"
+              />
+              <Text style={s.btnText}>Accept</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const s = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(5, 9, 17, 0.88)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  card: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#0f172a',
+    borderRadius: 24,
+    padding: 28,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.5,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  title: {
+    fontSize: 14,
+    color: '#94a3b8',
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 1.2,
+    marginBottom: 20,
+  },
+  avatarContainer: {
+    marginBottom: 18,
+  },
+  avatar: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+  },
+  avatarPlaceholder: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: '#2563eb',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: {
+    fontSize: 36,
+    color: '#fff',
+    fontWeight: 'bold',
+  },
+  callerName: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#f8fafc',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  callTypeSub: {
+    fontSize: 14,
+    color: '#38bdf8',
+    marginBottom: 32,
+  },
+  actions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    gap: 16,
+  },
+  btn: {
+    flex: 1,
+    height: 56,
+    borderRadius: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  btnDecline: {
+    backgroundColor: '#ef4444',
+  },
+  btnAccept: {
+    backgroundColor: '#22c55e',
+  },
+  btnText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+});

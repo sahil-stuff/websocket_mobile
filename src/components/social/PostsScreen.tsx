@@ -87,7 +87,7 @@ export default function PostsScreen() {
       ) : (
         <FlatList
           data={feed}
-          keyExtractor={(item) => item._id?.toString() || Math.random().toString()}
+          keyExtractor={(item, index) => item._id?.toString() || `post-${index}`}
           renderItem={renderPost}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}

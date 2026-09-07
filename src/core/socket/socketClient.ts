@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { SOCKET_SERVER_URL } from '../api/endpoints';
+import { SOCKET_SERVER_URL, getSocketServerUrl } from '../api/endpoints';
 
 interface QueuedMessage {
   event: string;
@@ -24,9 +24,10 @@ class SocketClient {
     }
 
     this.token = token;
-    console.log('[SocketClient] Connecting to Socket.io server:', SOCKET_SERVER_URL);
+    const socketUrl = getSocketServerUrl();
+    console.log('[SocketClient] Connecting to Socket.io server:', socketUrl);
 
-    this.socket = io(SOCKET_SERVER_URL, {
+    this.socket = io(socketUrl, {
       auth: { token },
       transports: ['websocket'],
       reconnection: true,

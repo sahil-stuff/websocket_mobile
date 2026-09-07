@@ -131,6 +131,9 @@ const friendsSlice = createSlice({
       })
       .addCase(rejectFriendRequest.fulfilled, (state, action) => {
         state.friendRequests = state.friendRequests.filter(req => req._id !== action.payload);
+      })
+      .addCase(sendFriendRequest.fulfilled, (state, action) => {
+        state.suggestions = state.suggestions.filter(s => s._id !== action.meta.arg && s.id !== action.meta.arg);
       });
   },
 });

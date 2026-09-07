@@ -29,11 +29,12 @@ export const createPost = createAsyncThunk(
 
 export const toggleLike = createAsyncThunk(
   'post/toggleLike',
-  async (postId: string, { dispatch, rejectWithValue }) => {
+  async (postId: string, { rejectWithValue }) => {
     try {
       const response = await axiosClient.post(ENDPOINTS.POSTS.LIKE(postId));
-      dispatch(fetchFeed());
-      return response.data;
+      // Return both the postId and updated post so the reducer can patch in-place
+      const updatedPost = response.data.data || response.data;
+      return { postId, updatedPost };
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to toggle like');
     }
@@ -74,6 +75,16 @@ export const postSlice = createSlice({
         const newPost = action.payload?.post || action.payload;
         if (newPost) {
           state.feed = [newPost, ...state.feed];
+        }
+      })
+      // Optimistic in-place update: patch the liked post without reloading the whole feed
+      .addCase(toggleLike.fulfilled, (state, action) => {
+        const { postId, updatedPost } = action.payload as { postId: string; updatedPost: any };
+        if (updatedPost) {
+          const idx = state.feed.findIndex((p: any) => (p._id || p.id) === postId);
+          if (idx !== -1) {
+            state.feed[idx] = { ...state.feed[idx], ...updatedPost };
+          }
         }
       });
   },

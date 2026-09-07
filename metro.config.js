@@ -3,6 +3,15 @@ const path = require('path');
 
 const config = getDefaultConfig(__dirname);
 
+// Exclude heavy build and cache directories from Metro file watcher to prevent EMFILE open file limit errors
+config.resolver.blockList = [
+  /.*\/android\/.*/,
+  /.*\/ios\/.*/,
+  /.*\/\.expo\/.*/,
+  /.*\/web-build\/.*/,
+  /.*\/\.git\/.*/,
+];
+
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (platform === 'web' && moduleName === 'react-native-maps') {
     return {

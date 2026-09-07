@@ -224,17 +224,6 @@ export default function MeetingsLandingScreen() {
             <TouchableOpacity style={s.joinBtn} onPress={() => handleJoinMeeting(meeting)}>
               <Text style={s.joinBtnText}>Join Now</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={s.joinBtn} onPress={async () => {
-              try {
-                // Dummy user ID for waiting room approval testing as requested
-                await axiosClient.post(ENDPOINTS.MEETINGS.WAITING_ROOM_APPROVE(meeting._id, 'dummy-user-id'));
-                Alert.alert('Success', 'Approved user');
-              } catch (e) {
-                Alert.alert('Error', 'Failed to approve');
-              }
-            }}>
-              <Text style={s.joinBtnText}>Approve</Text>
-            </TouchableOpacity>
           </View>
         </View>
       </View>

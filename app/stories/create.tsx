@@ -12,6 +12,7 @@ import { ENDPOINTS } from '../../src/core/api/endpoints';
 // Native interactive overlays
 import InteractableElement from '../../src/components/stories/InteractableElement';
 import NativeDrawingCanvas from '../../src/components/stories/NativeDrawingCanvas';
+import { uploadMedia } from '../../src/core/api/uploadMedia';
 
 // Modals
 import MusicSelectorModal from '../../src/components/stories/MusicSelectorModal';
@@ -127,7 +128,7 @@ export default function CreateStoryScreen() {
     // RNGH v2 gesture events use e.x / e.y, not e.nativeEvent
     const locationX = e?.x ?? (width / 2);
     const locationY = e?.y ?? (height / 2);
-    const newId = Math.random().toString();
+    const newId = `overlay_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const fontSizeMap = { small: 24, medium: 32, large: 42 };
     setOverlays(prev => [...prev, {
       id: newId,
@@ -162,7 +163,7 @@ export default function CreateStoryScreen() {
 
   const addSticker = (url: string) => {
     setOverlays(prev => [...prev, {
-      id: Math.random().toString(),
+      id: `sticker_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       type: 'sticker',
       content: url,
       x: width / 2 - 75,
@@ -175,7 +176,7 @@ export default function CreateStoryScreen() {
 
   const addLocation = (locName: string) => {
     setOverlays(prev => [...prev, {
-      id: Math.random().toString(),
+      id: `loc_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       type: 'location',
       content: locName,
       x: width / 2 - 80,
@@ -188,7 +189,7 @@ export default function CreateStoryScreen() {
 
   const addMusic = (songName: string, url?: string) => {
     setOverlays(prev => [...prev, {
-      id: Math.random().toString(),
+      id: `music_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       type: 'music',
       content: songName,
       url,
@@ -202,7 +203,7 @@ export default function CreateStoryScreen() {
 
   const addGif = (gifUrl: string) => {
     setOverlays(prev => [...prev, {
-      id: Math.random().toString(),
+      id: `gif_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       type: 'gif',
       content: gifUrl,
       x: width / 2 - 75,
@@ -215,7 +216,7 @@ export default function CreateStoryScreen() {
 
   const addMention = (user: any) => {
     setOverlays(prev => [...prev, {
-      id: Math.random().toString(),
+      id: `mention_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       type: 'mention',
       content: `@${user.handle || user.username}`,
       x: width / 2 - 60,
@@ -236,16 +237,11 @@ export default function CreateStoryScreen() {
     try {
       const formData = new FormData();
 
+      let uploadedMediaUrl = '';
       if (bgMode === 'image' && photoUri) {
-        const filename = photoUri.split('/').pop() || 'story.jpg';
-        const match = /\.(\w+)$/.exec(filename);
-        const fileType = match ? `image/${match[1]}` : `image/jpeg`;
-
-        formData.append('media', {
-          uri: photoUri,
-          name: filename,
-          type: fileType,
-        } as any);
+        const uploadRes = await uploadMedia(photoUri);
+        uploadedMediaUrl = uploadRes.fileUrl || uploadRes.url || uploadRes.filePath || '';
+        formData.append('mediaUrl', uploadedMediaUrl);
       }
 
       const mainTextObj = overlays.find(o => o.type === 'text');

@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import * as Location from 'expo-location';
-import { socketClient } from '../../../src/core/socket/socketClient';
-import { axiosClient } from '../../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { socketClient } from '../../core/socket/socketClient';
+import { axiosClient } from '../../core/api/axiosClient';
+import { ENDPOINTS } from '../../core/api/endpoints';
 
 export function useMapState() {
   const [region, setRegion] = useState({

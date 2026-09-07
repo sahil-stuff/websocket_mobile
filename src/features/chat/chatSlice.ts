@@ -5,7 +5,7 @@ import { ENDPOINTS } from '../../core/api/endpoints';
 interface Message {
   _id: string;
   chat: string;
-  sender: string;
+  sender: string | any;
   content: string;
   createdAt: string;
   isEdited?: boolean;
@@ -37,7 +37,8 @@ export const fetchConversations = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const response = await axiosClient.get(ENDPOINTS.CHAT.CONVERSATIONS);
-      return response.data.data;
+      const payload = response.data?.data?.conversations || response.data?.conversations || response.data?.data || response.data || [];
+      return Array.isArray(payload) ? payload : [];
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch conversations');
     }
@@ -49,7 +50,8 @@ export const fetchMessages = createAsyncThunk(
   async (chatId: string, { rejectWithValue }) => {
     try {
       const response = await axiosClient.get(ENDPOINTS.CHAT.MESSAGES(chatId));
-      return { chatId, messages: response.data.data };
+      const msgs = response.data?.data?.messages || response.data?.messages || response.data?.data || response.data || [];
+      return { chatId, messages: Array.isArray(msgs) ? msgs : [] };
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch messages');
     }

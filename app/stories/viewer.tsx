@@ -116,6 +116,7 @@ export default function StoryViewerScreen() {
   };
 
   const handleNext = () => {
+    progressAnim.stopAnimation();
     const group = storyGroups[currentGroupIndex];
     if (currentStoryIndex < group.stories.length - 1) {
       setCurrentStoryIndex(currentStoryIndex + 1);
@@ -128,6 +129,7 @@ export default function StoryViewerScreen() {
   };
 
   const handlePrev = () => {
+    progressAnim.stopAnimation();
     if (currentStoryIndex > 0) {
       setCurrentStoryIndex(currentStoryIndex - 1);
     } else if (currentGroupIndex > 0) {
@@ -187,11 +189,11 @@ export default function StoryViewerScreen() {
 
   const handlePressOut = () => {
     isPausedRef.current = false;
-    // Resume animation from current value
-    const currentValue = (progressAnim as any)._value;
+    const currentValue = (progressAnim as any)._value || 0;
+    const remainingTime = Math.max(100, STORY_DURATION * (1 - currentValue));
     Animated.timing(progressAnim, {
       toValue: 1,
-      duration: STORY_DURATION * (1 - currentValue),
+      duration: remainingTime,
       useNativeDriver: false,
     }).start(({ finished }) => {
       if (finished && !isPausedRef.current) {
@@ -461,6 +463,8 @@ export default function StoryViewerScreen() {
             <TextInput
               value={replyText}
               onChangeText={setReplyText}
+              onFocus={handlePressIn}
+              onBlur={handlePressOut}
               placeholder="Send message..."
               placeholderTextColor="rgba(255,255,255,0.7)"
               style={s.replyInput}

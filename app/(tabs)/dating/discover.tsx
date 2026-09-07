@@ -246,9 +246,15 @@ export default function DatingDiscoverScreen() {
           profile={matchedProfile}
           onClose={() => { setShowMatchModal(false); setMatchedProfile(null); }}
           onMessage={() => {
+            const pid = matchedProfile?._id;
             setShowMatchModal(false);
             setMatchedProfile(null);
-            router.push(`/chat/${matchedProfile?._id}` as any);
+            if (pid) {
+              router.push({
+                pathname: '/(tabs)/chats/[chatId]',
+                params: { chatId: pid, name: matchedProfile?.displayName || 'Match' }
+              });
+            }
           }}
         />
       )}

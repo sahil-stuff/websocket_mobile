@@ -1,11 +1,20 @@
-import { useState, useEffect } from 'react';
-import { locationApi } from '../../../src/services/locationApi';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { locationApi } from '../../services/locationApi';
 
 export function useMapData(region: any, activeLayer: string) {
   const [markers, setMarkers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const fetchMapData = async () => {
+  // Deterministic jitter: use a small hash of the item id to produce
+  // a stable offset rather than Math.random() which jumps on every render
+  const deterministicOffset = (id: string, scale: number): number => {
+    let hash = 0;
+    const s = String(id);
+    for (let i = 0; i < s.length; i++) { hash = (hash * 31 + s.charCodeAt(i)) & 0xffffffff; }
+    return ((hash % 1000) / 1000 - 0.5) * scale;
+  };
+
+  const fetchMapData = useCallback(async () => {
     try {
       setLoading(true);
       const layerParam = activeLayer === 'All' ? 'all' : activeLayer.toLowerCase();
@@ -29,16 +38,18 @@ export function useMapData(region: any, activeLayer: string) {
       const data = res.data || res || [];
       if (Array.isArray(data)) {
         const apiMarkers = data.map((item: any, i: number) => {
-          let lat = item.location?.coordinates?.[1] || item.lat || (region.latitude + (Math.random() * 0.02 - 0.01));
-          let lng = item.location?.coordinates?.[0] || item.lng || (region.longitude + (Math.random() * 0.02 - 0.01));
+          const itemId = item._id || item.id || String(i);
+          let lat = item.location?.coordinates?.[1] || item.lat || (region.latitude + deterministicOffset(itemId + 'lat', 0.02));
+          let lng = item.location?.coordinates?.[0] || item.lng || (region.longitude + deterministicOffset(itemId + 'lng', 0.02));
           
+          // Dating markers use a stable privacy offset (same per session, not random)
           if (item.type === 'dating') {
-             lat += (Math.random() - 0.5) * 0.018;
-             lng += (Math.random() - 0.5) * 0.018;
+             lat += deterministicOffset(itemId + 'dlat', 0.018);
+             lng += deterministicOffset(itemId + 'dlng', 0.018);
           }
 
           return {
-            id: item._id || item.id || i.toString(),
+            id: itemId,
             latitude: lat,
             longitude: lng,
             title: item.name || item.username || item.title || 'Unknown',
@@ -55,11 +66,12 @@ export function useMapData(region: any, activeLayer: string) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeLayer, region.latitude, region.longitude]);
 
   useEffect(() => {
     fetchMapData();
-  }, [activeLayer]);
+    // Re-fetch when layer changes or user pans to a significantly different area
+  }, [fetchMapData]);
 
   return { markers, setMarkers, loading, fetchMapData };
 }

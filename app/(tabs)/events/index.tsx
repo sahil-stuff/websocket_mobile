@@ -14,7 +14,7 @@ export default function EventsDiscoverScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    axiosClient.get('/location/nearby-events')
+    axiosClient.get(ENDPOINTS.EVENTS.NEARBY)
       .then((res) => {
         setEvents(res.data.data || res.data || []);
       })

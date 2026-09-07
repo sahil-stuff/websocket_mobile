@@ -2,27 +2,34 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   View, Text, FlatList, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, KeyboardAvoidingView,
-  Platform, Alert, Modal,
+  Platform, Alert, ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useDispatch, useSelector } from 'react-redux';
 import { Feather, MaterialIcons, Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { RootState, AppDispatch } from '../../../../src/store';
 import {
   fetchGroupDetail,
+  fetchGroupMembers,
   fetchGroupMessages,
   sendGroupMessage,
+  messageReceived,
+  messageDeleted as groupMessageDeleted,
+  messageReaction as groupMessageReaction,
 } from '../../../../src/features/groups/groupSlice';
 import { socketClient } from '../../../../src/core/socket/socketClient';
 import { axiosClient } from '../../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../../src/core/api/endpoints';
+import MessageActionMenu from '../../../../src/components/chat/MessageActionMenu';
 
 export default function GroupChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
   const flatListRef = useRef<FlatList>(null);
+  const inputRef = useRef<TextInput>(null);
   const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentUser = useSelector((s: RootState) => s.auth.user);
@@ -32,27 +39,50 @@ export default function GroupChatScreen() {
 
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
-  const [showMembers, setShowMembers] = useState(false);
-  const [editingMessage, setEditingMessage] = useState<any>(null);
+  const [replyingTo, setReplyingTo] = useState<any>(null);
+  const [selectedMessage, setSelectedMessage] = useState<any>(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+
+  // Reverse messages for inverted FlatList
+  const reversedMessages = [...messages].reverse();
+
+  // ─── Lifecycle ──────────────────────────────────────────────────────────────
 
   useEffect(() => {
     if (!id) return;
     dispatch(fetchGroupDetail(id));
+    dispatch(fetchGroupMembers(id));
     dispatch(fetchGroupMessages(id));
 
     const socket = socketClient.getSocket();
-    if (socket) socket.emit('group:join', { groupId: id });
+    if (socket) {
+      socket.emit('group:join', { groupId: id });
+
+      // Real-time new messages
+      const onGroupMessage = (data: any) => {
+        const groupId = data.groupId || data.group?._id || data.group || data.message?.group;
+        const message = data.message || data;
+        if (groupId === id || !groupId) {
+          dispatch(messageReceived({ groupId: id, message }));
+        }
+      };
+
+      socket.on('group:message', onGroupMessage);
+      socket.on('group:message:new', onGroupMessage);
+      socket.on('newGroupMessage', onGroupMessage);
+    }
 
     return () => {
-      if (socket) socket.emit('group:leave', { groupId: id });
+      if (socket) {
+        socket.emit('group:leave', { groupId: id });
+        socket.off('group:message');
+        socket.off('group:message:new');
+        socket.off('newGroupMessage');
+      }
     };
   }, [id, dispatch]);
 
-  useEffect(() => {
-    if (messages.length > 0) {
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 100);
-    }
-  }, [messages.length]);
+  // ─── Helpers ────────────────────────────────────────────────────────────────
 
   const emitTyping = () => {
     const socket = socketClient.getSocket();
@@ -68,22 +98,14 @@ export default function GroupChatScreen() {
     const text = inputText.trim();
     if (!text || sending) return;
 
-    if (editingMessage) {
-      try {
-        await axiosClient.patch(ENDPOINTS.GROUPS.EDIT_MESSAGE(id, editingMessage._id), { content: text });
-        setEditingMessage(null);
-        setInputText('');
-      } catch {
-        Alert.alert('Error', 'Failed to edit message');
-      }
-      return;
-    }
-
     setSending(true);
+    const replyToId = replyingTo?._id;
     setInputText('');
+    setReplyingTo(null);
+    setShowEmojiPicker(false);
+
     try {
-      await dispatch(sendGroupMessage({ groupId: id, content: text })).unwrap();
-      flatListRef.current?.scrollToEnd({ animated: true });
+      await dispatch(sendGroupMessage({ groupId: id, content: text, replyTo: replyToId })).unwrap();
     } catch (e: any) {
       Alert.alert('Error', e || 'Failed to send message');
       setInputText(text);
@@ -92,80 +114,156 @@ export default function GroupChatScreen() {
     }
   };
 
-  const handleDeleteMessage = (msgId: string) => {
-    Alert.alert('Delete Message', 'Delete this message for everyone?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive',
-        onPress: async () => {
-          try {
-            await axiosClient.delete(ENDPOINTS.GROUPS.DELETE_MESSAGE(id, msgId));
-          } catch {
-            Alert.alert('Error', 'Failed to delete message');
-          }
+  // ─── Message Action Menu handlers ───────────────────────────────────────────
+
+  const handleMessageAction = async (action: string) => {
+    const msg = selectedMessage;
+    setSelectedMessage(null);
+
+    if (!msg) return;
+
+    if (action === 'reply') {
+      setReplyingTo(msg);
+      setTimeout(() => inputRef.current?.focus(), 100);
+      return;
+    }
+
+    if (action === 'copy') {
+      await Clipboard.setStringAsync(msg.content || '');
+      Alert.alert('Copied', 'Message copied to clipboard');
+      return;
+    }
+
+    if (action.startsWith('react:')) {
+      const emoji = action.split(':')[1];
+      try {
+        const res = await axiosClient.post(ENDPOINTS.GROUPS.REACT_MESSAGE(id, msg._id), { emoji });
+        const reactions = res.data?.data?.reactions || res.data?.reactions || [];
+        dispatch(groupMessageReaction({ groupId: id, messageId: msg._id, reactions }));
+      } catch {
+        Alert.alert('Error', 'Failed to react to message');
+      }
+      return;
+    }
+
+    if (action === 'delete_me') {
+      try {
+        await axiosClient.delete(`${ENDPOINTS.GROUPS.DELETE_MESSAGE(id, msg._id)}?deleteFor=me`);
+        dispatch(groupMessageDeleted({ groupId: id, messageId: msg._id }));
+      } catch {
+        Alert.alert('Error', 'Failed to delete message');
+      }
+      return;
+    }
+
+    if (action === 'delete_everyone') {
+      try {
+        await axiosClient.delete(ENDPOINTS.GROUPS.DELETE_MESSAGE(id, msg._id));
+        dispatch(groupMessageDeleted({ groupId: id, messageId: msg._id }));
+      } catch {
+        Alert.alert('Error', 'Failed to delete message for everyone');
+      }
+      return;
+    }
+
+    if (action === 'forward') {
+      Alert.alert('Forward', 'Forwarding coming soon.');
+      return;
+    }
+
+    if (action === 'star') {
+      try {
+        await axiosClient.post(`/messages/${msg._id}/star`);
+        Alert.alert('Starred', 'Message starred.');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    if (action === 'clear_chat') {
+      Alert.alert('Clear Chat', 'This will clear the chat for you only.', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear', style: 'destructive',
+          onPress: async () => {
+            try {
+              await axiosClient.delete(`/groups/${id}/messages/clear`);
+              dispatch(fetchGroupMessages(id));
+            } catch {
+              Alert.alert('Error', 'Failed to clear chat');
+            }
+          },
         },
-      },
-    ]);
+      ]);
+    }
   };
 
+  // ─── Render Helpers ──────────────────────────────────────────────────────────
+
+  const formatTime = (dateStr: string) =>
+    dateStr ? new Date(dateStr).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+
   const renderMessage = useCallback(({ item }: { item: any }) => {
-    const isMe = (item.sender?._id || item.senderId) === currentUser?._id;
+    const senderId = typeof item.sender === 'string' ? item.sender : (item.sender?._id || item.senderId);
+    const isMe = senderId === currentUser?._id;
+    const hasReply = !!item.replyTo;
+    const reactions = item.reactions || [];
+
     return (
       <TouchableOpacity
         activeOpacity={0.8}
-        onLongPress={() => isMe && Alert.alert('Message', undefined, [
-          { text: 'Edit', onPress: () => { setEditingMessage(item); setInputText(item.content); } },
-          { text: 'Delete', style: 'destructive', onPress: () => handleDeleteMessage(item._id) },
-          { text: 'Cancel', style: 'cancel' },
-        ])}
+        onLongPress={() => setSelectedMessage(item)}
+        delayLongPress={200}
         style={[s.msgRow, isMe && s.msgRowMe]}
       >
+        {/* Avatar for others */}
         {!isMe && (
           <View style={s.msgAvatar}>
             <Text style={s.msgAvatarText}>{item.sender?.name?.[0]?.toUpperCase() || '?'}</Text>
           </View>
         )}
-        <View style={[s.bubble, isMe ? s.bubbleMe : s.bubbleThem]}>
-          {!isMe && <Text style={s.senderName}>{item.sender?.name || 'Unknown'}</Text>}
-          <Text style={s.msgText}>{item.content}</Text>
-          <Text style={s.msgTime}>
-            {item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
-          </Text>
+
+        <View style={{ maxWidth: '72%' }}>
+          {/* Reply quote */}
+          {hasReply && (
+            <View style={[s.replyQuote, isMe ? s.replyQuoteMe : s.replyQuoteThem]}>
+              <Text style={s.replyQuoteAuthor} numberOfLines={1}>
+                {typeof item.replyTo === 'object'
+                  ? (item.replyTo.sender?.name || 'Unknown')
+                  : 'Reply'}
+              </Text>
+              <Text style={s.replyQuoteText} numberOfLines={1}>
+                {typeof item.replyTo === 'object' ? item.replyTo.content : ''}
+              </Text>
+            </View>
+          )}
+
+          <View style={[s.bubble, isMe ? s.bubbleMe : s.bubbleThem]}>
+            {!isMe && <Text style={s.senderName}>{item.sender?.name || 'Unknown'}</Text>}
+            <Text style={s.msgText}>{item.content}</Text>
+            <View style={s.msgFooter}>
+              <Text style={s.msgTime}>{formatTime(item.createdAt)}</Text>
+              {isMe && <MaterialIcons name="done-all" size={13} color="rgba(255,255,255,0.5)" />}
+            </View>
+          </View>
+
+          {/* Reactions row */}
+          {reactions.length > 0 && (
+            <View style={[s.reactionsRow, isMe && s.reactionsRowMe]}>
+              {reactions.slice(0, 5).map((r: any, i: number) => (
+                <View key={i} style={s.reactionChip}>
+                  <Text style={s.reactionEmoji}>{r.emoji}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       </TouchableOpacity>
     );
   }, [currentUser?._id]);
 
-  const MembersModal = () => (
-    <Modal visible={showMembers} transparent animationType="slide" onRequestClose={() => setShowMembers(false)}>
-      <View style={s.modalOverlay}>
-        <View style={s.membersCard}>
-          <View style={s.membersHeader}>
-            <Text style={s.membersTitle}>Members ({group?.members?.length ?? 0})</Text>
-            <TouchableOpacity onPress={() => setShowMembers(false)}>
-              <Feather name="x" size={20} color="#94a3b8" />
-            </TouchableOpacity>
-          </View>
-          <FlatList
-            data={group?.members || []}
-            keyExtractor={item => item._id || item.userId}
-            renderItem={({ item }) => (
-              <View style={s.memberRow}>
-                <View style={s.memberAvatar}>
-                  <Text style={s.memberAvatarText}>{item.name?.[0]?.toUpperCase() || '?'}</Text>
-                </View>
-                <View>
-                  <Text style={s.memberName}>{item.name || item.displayName}</Text>
-                  <Text style={s.memberRole}>{item.role || 'member'}</Text>
-                </View>
-                {item.isOnline && <View style={s.onlineDot} />}
-              </View>
-            )}
-          />
-        </View>
-      </View>
-    </Modal>
-  );
+  // ─── Render ──────────────────────────────────────────────────────────────────
 
   if (!group && messages.length === 0) {
     return (
@@ -175,32 +273,67 @@ export default function GroupChatScreen() {
     );
   }
 
+  const isAdmin = group?.admins?.includes(currentUser?._id) ||
+    group?.members?.find((m: any) => (m._id || m.userId) === currentUser?._id)?.role === 'admin';
+
   return (
     <SafeAreaView style={s.root} edges={['top']}>
-      {/* Header */}
+      {/* ── Header ── */}
       <View style={s.header}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <Feather name="arrow-left" size={22} color="#f1f5f9" />
         </TouchableOpacity>
-        <TouchableOpacity style={s.headerInfo} onPress={() => setShowMembers(true)}>
+
+        <TouchableOpacity
+          style={s.headerInfo}
+          onPress={() => router.push(`/(tabs)/chats/groups/settings/${id}` as any)}
+        >
           <View style={s.headerAvatar}>
             <Text style={s.headerAvatarText}>{group?.name?.[0]?.toUpperCase() || 'G'}</Text>
           </View>
           <View>
             <Text style={s.headerName} numberOfLines={1}>{group?.name || 'Group'}</Text>
-            <Text style={s.headerMeta}>{group?.members?.length ?? 0} members</Text>
+            <Text style={s.headerMeta}>{(group?.members?.length || group?.memberCount || 0)} members</Text>
           </View>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => setShowMembers(true)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <MaterialIcons name="group" size={22} color="#94a3b8" />
-        </TouchableOpacity>
+
+        {/* Call & Settings Buttons */}
+        <View style={s.headerActions}>
+          <TouchableOpacity
+            style={s.headerBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={() => router.push(`/(tabs)/chats/groups/call/${id}?type=audio` as any)}
+          >
+            <MaterialIcons name="call" size={20} color="#22c55e" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={s.headerBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={() => router.push(`/(tabs)/chats/groups/call/${id}?type=video` as any)}
+          >
+            <MaterialIcons name="videocam" size={20} color="#3b82f6" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={s.headerBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={() => router.push(`/(tabs)/chats/groups/settings/${id}` as any)}
+          >
+            <Feather name="settings" size={18} color="#94a3b8" />
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}>
+      {/* ── Messages ── */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
+      >
         <FlatList
           ref={flatListRef}
-          data={messages}
-          keyExtractor={item => item._id}
+          inverted
+          data={reversedMessages}
+          keyExtractor={(item, index) => item._id || (item as any).id || `gmsg-${index}-${item.createdAt || Date.now()}`}
           renderItem={renderMessage}
           contentContainerStyle={s.messageList}
           ListEmptyComponent={
@@ -209,29 +342,56 @@ export default function GroupChatScreen() {
               <Text style={s.emptyText}>No messages yet. Say hello!</Text>
             </View>
           }
-          onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
         />
 
+        {/* Typing indicator */}
         {typingUsers.length > 0 && (
           <Text style={s.typingIndicator}>
-            {typingUsers.length === 1 ? 'Someone is typing...' : `${typingUsers.length} people are typing...`}
+            {typingUsers.length === 1 ? 'Someone is typing…' : `${typingUsers.length} people are typing…`}
           </Text>
         )}
 
-        {editingMessage && (
-          <View style={s.editBanner}>
-            <Feather name="edit-2" size={14} color="#0d59f2" />
-            <Text style={s.editBannerText} numberOfLines={1}>Editing: {editingMessage.content}</Text>
-            <TouchableOpacity onPress={() => { setEditingMessage(null); setInputText(''); }}>
-              <Feather name="x" size={16} color="#94a3b8" />
+        {/* Reply preview bar */}
+        {replyingTo && (
+          <View style={s.replyBar}>
+            <View style={s.replyBarContent}>
+              <Text style={s.replyBarLabel}>
+                Replying to {replyingTo.sender?.name || 'Unknown'}
+              </Text>
+              <Text style={s.replyBarText} numberOfLines={1}>{replyingTo.content}</Text>
+            </View>
+            <TouchableOpacity onPress={() => setReplyingTo(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Feather name="x" size={18} color="#94a3b8" />
             </TouchableOpacity>
           </View>
         )}
 
+        {/* Emoji quick-pick */}
+        {showEmojiPicker && (
+          <View style={s.emojiTray}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {['😊', '😂', '❤️', '👍', '🔥', '😍', '😭', '🙏', '🎉', '💯', '🚀', '😎'].map((emoji, i) => (
+                <TouchableOpacity
+                  key={i}
+                  style={s.emojiBtn}
+                  onPress={() => setInputText(prev => prev + emoji)}
+                >
+                  <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* ── Input row ── */}
         <View style={s.inputRow}>
+          <TouchableOpacity onPress={() => setShowEmojiPicker(v => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Text style={{ fontSize: 20 }}>😊</Text>
+          </TouchableOpacity>
           <TextInput
+            ref={inputRef}
             style={s.input}
-            placeholder="Message..."
+            placeholder="Message…"
             placeholderTextColor="#64748b"
             value={inputText}
             onChangeText={text => { setInputText(text); emitTyping(); }}
@@ -251,47 +411,134 @@ export default function GroupChatScreen() {
         </View>
       </KeyboardAvoidingView>
 
-      <MembersModal />
+      {/* ── Message Action Menu ── */}
+      <MessageActionMenu
+        visible={!!selectedMessage}
+        onClose={() => setSelectedMessage(null)}
+        isMyMessage={
+          (selectedMessage?.sender?._id ?? selectedMessage?.senderId) === currentUser?._id
+        }
+        onAction={handleMessageAction}
+      />
     </SafeAreaView>
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
+
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#090d16' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)', gap: 10 },
+
+  // Header
+  header: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 12, paddingVertical: 10,
+    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)',
+    gap: 10,
+  },
   headerInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headerAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(13,89,242,0.2)', alignItems: 'center', justifyContent: 'center' },
+  headerAvatar: {
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: 'rgba(13,89,242,0.2)',
+    alignItems: 'center', justifyContent: 'center',
+  },
   headerAvatarText: { color: '#0d59f2', fontWeight: '700', fontSize: 14 },
   headerName: { color: '#f1f5f9', fontWeight: '600', fontSize: 15 },
   headerMeta: { color: '#64748b', fontSize: 11 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  headerBtn: {
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+
+  // Messages
   messageList: { paddingHorizontal: 12, paddingVertical: 16, flexGrow: 1 },
-  msgRow: { flexDirection: 'row', marginBottom: 8, alignItems: 'flex-end' },
+  msgRow: { flexDirection: 'row', marginBottom: 12, alignItems: 'flex-end' },
   msgRowMe: { flexDirection: 'row-reverse' },
-  msgAvatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(99,102,241,0.2)', alignItems: 'center', justifyContent: 'center', marginRight: 6, marginBottom: 2 },
+  msgAvatar: {
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: 'rgba(99,102,241,0.2)',
+    alignItems: 'center', justifyContent: 'center',
+    marginRight: 6, marginBottom: 2,
+  },
   msgAvatarText: { color: '#818cf8', fontWeight: '700', fontSize: 11 },
-  bubble: { maxWidth: '72%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
+
+  // Reply quote inside bubble
+  replyQuote: {
+    borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
+    marginBottom: 4, borderLeftWidth: 3,
+  },
+  replyQuoteMe: { backgroundColor: 'rgba(0,0,0,0.2)', borderLeftColor: 'rgba(255,255,255,0.5)' },
+  replyQuoteThem: { backgroundColor: 'rgba(0,0,0,0.15)', borderLeftColor: '#818cf8' },
+  replyQuoteAuthor: { color: '#818cf8', fontSize: 11, fontWeight: '700', marginBottom: 1 },
+  replyQuoteText: { color: 'rgba(255,255,255,0.6)', fontSize: 12 },
+
+  // Bubble
+  bubble: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
   bubbleMe: { backgroundColor: '#0d59f2', borderBottomRightRadius: 4 },
   bubbleThem: { backgroundColor: 'rgba(15,23,42,0.9)', borderBottomLeftRadius: 4 },
   senderName: { color: '#818cf8', fontSize: 11, fontWeight: '600', marginBottom: 2 },
   msgText: { color: '#f1f5f9', fontSize: 14, lineHeight: 20 },
-  msgTime: { color: 'rgba(255,255,255,0.4)', fontSize: 10, marginTop: 2, textAlign: 'right' },
-  typingIndicator: { color: '#64748b', fontSize: 12, paddingHorizontal: 16, paddingVertical: 4, fontStyle: 'italic' },
-  editBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: 'rgba(13,89,242,0.1)', borderTopWidth: 1, borderTopColor: 'rgba(13,89,242,0.2)' },
-  editBannerText: { flex: 1, color: '#94a3b8', fontSize: 12 },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)', gap: 10 },
-  input: { flex: 1, backgroundColor: 'rgba(255,255,255,0.06)', color: '#f1f5f9', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, maxHeight: 120, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  sendBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#0d59f2', alignItems: 'center', justifyContent: 'center' },
+  msgFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 },
+  msgTime: { color: 'rgba(255,255,255,0.4)', fontSize: 10 },
+
+  // Reactions
+  reactionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 },
+  reactionsRowMe: { justifyContent: 'flex-end' },
+  reactionChip: {
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2,
+  },
+  reactionEmoji: { fontSize: 13 },
+
+  // Typing
+  typingIndicator: {
+    color: '#64748b', fontSize: 12, paddingHorizontal: 16, paddingVertical: 4,
+    fontStyle: 'italic',
+  },
+
+  // Reply bar
+  replyBar: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 16, paddingVertical: 10,
+    backgroundColor: 'rgba(13,89,242,0.08)',
+    borderTopWidth: 1, borderTopColor: 'rgba(13,89,242,0.2)',
+    gap: 10,
+  },
+  replyBarContent: { flex: 1, borderLeftWidth: 3, borderLeftColor: '#0d59f2', paddingLeft: 10 },
+  replyBarLabel: { color: '#0d59f2', fontSize: 12, fontWeight: '700', marginBottom: 2 },
+  replyBarText: { color: '#94a3b8', fontSize: 13 },
+
+  // Emoji tray
+  emojiTray: {
+    backgroundColor: '#0f172a', paddingHorizontal: 12, paddingVertical: 10,
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)',
+  },
+  emojiBtn: {
+    padding: 6, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 10,
+  },
+
+  // Input
+  inputRow: {
+    flexDirection: 'row', alignItems: 'flex-end',
+    paddingHorizontal: 12, paddingVertical: 10,
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)',
+    gap: 10,
+  },
+  input: {
+    flex: 1, backgroundColor: 'rgba(255,255,255,0.06)', color: '#f1f5f9',
+    borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10,
+    fontSize: 14, maxHeight: 120,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+  },
+  sendBtn: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: '#0d59f2', alignItems: 'center', justifyContent: 'center',
+  },
   sendBtnDisabled: { backgroundColor: 'rgba(13,89,242,0.3)' },
+
+  // Empty
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80, gap: 12 },
   emptyText: { color: '#64748b', fontSize: 14 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-  membersCard: { backgroundColor: '#0f172a', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: '70%' },
-  membersHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  membersTitle: { color: '#f1f5f9', fontSize: 16, fontWeight: '700' },
-  memberRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 12 },
-  memberAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(13,89,242,0.2)', alignItems: 'center', justifyContent: 'center' },
-  memberAvatarText: { color: '#0d59f2', fontWeight: '700', fontSize: 13 },
-  memberName: { color: '#f1f5f9', fontWeight: '600', fontSize: 14 },
-  memberRole: { color: '#64748b', fontSize: 12, textTransform: 'capitalize' },
-  onlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#22c55e', marginLeft: 'auto' },
 });

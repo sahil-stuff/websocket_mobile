@@ -28,7 +28,7 @@ import settingsReducer from '../features/settings/settingsSlice';
 const persistConfig = {
   key: 'root',
   storage: AsyncStorage,
-  whitelist: ['auth', 'chat', 'post', 'location'],
+  whitelist: ['auth', 'settings'],
 };
 
 const rootReducer = combineReducers({

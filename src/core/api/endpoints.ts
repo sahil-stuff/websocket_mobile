@@ -11,12 +11,27 @@ const extra = Constants.expoConfig?.extra || {};
 // Determine if we're running on Android emulator
 const isAndroidEmulator = Platform.OS === 'android' && !Constants.isDevice;
 
+// Helper to extract development host machine IP when running with Expo
+const getDevServerIp = (): string | null => {
+  const hostUri =
+    Constants.expoConfig?.hostUri ||
+    (Constants as any).manifest?.debuggerHost ||
+    (Constants as any).manifest2?.extra?.expoGo?.debuggerHost;
+
+  if (hostUri && typeof hostUri === 'string') {
+    const ip = hostUri.split(':')[0];
+    if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
+      return ip;
+    }
+  }
+  return null;
+};
+
 // On a real physical device, never use localhost/10.0.2.2
-// In production builds, apiBaseUrl from app.config.js will already be the Render URL
 const RENDER_API_URL = 'https://websocket-chat-app-x7xr.onrender.com/api';
 const RENDER_SOCKET_URL = 'https://websocket-chat-app-x7xr.onrender.com';
 
-const getApiBaseUrl = (): string => {
+export const getApiBaseUrl = (): string => {
   if (typeof window !== 'undefined' && window.location) {
     const { hostname } = window.location;
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
@@ -25,17 +40,35 @@ const getApiBaseUrl = (): string => {
     return '/api';
   }
 
-  const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL || extra.apiBaseUrl;
-
-  if (envUrl && !envUrl.includes('localhost') && !envUrl.includes('10.0.2.2')) {
-    return envUrl;
+  // 1. Explicit environment variable override (ignore localhost/127.0.0.1 in production release builds)
+  const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+  if (envUrl && !envUrl.includes('10.0.2.2')) {
+    if (__DEV__ || (!envUrl.includes('localhost') && !envUrl.includes('127.0.0.1'))) {
+      return envUrl;
+    }
   }
 
-  // Default to live Render backend for Android Emulator & Physical Devices
+  // 2. In development mode:
+  // Default to http://localhost:4000/api (works over adb reverse on both emulator & USB physical devices)
+  // If EXPO_PUBLIC_USE_LAN_IP is set, use LAN IP (devIp)
+  if (__DEV__) {
+    const devIp = getDevServerIp();
+    if (process.env.EXPO_PUBLIC_USE_LAN_IP && devIp && Constants.isDevice) {
+      return `http://${devIp}:4000/api`;
+    }
+    return 'http://localhost:4000/api';
+  }
+
+  // 3. Fallback for standalone production build
+  const configExtraUrl = extra.apiBaseUrl;
+  if (configExtraUrl && !configExtraUrl.includes('10.0.2.2') && !configExtraUrl.includes('localhost') && !configExtraUrl.includes('127.0.0.1')) {
+    return configExtraUrl;
+  }
+
   return RENDER_API_URL;
 };
 
-const getSocketServerUrl = (): string => {
+export const getSocketServerUrl = (): string => {
   if (typeof window !== 'undefined' && window.location) {
     const { hostname } = window.location;
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
@@ -44,10 +77,24 @@ const getSocketServerUrl = (): string => {
     return '';
   }
 
-  const envUrl = process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || extra.socketServerUrl;
+  const envUrl = process.env.EXPO_PUBLIC_SOCKET_SERVER_URL;
+  if (envUrl && !envUrl.includes('10.0.2.2')) {
+    if (__DEV__ || (!envUrl.includes('localhost') && !envUrl.includes('127.0.0.1'))) {
+      return envUrl;
+    }
+  }
 
-  if (envUrl && !envUrl.includes('localhost') && !envUrl.includes('10.0.2.2')) {
-    return envUrl;
+  if (__DEV__) {
+    const devIp = getDevServerIp();
+    if (process.env.EXPO_PUBLIC_USE_LAN_IP && devIp && Constants.isDevice) {
+      return `http://${devIp}:4000`;
+    }
+    return 'http://localhost:4000';
+  }
+
+  const configExtraUrl = extra.socketServerUrl;
+  if (configExtraUrl && !configExtraUrl.includes('10.0.2.2') && !configExtraUrl.includes('localhost') && !configExtraUrl.includes('127.0.0.1')) {
+    return configExtraUrl;
   }
 
   return RENDER_SOCKET_URL;
@@ -55,6 +102,9 @@ const getSocketServerUrl = (): string => {
 
 export const API_BASE_URL = getApiBaseUrl();
 export const SOCKET_SERVER_URL = getSocketServerUrl();
+
+console.log(`[API Config] Active API Base URL: ${API_BASE_URL}`);
+console.log(`[API Config] Active Socket URL: ${SOCKET_SERVER_URL}`);
 
 export const ENDPOINTS = {
   UPLOAD: '/upload',

@@ -137,11 +137,12 @@ export default function HomeScreen() {
   useEffect(() => {
     dispatch(fetchFeed());
     
-    // Build active users list including self logged-in user
+    // Build active users list including all online platform users & self
     const loadActiveUsers = async () => {
-      const list: any[] = [];
+      const userMap = new Map<string, any>();
+
       if (authUser) {
-        list.push({
+        userMap.set(authUser._id, {
           id: authUser._id,
           name: `${authUser.name || 'You'} (You)`,
           avatar: authUser.avatar,
@@ -149,6 +150,28 @@ export default function HomeScreen() {
           isSelf: true
         });
       }
+
+      // 1. Fetch global online users on the server
+      try {
+        const res = await axiosClient.get('/online-users');
+        const users = res.data?.users || res.data?.data?.users || [];
+        if (Array.isArray(users)) {
+          users.forEach((u: any) => {
+            if (u._id && u._id !== authUser?._id) {
+              userMap.set(u._id, {
+                id: u._id,
+                name: u.name || u.handle || u.email?.split('@')[0] || 'User',
+                avatar: u.avatar,
+                status: 'online'
+              });
+            }
+          });
+        }
+      } catch (err) {
+        // ignore
+      }
+
+      // 2. Fetch friends list
       try {
         const res = await axiosClient.get(ENDPOINTS.FRIENDS.ALL);
         const friends = res.data?.friends || res.data?.data || res.data || [];
@@ -156,9 +179,9 @@ export default function HomeScreen() {
           friends.forEach((f: any) => {
             const friendUser = f.friend || f;
             if (friendUser?._id && friendUser._id !== authUser?._id) {
-              const isFriendOnline = onlineUsersMap[friendUser._id] === 'online';
-              if (isFriendOnline) {
-                list.push({
+              const isFriendOnline = onlineUsersMap[friendUser._id] === 'online' || friendUser.isOnline;
+              if (isFriendOnline && !userMap.has(friendUser._id)) {
+                userMap.set(friendUser._id, {
                   id: friendUser._id,
                   name: friendUser.name || friendUser.username || 'Friend',
                   avatar: friendUser.avatar,
@@ -169,9 +192,10 @@ export default function HomeScreen() {
           });
         }
       } catch (err) {
-        console.error('Failed to fetch friends for active users list', err);
+        // ignore
       }
-      setActiveUsers(list);
+
+      setActiveUsers(Array.from(userMap.values()));
     };
 
     loadActiveUsers();

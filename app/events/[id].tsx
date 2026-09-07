@@ -47,7 +47,7 @@ export default function EventDetailScreen() {
       
       <View style={s.content}>
         <Text style={s.title}>{event.title}</Text>
-        <Text style={s.date}>{new Date(event.date).toLocaleString()}</Text>
+        <Text style={s.date}>{event.date ? new Date(event.date).toLocaleString() : 'Date TBA'}</Text>
         <Text style={s.desc}>{event.description || 'No description provided.'}</Text>
         
         <TouchableOpacity style={s.rsvpBtn} onPress={handleRSVP}>

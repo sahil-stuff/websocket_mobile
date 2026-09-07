@@ -70,6 +70,19 @@ export default function CommunitiesScreen() {
   }, [fetchCommunities]);
 
   const handleJoin = async (id: string, isJoined: boolean) => {
+    // Optimistic state update
+    setCommunities(prev => prev.map(c => {
+      if ((c._id || c.id) === id) {
+        return {
+          ...c,
+          isMember: !isJoined,
+          joined: !isJoined,
+          memberCount: Math.max(0, (c.memberCount || c.members || 0) + (isJoined ? -1 : 1))
+        };
+      }
+      return c;
+    }));
+
     try {
       if (isJoined) {
         await axiosClient.delete(ENDPOINTS.COMMUNITIES.LEAVE(id));
@@ -79,6 +92,7 @@ export default function CommunitiesScreen() {
       fetchCommunities(); // Refresh list after action
     } catch (err) {
       console.error('Error toggling community membership:', err);
+      fetchCommunities(); // Revert on failure
     }
   };
 
@@ -139,7 +153,7 @@ export default function CommunitiesScreen() {
         ) : (
           <FlatList
             data={filtered}
-            keyExtractor={(item) => item._id || item.id || String(Math.random())}
+            keyExtractor={(item, index) => item._id || item.id || `community-${index}`}
             contentContainerStyle={{ gap: 12, paddingBottom: 100, paddingTop: 10 }}
             ListEmptyComponent={() => (
               <View style={s.glassEmptyState}>

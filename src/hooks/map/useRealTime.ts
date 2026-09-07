@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Alert } from 'react-native';
-import { socketClient } from '../../../src/core/socket/socketClient';
+// Alert intentionally removed — discovery results are surfaced via activityFeed, not modal alerts
+import { socketClient } from '../../core/socket/socketClient';
 
 export function useRealTime(setMarkers: any, setLoading: any) {
   const [discoveryResults, setDiscoveryResults] = useState<any[]>([]);
@@ -23,11 +23,16 @@ export function useRealTime(setMarkers: any, setLoading: any) {
 
     const handleDiscoveryResults = (data: any) => {
       setLoading(false);
-      setDiscoveryResults(data.users || data.events || data.voiceRooms || []);
-      if (data.users?.length > 0) {
-        Alert.alert('Discovery', `Found ${data.users.length} users nearby!`);
-      } else {
-        Alert.alert('Discovery', 'No new entities found nearby.');
+      const results = data.users || data.events || data.voiceRooms || [];
+      setDiscoveryResults(results);
+      // Surface result count via activity feed — avoids blocking Alert storm
+      // if the backend fires multiple rapid discovery:results updates
+      if (results.length > 0) {
+        const id = activityIdRef.current++;
+        setActivityFeed((prev: any) => [
+          { id, emoji: '🔍', text: `Found ${results.length} ${data.users ? 'users' : data.events ? 'events' : 'rooms'} nearby`, time: 'Just now' },
+          ...prev
+        ].slice(0, 10));
       }
     };
 

@@ -16,7 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { uploadMedia } from '../../../src/core/api/uploadMedia';
 
 export default function DirectChatWindowScreen() {
-  const { chatId } = useLocalSearchParams();
+  const { chatId, recipientId: paramsRecipientId } = useLocalSearchParams<{ chatId: string; recipientId?: string }>();
   const router = useRouter();
   const dispatch = useDispatch<any>();
   const inputRef = React.useRef<any>(null);
@@ -52,6 +52,33 @@ export default function DirectChatWindowScreen() {
   const initials = chatName ? chatName.substring(0, 2).toUpperCase() : 'U';
   const isOnline = onlineUsers[otherUser?._id] || false;
   const isBlocked = currentUser?.blockedUsers?.includes(otherUser?._id) || false;
+
+  const getRecipientUserId = (): string => {
+    const myId = currentUser?._id || currentUser?.id;
+    if (paramsRecipientId && paramsRecipientId !== myId) return paramsRecipientId;
+
+    if (currentChat?.participants && Array.isArray(currentChat.participants)) {
+      for (const p of currentChat.participants) {
+        const pId = typeof p === 'string' ? p : (p?._id || p?.id || p?.user?._id || p?.user?.id);
+        if (pId && pId !== myId) {
+          return pId;
+        }
+      }
+    }
+    if (otherUser?._id && otherUser._id !== myId) return otherUser._id;
+    if (otherUser?.id && otherUser.id !== myId) return otherUser.id;
+
+    // Fallback: search recent messages in this chat for recipient user ID
+    const chatMsgs = messagesByChat[chatId as string] || [];
+    for (const msg of chatMsgs) {
+      const senderRaw = (msg as any).sender;
+      const senderId = typeof senderRaw === 'string' ? senderRaw : (senderRaw?._id || senderRaw?.id);
+      if (senderId && senderId !== myId) {
+        return senderId;
+      }
+    }
+    return '';
+  };
 
   const getFullAvatarUrl = (path: string) => {
     if (!path) return null;
@@ -266,13 +293,27 @@ export default function DirectChatWindowScreen() {
         {/* Call & Info Action Shortcuts */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <TouchableOpacity
-            onPress={() => router.push(`/call/${chatId}?type=audio&mode=initiate&recipientId=${otherUser?._id}&chatName=${encodeURIComponent(otherUser?.name || 'User')}` as any)}
+            onPress={() => {
+              const targetId = getRecipientUserId();
+              if (!targetId) {
+                Alert.alert('Call Error', 'Could not resolve recipient user ID.');
+                return;
+              }
+              router.push(`/call/${chatId}?type=audio&mode=initiate&recipientId=${targetId}&chatName=${encodeURIComponent(chatName)}` as any);
+            }}
             style={{ padding: 8 }}
           >
             <MaterialIcons name="local-phone" size={24} color="#3b82f6" />
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => router.push(`/call/${chatId}?type=video&mode=initiate&recipientId=${otherUser?._id}&chatName=${encodeURIComponent(otherUser?.name || 'User')}` as any)}
+            onPress={() => {
+              const targetId = getRecipientUserId();
+              if (!targetId) {
+                Alert.alert('Call Error', 'Could not resolve recipient user ID.');
+                return;
+              }
+              router.push(`/call/${chatId}?type=video&mode=initiate&recipientId=${targetId}&chatName=${encodeURIComponent(chatName)}` as any);
+            }}
             style={{ padding: 8 }}
           >
             <MaterialIcons name="videocam" size={26} color="#3b82f6" />
@@ -322,7 +363,7 @@ export default function DirectChatWindowScreen() {
         <FlatList
           inverted
           data={reversedMessages}
-          keyExtractor={(item) => item._id}
+          keyExtractor={(item, index) => item._id || (item as any).id || `msg-${index}-${item.createdAt || Date.now()}`}
           contentContainerStyle={{ padding: 16, gap: 14 }}
           renderItem={({ item, index }) => {
             const sender = item?.sender;

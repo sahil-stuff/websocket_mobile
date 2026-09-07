@@ -3,11 +3,11 @@ const IS_PROD = process.env.APP_ENV === 'production';
 
 const API_BASE_URL = IS_PROD
   ? 'https://websocket-chat-app-x7xr.onrender.com/api'
-  : process.env.EXPO_PUBLIC_API_BASE_URL || 'http://10.0.2.2:4000/api';
+  : process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:4000/api';
 
 const SOCKET_SERVER_URL = IS_PROD
   ? 'https://websocket-chat-app-x7xr.onrender.com'
-  : process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'http://10.0.2.2:4000';
+  : process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
 
 const config = {
   expo: {

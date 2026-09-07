@@ -14,8 +14,45 @@ export const fetchCommunities = createAsyncThunk(
   }
 );
 
+export const fetchCommunityDetail = createAsyncThunk(
+  'community/fetchDetail',
+  async (id: string, { rejectWithValue }) => {
+    try {
+      const response = await axiosClient.get(ENDPOINTS.COMMUNITIES.DETAIL(id));
+      return response.data.data?.community || response.data.community || response.data.data || response.data;
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to fetch community details');
+    }
+  }
+);
+
+export const joinCommunity = createAsyncThunk(
+  'community/join',
+  async (id: string, { rejectWithValue }) => {
+    try {
+      await axiosClient.post(ENDPOINTS.COMMUNITIES.JOIN(id));
+      return id;
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to join community');
+    }
+  }
+);
+
+export const leaveCommunity = createAsyncThunk(
+  'community/leave',
+  async (id: string, { rejectWithValue }) => {
+    try {
+      await axiosClient.post(ENDPOINTS.COMMUNITIES.LEAVE(id));
+      return id;
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to leave community');
+    }
+  }
+);
+
 interface CommunityState {
   communities: any[];
+  activeCommunity: any | null;
   messages: Record<string, any[]>;
   isLoading: boolean;
   error: string | null;
@@ -23,6 +60,7 @@ interface CommunityState {
 
 const initialState: CommunityState = {
   communities: [],
+  activeCommunity: null,
   messages: {},
   isLoading: false,
   error: null,
@@ -53,6 +91,17 @@ export const communitySlice = createSlice({
       .addCase(fetchCommunities.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.payload as string;
+      })
+      .addCase(fetchCommunityDetail.fulfilled, (state, action) => {
+        state.activeCommunity = action.payload;
+      })
+      .addCase(joinCommunity.fulfilled, (state, action) => {
+        const comm = state.communities.find(c => (c._id || c.id) === action.payload);
+        if (comm) comm.isMember = true;
+      })
+      .addCase(leaveCommunity.fulfilled, (state, action) => {
+        const comm = state.communities.find(c => (c._id || c.id) === action.payload);
+        if (comm) comm.isMember = false;
       });
   },
 });
