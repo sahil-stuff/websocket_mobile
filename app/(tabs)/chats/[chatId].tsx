@@ -369,7 +369,6 @@ export default function DirectChatWindowScreen() {
             const sender = item?.sender;
             const senderId = (sender as any)?._id ?? sender;
             const isMe = senderId === 'me' || senderId === currentUser?._id;
-            const isMissedCall = (item.content ?? '').includes('Missed call') || (item.content ?? '').includes('Missed voice call') || (item.content ?? '').includes('Missed video call');
 
             const currentDate = new Date(item.createdAt).toDateString();
             const nextItem = reversedMessages[index + 1];
@@ -377,7 +376,48 @@ export default function DirectChatWindowScreen() {
 
             let messageBubble;
 
-            if (isMissedCall) {
+            // ── Detect call message type ──────────────────────────────
+            const meta = (item as any).metadata;
+            const isCallMessage = item.type === 'call' || meta?.callId ||
+              /call/i.test(item.content ?? '');
+
+            // Prefer metadata.status; fall back to content string matching
+            const callStatus = meta?.status ||
+              ((item.content ?? '').toLowerCase().includes('missed') ? 'missed'
+                : (item.content ?? '').toLowerCase().includes('declined') ? 'declined'
+                : (item.content ?? '').toLowerCase().match(/\(\d/) ? 'completed'
+                : null);
+
+            const callType: 'voice' | 'video' =
+              meta?.callType === 'video' ||
+              (item.content ?? '').toLowerCase().includes('video')
+                ? 'video' : 'voice';
+
+            if (isCallMessage && callStatus) {
+              // ── Style map per status ──────────────────────────────
+              const callStyles: Record<string, {
+                bg: string; border: string; iconColor: string;
+                textColor: string; icon: string; label: string;
+              }> = {
+                missed: {
+                  bg: 'rgba(239,68,68,0.12)', border: '#ef4444',
+                  iconColor: '#ef4444', textColor: '#ef4444',
+                  icon: 'phone-missed', label: `Missed ${callType} call`,
+                },
+                declined: {
+                  bg: 'rgba(245,158,11,0.12)', border: '#f59e0b',
+                  iconColor: '#f59e0b', textColor: '#f59e0b',
+                  icon: 'call-end', label: `${callType === 'video' ? 'Video' : 'Voice'} call declined`,
+                },
+                completed: {
+                  bg: 'rgba(34,197,94,0.12)', border: '#22c55e',
+                  iconColor: '#22c55e', textColor: '#22c55e',
+                  icon: callType === 'video' ? 'videocam' : 'call',
+                  label: item.content || `${callType === 'video' ? 'Video' : 'Voice'} call`,
+                },
+              };
+              const s = callStyles[callStatus] || callStyles.missed;
+
               messageBubble = (
                 <TouchableOpacity
                   activeOpacity={0.8}
@@ -385,21 +425,43 @@ export default function DirectChatWindowScreen() {
                   delayLongPress={200}
                   style={{
                     alignSelf: isMe ? 'flex-end' : 'flex-start',
-                    backgroundColor: '#0a0f18',
-                    paddingHorizontal: 16, paddingVertical: 12,
-                    borderRadius: 20,
-                    borderWidth: 1, borderColor: '#ef4444',
-                    maxWidth: '82%',
-                    flexDirection: 'column', gap: 6
+                    backgroundColor: s.bg,
+                    paddingHorizontal: 14, paddingVertical: 10,
+                    borderRadius: 18,
+                    borderWidth: 1.5, borderColor: s.border,
+                    maxWidth: '80%',
+                    minWidth: 180,
+                    gap: 6,
                   }}
                 >
+                  {/* Icon + label row */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <MaterialIcons name="phone-missed" size={18} color="#ef4444" />
-                    <Text style={{ color: '#ef4444', fontSize: 15, fontWeight: '500' }}>{item.content}</Text>
+                    <View style={{
+                      width: 32, height: 32, borderRadius: 16,
+                      backgroundColor: s.border + '22',
+                      justifyContent: 'center', alignItems: 'center',
+                    }}>
+                      <MaterialIcons name={s.icon as any} size={18} color={s.iconColor} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: s.textColor, fontSize: 14, fontWeight: '600' }}>
+                        {s.label}
+                      </Text>
+                      {callStatus === 'completed' && meta?.duration ? (
+                        <Text style={{ color: s.iconColor + 'bb', fontSize: 11, marginTop: 1 }}>
+                          Duration: {meta.duration >= 60
+                            ? `${Math.floor(meta.duration / 60)}m ${meta.duration % 60}s`
+                            : `${meta.duration}s`}
+                        </Text>
+                      ) : null}
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  {/* Time + read receipt */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
                     <Text style={{ color: '#94a3b8', fontSize: 11 }}>
-                      {item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Now'}
+                      {item.createdAt
+                        ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        : 'Now'}
                     </Text>
                     {isMe && <MaterialIcons name="done-all" size={14} color="#94a3b8" />}
                   </View>

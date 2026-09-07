@@ -1,5 +1,17 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Platform, StatusBar, Image } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  SafeAreaView,
+  Platform,
+  StatusBar,
+  Image,
+  PanResponder,
+  Animated,
+  Dimensions,
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallManager } from '../../src/hooks/useCallManager';
 import { useSelector } from 'react-redux';
@@ -11,6 +23,10 @@ let RTCView: any = null;
 try {
   RTCView = require('react-native-webrtc').RTCView;
 } catch {}
+
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+const PIP_W = 120;
+const PIP_H = 160;
 
 export default function CallScreen() {
   const params = useLocalSearchParams<{
@@ -49,6 +65,49 @@ export default function CallScreen() {
     switchCamera,
   } = useCallManager(id, type, isVoiceChannel === 'true');
 
+  // Whether the PiP view is showing "self" (default) or swapped
+  // swapped = false: remote is big, self is PiP
+  // swapped = true: self is big, remote is PiP
+  const [swapped, setSwapped] = useState(false);
+
+  // Draggable PiP position
+  const pipPosition = useRef(new Animated.ValueXY({
+    x: SCREEN_W - PIP_W - 16,
+    y: SCREEN_H - PIP_H - 180,
+  })).current;
+
+  // Track actual numeric position for bounds clamping
+  const pipX = useRef(SCREEN_W - PIP_W - 16);
+  const pipY = useRef(SCREEN_H - PIP_H - 180);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gs) =>
+        Math.abs(gs.dx) > 4 || Math.abs(gs.dy) > 4,
+      onPanResponderGrant: () => {
+        pipPosition.setOffset({ x: pipX.current, y: pipY.current });
+        pipPosition.setValue({ x: 0, y: 0 });
+      },
+      onPanResponderMove: Animated.event(
+        [null, { dx: pipPosition.x, dy: pipPosition.y }],
+        { useNativeDriver: false }
+      ),
+      onPanResponderRelease: (_, gs) => {
+        pipPosition.flattenOffset();
+        // Clamp to screen bounds
+        const newX = Math.max(0, Math.min(SCREEN_W - PIP_W, pipX.current + gs.dx));
+        const newY = Math.max(0, Math.min(SCREEN_H - PIP_H - 80, pipY.current + gs.dy));
+        pipX.current = newX;
+        pipY.current = newY;
+        Animated.spring(pipPosition, {
+          toValue: { x: newX, y: newY },
+          useNativeDriver: false,
+        }).start();
+      },
+    })
+  ).current;
+
   // Auto-initiate or auto-join call
   useEffect(() => {
     if (callStatus === 'idle') {
@@ -69,120 +128,187 @@ export default function CallScreen() {
   }, [callStatus, router]);
 
   const participantsArray = Array.from(state.participants.values());
-  const statusLabel = callStatus === 'connected'
-    ? formatDuration(callDuration)
-    : callStatus === 'ringing' ? 'Ringing...'
-    : callStatus === 'connecting' ? 'Connecting...'
-    : callStatus === 'ended' ? 'Call ended'
-    : callStatus === 'failed' ? 'Call failed'
-    : '';
+  const remoteParticipant = participantsArray[0] ?? null;
 
-    // Helper to get full avatar URL
-    const getFullAvatarUrl = (url: string | undefined) => {
-      if (!url) return null;
-      if (url.startsWith('http')) return url;
-      // Use EXPO_PUBLIC_SOCKET_SERVER_URL since uploads are usually hosted on the root server, not /api
-      return `${process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'https://websocket-chat-app-x7xr.onrender.com'}${url}`;
-    };
-    
-    const [imageErrors, setImageErrors] = React.useState<Record<string, boolean>>({});
+  const statusLabel =
+    callStatus === 'connected'
+      ? formatDuration(callDuration)
+      : callStatus === 'ringing'
+      ? 'Ringing...'
+      : callStatus === 'connecting'
+      ? 'Connecting...'
+      : callStatus === 'ended'
+      ? 'Call ended'
+      : callStatus === 'failed'
+      ? 'Call failed'
+      : '';
 
-    const handleImageError = (id: string) => {
-      setImageErrors(prev => ({ ...prev, [id]: true }));
-    };
+  const getFullAvatarUrl = (url: string | undefined) => {
+    if (!url) return null;
+    if (url.startsWith('http')) return url;
+    // Ensure leading slash so path becomes: https://server.com/avatars/file.jpg
+    const path = url.startsWith('/') ? url : `/${url}`;
+    return `${process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'https://websocket-chat-app-x7xr.onrender.com'}${path}`;
+  };
 
-    const renderParticipantVideo = (participant: any) => {
-    if (RTCView && participant.stream) {
-      return (
-        <RTCView
-          streamURL={participant.stream.toURL()}
-          style={StyleSheet.absoluteFill}
-          objectFit="cover"
-          mirror={participant.userId === currentUser?._id}
-        />
-      );
-    }
-    // Fallback avatar
-    const initials = (participant.userName || 'U').substring(0, 2).toUpperCase();
-    const fullAvatarUrl = getFullAvatarUrl(avatarUrl);
-    
+  const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
+  const handleImageError = (key: string) => setImageErrors(prev => ({ ...prev, [key]: true }));
+
+  // ── Video / Avatar renderers ─────────────────────────────────────────────
+
+  /**
+   * Render an RTCView stream OR a fallback avatar.
+   * IMPORTANT: zOrder must match the container's GL layer, NOT which stream it is.
+   *   - Background / big view → zOrder={0}
+   *   - PiP / overlay view   → zOrder={1}
+   *
+   * @param videoOff  Pass true to force avatar display (camera disabled)
+   */
+  const renderStream = (
+    stream: any,
+    isLocal: boolean,
+    label: string,
+    zOrder: 0 | 1,
+    avatarUri?: string | null,
+    videoOff?: boolean,
+  ) => {
+    const initials = (label || 'U').substring(0, 2).toUpperCase();
+    const key = isLocal ? 'self' : 'remote';
+    const showVideo = RTCView && stream && !videoOff;
+
     return (
-      <View style={styles.avatarFallback}>
-        {fullAvatarUrl && participant.userId !== currentUser?._id && !imageErrors[participant.userId] ? (
-          <Image 
-            source={{ uri: fullAvatarUrl }} 
-            style={styles.avatarImage} 
-            onError={() => handleImageError(participant.userId)}
+      <View style={{ flex: 1 }}>
+        {showVideo ? (
+          <RTCView
+            streamURL={stream.toURL()}
+            style={StyleSheet.absoluteFill}
+            objectFit="cover"
+            mirror={isLocal}
+            zOrder={zOrder}
           />
         ) : (
-          <View style={styles.initialsCircle}>
-            <Text style={styles.initialsText}>{initials}</Text>
+          /* Avatar fallback — camera off or no stream */
+          <View style={styles.avatarFallback}>
+            {avatarUri && !imageErrors[key] ? (
+              <Image
+                source={{ uri: avatarUri }}
+                style={styles.avatarImageLarge}
+                onError={() => handleImageError(key)}
+              />
+            ) : (
+              <View style={[styles.initialsCircleLarge2, isLocal && { backgroundColor: '#3b82f6' }]}>
+                <Text style={styles.initialsTextLarge}>{initials}</Text>
+              </View>
+            )}
+            <Text style={styles.participantLabel}>{label}</Text>
+            {videoOff && (
+              <View style={styles.camOffBadge}>
+                <MaterialIcons name="videocam-off" size={14} color="#fff" />
+                <Text style={styles.camOffText}>Camera off</Text>
+              </View>
+            )}
           </View>
         )}
-        <Text style={styles.participantName}>{participant.userName}</Text>
-        {participant.isMuted && (
-          <View style={styles.mutedBadge}>
-            <MaterialIcons name="mic-off" size={14} color="#fff" />
+        {/* Name overlay at bottom of video frame */}
+        {showVideo && (
+          <View style={styles.videoNameOverlay}>
+            <Text style={styles.videoNameText} numberOfLines={1}>{label}</Text>
           </View>
         )}
       </View>
     );
   };
 
+
+  // Determine what goes in the "big" (main) view and what goes in PiP.
+  // Default (swapped=false): remote = big (zOrder 0), self = PiP (zOrder 1)
+  // Swapped  (swapped=true):  self = big (zOrder 0), remote = PiP (zOrder 1)
+  // zOrder is always tied to the CONTAINER, never to the stream identity.
+
+  const hasRemote = !!remoteParticipant;
+  const isConnected = callStatus === 'connected';
+
+  // big view
+  const bigStream    = swapped ? state.localStream              : remoteParticipant?.stream ?? null;
+  const bigLabel     = swapped ? 'You'                          : remoteParticipant?.userName ?? chatName;
+  const bigAvatarUri = swapped ? null                           : getFullAvatarUrl(avatarUrl);
+  const bigIsLocal   = swapped;
+  // Remote camera off = remoteParticipant.isVideoOff; self camera off = isVideoOff
+  const bigVideoOff  = swapped ? isVideoOff : (remoteParticipant?.isVideoOff ?? false);
+
+  // pip view
+  const pipStream    = swapped ? remoteParticipant?.stream ?? null : state.localStream;
+  const pipLabel     = swapped ? (remoteParticipant?.userName ?? chatName) : 'You';
+  const pipAvatarUri = swapped ? getFullAvatarUrl(avatarUrl)   : null;
+  const pipIsLocal   = !swapped;
+  const pipVideoOff  = swapped ? (remoteParticipant?.isVideoOff ?? false) : isVideoOff;
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#090d16" />
 
-      {/* Video Grid / Avatar Area */}
-      <View style={styles.mainArea}>
-        {participantsArray.length === 0 ? (
-          // No remote participants yet — show callee info
-          <View style={styles.waitingContainer}>
-            <View style={styles.avatarOuterRing}>
-              <View style={styles.avatarInnerRing}>
-                {getFullAvatarUrl(avatarUrl) && !imageErrors['callee'] ? (
-                  <Image 
-                    source={{ uri: getFullAvatarUrl(avatarUrl)! }} 
-                    style={styles.bigAvatar} 
-                    onError={() => handleImageError('callee')}
-                  />
-                ) : (
-                  <View style={[styles.bigAvatar, styles.initialsCircleLarge]}>
-                    <Text style={styles.initialsLargeText}>
-                      {(chatName || 'U').substring(0, 2).toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-              </View>
+      {/* ── BIG view (full-screen, always zOrder=0) ── */}
+      {isConnected && hasRemote ? (
+        <View style={StyleSheet.absoluteFill}>
+          {renderStream(bigStream, bigIsLocal, bigLabel, 0, bigAvatarUri ?? undefined, bigVideoOff)}
+        </View>
+      ) : (
+        /* Waiting / ringing state — show callee avatar + local self-preview */
+        <View style={styles.waitingContainer}>
+          <View style={styles.avatarOuterRing}>
+            <View style={styles.avatarInnerRing}>
+              {getFullAvatarUrl(avatarUrl) && !imageErrors['callee'] ? (
+                <Image
+                  source={{ uri: getFullAvatarUrl(avatarUrl)! }}
+                  style={styles.bigAvatar}
+                  onError={() => handleImageError('callee')}
+                />
+              ) : (
+                <View style={[styles.bigAvatar, styles.initialsCircleLarge]}>
+                  <Text style={styles.initialsLargeText}>
+                    {(chatName || 'U').substring(0, 2).toUpperCase()}
+                  </Text>
+                </View>
+              )}
             </View>
-            <Text style={styles.callerName}>{chatName}</Text>
-            <Text style={styles.statusText}>{statusLabel}</Text>
           </View>
-        ) : (
-          <View style={styles.videoGrid}>
-            {/* Local stream */}
-            {state.localStream && (
-              <View style={styles.localVideoContainer}>
-                {renderParticipantVideo({ userId: currentUser?._id, userName: 'You', stream: state.localStream, isMuted })}
-              </View>
-            )}
-            {/* Remote participants */}
-            {participantsArray.map(p => (
-              <View key={p.userId} style={styles.remoteVideoContainer}>
-                {renderParticipantVideo(p)}
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
+          <Text style={styles.callerName}>{chatName}</Text>
+          <Text style={styles.statusText}>{statusLabel}</Text>
+        </View>
+      )}
 
-      {/* Top Bar */}
+      {/* ── PiP view (draggable, tap to swap, always zOrder=1) ── */}
+      {/* Show pip whenever we have a local stream — even during ringing so user sees self-preview */}
+      {state.localStream && (
+        <Animated.View
+          style={[
+            styles.pipContainer,
+            { transform: pipPosition.getTranslateTransform() },
+          ]}
+          {...panResponder.panHandlers}
+        >
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={() => setSwapped(s => !s)}
+            style={{ flex: 1 }}
+          >
+            {renderStream(pipStream, pipIsLocal, pipLabel, 1, pipAvatarUri ?? undefined, pipVideoOff)}
+            {/* Swap hint icon */}
+            <View style={styles.pipSwapIcon}>
+              <MaterialIcons name="swap-horiz" size={14} color="rgba(255,255,255,0.7)" />
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
+      )}
+
+      {/* ── Top Bar ── */}
       <View style={styles.topBar}>
         <TouchableOpacity onPress={leaveCall} style={styles.topBtn}>
           <Feather name="x" size={22} color="#fff" />
         </TouchableOpacity>
         <View style={styles.topCenter}>
           <Text style={styles.callStatusText}>{statusLabel}</Text>
+          <Text style={styles.chatNameText}>{chatName}</Text>
           {state.error ? <Text style={styles.errorText}>{state.error}</Text> : null}
         </View>
         {type === 'video' && (
@@ -192,15 +318,29 @@ export default function CallScreen() {
         )}
       </View>
 
-      {/* Bottom Controls */}
+      {/* ── Bottom Controls ── */}
       <View style={styles.bottomControls}>
-        <TouchableOpacity onPress={toggleSpeaker} style={[styles.controlBtn, isSpeakerOn && styles.controlBtnActive]}>
-          <MaterialIcons name={isSpeakerOn ? 'volume-up' : 'volume-off'} size={26} color={isSpeakerOn ? '#000' : '#fff'} />
+        <TouchableOpacity
+          onPress={toggleSpeaker}
+          style={[styles.controlBtn, isSpeakerOn && styles.controlBtnActive]}
+        >
+          <MaterialIcons
+            name={isSpeakerOn ? 'volume-up' : 'volume-off'}
+            size={26}
+            color={isSpeakerOn ? '#000' : '#fff'}
+          />
           <Text style={[styles.controlLabel, isSpeakerOn && { color: '#000' }]}>Speaker</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={toggleMute} style={[styles.controlBtn, isMuted && styles.controlBtnActive]}>
-          <MaterialIcons name={isMuted ? 'mic-off' : 'mic'} size={26} color={isMuted ? '#000' : '#fff'} />
+        <TouchableOpacity
+          onPress={toggleMute}
+          style={[styles.controlBtn, isMuted && styles.controlBtnActive]}
+        >
+          <MaterialIcons
+            name={isMuted ? 'mic-off' : 'mic'}
+            size={26}
+            color={isMuted ? '#000' : '#fff'}
+          />
           <Text style={[styles.controlLabel, isMuted && { color: '#000' }]}>Mute</Text>
         </TouchableOpacity>
 
@@ -210,8 +350,15 @@ export default function CallScreen() {
         </TouchableOpacity>
 
         {type === 'video' && (
-          <TouchableOpacity onPress={toggleVideo} style={[styles.controlBtn, isVideoOff && styles.controlBtnActive]}>
-            <MaterialIcons name={isVideoOff ? 'videocam-off' : 'videocam'} size={26} color={isVideoOff ? '#000' : '#fff'} />
+          <TouchableOpacity
+            onPress={toggleVideo}
+            style={[styles.controlBtn, isVideoOff && styles.controlBtnActive]}
+          >
+            <MaterialIcons
+              name={isVideoOff ? 'videocam-off' : 'videocam'}
+              size={26}
+              color={isVideoOff ? '#000' : '#fff'}
+            />
             <Text style={[styles.controlLabel, isVideoOff && { color: '#000' }]}>Video</Text>
           </TouchableOpacity>
         )}
@@ -222,32 +369,215 @@ export default function CallScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#0f1524' },
-  mainArea: { flex: 1 },
-  waitingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 },
-  avatarOuterRing: { width: 180, height: 180, borderRadius: 90, borderWidth: 2, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
-  avatarInnerRing: { width: 170, height: 170, borderRadius: 85, backgroundColor: '#db2777', borderWidth: 4, borderColor: '#f8fafc', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+
+  // Waiting state
+  waitingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 16,
+  },
+  avatarOuterRing: {
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarInnerRing: {
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: '#db2777',
+    borderWidth: 4,
+    borderColor: '#f8fafc',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
   bigAvatar: { width: 170, height: 170, borderRadius: 85 },
-  initialsCircleLarge: { backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' },
+  initialsCircleLarge: {
+    backgroundColor: '#3b82f6',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   initialsLargeText: { color: '#fff', fontSize: 64, fontWeight: 'bold' },
   callerName: { color: '#f8fafc', fontSize: 28, fontWeight: 'bold', marginTop: 12 },
   statusText: { color: '#94a3b8', fontSize: 16 },
-  videoGrid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', padding: 8, gap: 8 },
-  localVideoContainer: { width: 120, height: 160, borderRadius: 12, overflow: 'hidden', backgroundColor: '#1e293b', borderWidth: 2, borderColor: '#3b82f6', position: 'absolute', bottom: 16, right: 16, zIndex: 10 },
-  remoteVideoContainer: { flex: 1, minHeight: 200, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1e293b' },
-  avatarFallback: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1e293b', gap: 8 },
+
+  // Fallback avatar inside video pane
+  avatarFallback: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#1e293b',
+    gap: 8,
+  },
   avatarImage: { width: 80, height: 80, borderRadius: 40 },
-  initialsCircle: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' },
+  initialsCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#db2777',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   initialsText: { color: '#fff', fontSize: 28, fontWeight: 'bold' },
-  participantName: { color: '#fff', fontSize: 14, fontWeight: '500' },
-  mutedBadge: { position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(239,68,68,0.85)', borderRadius: 10, padding: 4 },
-  topBar: { position: 'absolute', top: Platform.OS === 'android' ? (StatusBar.currentHeight || 0) + 8 : 8, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', zIndex: 20 },
-  topBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(15,23,42,0.75)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
+  participantLabel: { color: '#fff', fontSize: 14, fontWeight: '500' },
+
+  // PiP
+  pipContainer: {
+    position: 'absolute',
+    width: PIP_W,
+    height: PIP_H,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#1e293b',
+    borderWidth: 2,
+    borderColor: '#3b82f6',
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
+    zIndex: 50,
+  },
+  pipLabel: {
+    position: 'absolute',
+    bottom: 6,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  pipLabelText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '600',
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  pipSwapIcon: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    borderRadius: 8,
+    padding: 2,
+  },
+
+  // Top bar
+  topBar: {
+    position: 'absolute',
+    top: Platform.OS === 'android' ? (StatusBar.currentHeight || 0) + 8 : 8,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    zIndex: 20,
+  },
+  topBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(15,23,42,0.75)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   topCenter: { flex: 1, alignItems: 'center' },
-  callStatusText: { color: '#fff', fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  callStatusText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  chatNameText: { color: '#94a3b8', fontSize: 12, marginTop: 2 },
   errorText: { color: '#f87171', fontSize: 11, marginTop: 2 },
-  bottomControls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 20, paddingBottom: Platform.OS === 'android' ? 24 : 32, paddingHorizontal: 20, paddingTop: 12, backgroundColor: 'rgba(15,23,42,0.85)' },
-  controlBtn: { alignItems: 'center', gap: 4, width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center' },
+
+  // Bottom controls
+  bottomControls: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 20,
+    paddingBottom: Platform.OS === 'android' ? 24 : 32,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    backgroundColor: 'rgba(15,23,42,0.85)',
+    zIndex: 20,
+  },
+  controlBtn: {
+    alignItems: 'center',
+    gap: 4,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    justifyContent: 'center',
+  },
   controlBtnActive: { backgroundColor: '#f8fafc' },
   controlLabel: { color: '#cbd5e1', fontSize: 11, fontWeight: '500' },
-  endCallBtn: { alignItems: 'center', gap: 4, width: 64, height: 64, borderRadius: 32, backgroundColor: '#ef4444', justifyContent: 'center' },
+  endCallBtn: {
+    alignItems: 'center',
+    gap: 4,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#ef4444',
+    justifyContent: 'center',
+  },
+
+  // Video name overlay (shown on top of active stream)
+  videoNameOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'flex-start',
+  },
+  videoNameText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '600',
+    textShadowColor: 'rgba(0,0,0,0.9)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+
+  // Camera-off badge
+  camOffBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(239,68,68,0.8)',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginTop: 6,
+  },
+  camOffText: { color: '#fff', fontSize: 11, fontWeight: '600' },
+
+  // Larger avatar for video-off fallback in big view
+  avatarImageLarge: { width: 110, height: 110, borderRadius: 55 },
+  initialsCircleLarge2: {
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: '#db2777',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  initialsTextLarge: { color: '#fff', fontSize: 44, fontWeight: 'bold' },
 });

@@ -6,6 +6,15 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { socketClient } from '../../core/socket/socketClient';
 
+const SOCKET_SERVER_URL = process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'https://websocket-chat-app-x7xr.onrender.com';
+
+/** Prepend server base URL to a relative avatar path */
+function resolveAvatar(path?: string | null): string | undefined {
+  if (!path) return undefined;
+  if (path.startsWith('http')) return path;
+  return `${SOCKET_SERVER_URL}/${path.startsWith('/') ? path.slice(1) : path}`;
+}
+
 interface IncomingCallData {
   callId: string;
   callerId?: string;
@@ -45,7 +54,7 @@ export default function IncomingCallModal() {
   useEffect(() => {
     // 1-on-1 direct call incoming
     const handleDirectCallIncoming = (data: any) => {
-      console.log('[IncomingCallModal] Incoming call received:', data);
+      console.log('[IncomingCallModal] Incoming 1-on-1 call received:', data);
       setIncomingCall({
         callId: data.callId || data._id || data.id,
         callerId: data.callerId || data.caller?._id || data.from,
@@ -53,6 +62,21 @@ export default function IncomingCallModal() {
         callerAvatar: data.callerAvatar || data.caller?.avatar,
         callType: data.callType || data.type || 'audio',
         isGroup: false,
+      });
+    };
+
+    // Group call incoming
+    const handleGroupCallIncoming = (data: any) => {
+      console.log('[IncomingCallModal] Incoming group call received:', data);
+      setIncomingCall({
+        callId: data.callId,
+        callerId: data.callerId,
+        callerName: data.callerName || 'Someone',
+        callerAvatar: data.callerAvatar,
+        callType: data.callType || 'audio',
+        groupId: data.groupId,
+        groupName: data.groupName || 'Group Call',
+        isGroup: true,
       });
     };
 
@@ -72,7 +96,24 @@ export default function IncomingCallModal() {
       socket.on('call:ring', handleDirectCallIncoming);
       socket.on('call:ended', handleCallEnded);
       socket.on('call:rejected', handleCallEnded);
+      // Group call events — direct fallback
+      socket.on('group:call:incoming', handleGroupCallIncoming);
+      socket.on('group:call:ended', handleCallEnded);
+      socket.on('group:call:ring-cancelled', handleCallEnded);
     }
+
+    return () => {
+      const s = socketClient.getSocket();
+      if (s) {
+        s.off('call:incoming', handleDirectCallIncoming);
+        s.off('call:ring', handleDirectCallIncoming);
+        s.off('call:ended', handleCallEnded);
+        s.off('call:rejected', handleCallEnded);
+        s.off('group:call:incoming', handleGroupCallIncoming);
+        s.off('group:call:ended', handleCallEnded);
+        s.off('group:call:ring-cancelled', handleCallEnded);
+      }
+    };
   }, []);
 
   if (!incomingCall) return null;
@@ -110,8 +151,8 @@ export default function IncomingCallModal() {
           <Text style={s.title}>{incomingCall.isGroup ? 'Group Call' : 'Incoming Call'}</Text>
           
           <Animated.View style={[s.avatarContainer, { transform: [{ scale: pulseAnim }] }]}>
-            {incomingCall.callerAvatar ? (
-              <Image source={{ uri: incomingCall.callerAvatar }} style={s.avatar} />
+            {resolveAvatar(incomingCall.callerAvatar) ? (
+              <Image source={{ uri: resolveAvatar(incomingCall.callerAvatar) }} style={s.avatar} />
             ) : (
               <View style={s.avatarPlaceholder}>
                 <Text style={s.avatarText}>

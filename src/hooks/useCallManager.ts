@@ -126,6 +126,8 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   const callIdRef = useRef<string | null>(callId || null);
   const localStreamRef = useRef<any | null>(null);
   const recipientIdRef = useRef<string | null>(null);
+  // Queue ICE candidates that arrive before remoteDescription is set
+  const iceCandidateQueue = useRef<Map<string, any[]>>(new Map());
   const socket = socketClient.getSocket();
 
   // ─── Duration timer ──────────────────────────────────────────────────────
@@ -168,7 +170,14 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       if (data.userId === currentUser?._id) return;
       setCallState(prev => {
         const p = new Map(prev.participants);
-        p.set(data.userId, { userId: data.userId, userName: data.userName, hasVideo: true, hasAudio: true, isMuted: false, isVideoOff: false });
+        // Don't overwrite an existing entry that already has a stream from ontrack
+        if (!p.has(data.userId)) {
+          p.set(data.userId, { userId: data.userId, userName: data.userName, hasVideo: true, hasAudio: true, isMuted: false, isVideoOff: false });
+        } else {
+          // Merge name update without clobbering stream
+          const existing = p.get(data.userId)!;
+          p.set(data.userId, { ...existing, userName: data.userName });
+        }
         return { ...prev, participants: p };
       });
     };
@@ -194,14 +203,32 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       const pc = peerConnections.current.get(data.from);
       if (pc && RTCSessionDescription) {
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        // Drain any queued ICE candidates now that remoteDescription is set
+        const queued = iceCandidateQueue.current.get(data.from) || [];
+        iceCandidateQueue.current.set(data.from, []);
+        for (const c of queued) {
+          try { if (RTCIceCandidate) await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
+        }
       }
     };
 
     const handleIceCandidate = async (data: { callId: string; candidate: any; from: string }) => {
       if (callIdRef.current && data.callId !== callIdRef.current) return;
       const pc = peerConnections.current.get(data.from);
-      if (pc && pc.remoteDescription && RTCIceCandidate) {
+      if (!RTCIceCandidate) return;
+      if (pc && pc.remoteDescription) {
         try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch {}
+        // Drain queue
+        const queued = iceCandidateQueue.current.get(data.from) || [];
+        iceCandidateQueue.current.set(data.from, []);
+        for (const c of queued) {
+          try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
+        }
+      } else {
+        // Queue candidate until remoteDescription is available
+        const queue = iceCandidateQueue.current.get(data.from) || [];
+        queue.push(data.candidate);
+        iceCandidateQueue.current.set(data.from, queue);
       }
     };
 
@@ -367,18 +394,65 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       pc = new RTCPeerConnection(ICE_SERVERS);
       pc.onicecandidate = (event: any) => {
         if (event.candidate && socket && callIdRef.current) {
-          socket.emit(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', { callId: callIdRef.current, candidate: event.candidate.toJSON(), to: participantId });
+          socket.emit(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', {
+            callId: callIdRef.current,
+            candidate: event.candidate.toJSON(),
+            to: participantId,
+          });
         }
       };
       pc.ontrack = (event: any) => {
-        const [remoteStream] = event.streams;
+        const incomingStream = (event.streams && event.streams[0]) ? event.streams[0] : null;
+        const incomingTrack = event.track;
         setCallState(prev => {
           const p = new Map(prev.participants);
-          const part = p.get(participantId);
-          if (part) p.set(participantId, { ...part, stream: remoteStream, hasVideo: true, hasAudio: true });
+          const existing = p.get(participantId);
+          let stream = existing?.stream || incomingStream;
+
+          if (!stream && incomingTrack) {
+            try {
+              const MediaStream = require('react-native-webrtc').MediaStream;
+              stream = new MediaStream([incomingTrack]);
+            } catch (e) {}
+          } else if (stream && incomingTrack && typeof stream.addTrack === 'function') {
+            try {
+              const existingTracks = typeof stream.getTracks === 'function' ? stream.getTracks() : [];
+              if (!existingTracks.some((t: any) => t.id === incomingTrack.id)) {
+                stream.addTrack(incomingTrack);
+              }
+            } catch (e) {}
+          }
+
+          const finalStream = stream || incomingStream;
+          const updated = {
+            ...(existing || { userId: participantId, userName: 'Participant', isMuted: false, isVideoOff: false }),
+            stream: finalStream,
+            hasVideo: true,
+            hasAudio: true,
+          };
+          p.set(participantId, updated);
           return { ...prev, participants: p };
         });
+
+        // Drain any queued ICE candidates now that we'll soon have remoteDescription
+        // (actual drain happens in handleIceCandidate after setRemoteDescription)
       };
+
+      // Immediately attach local stream tracks if already acquired
+      if (localStreamRef.current) {
+        try {
+          localStreamRef.current.getTracks().forEach((track: any) => {
+            if (typeof pc.addTrack === 'function') {
+              pc.addTrack(track, localStreamRef.current);
+            } else if (typeof pc.addStream === 'function') {
+              pc.addStream(localStreamRef.current);
+            }
+          });
+        } catch (e) {
+          console.warn('[CallManager] getOrCreatePC: failed to attach local tracks', e);
+        }
+      }
+
       peerConnections.current.set(participantId, pc);
     }
     return pc;
@@ -388,8 +462,17 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     if (!RTCSessionDescription || !RTCPeerConnection) return;
     const pc = getOrCreatePC(from);
     if (!pc) return;
+    // Ensure local tracks attached (getOrCreatePC already does this, but belt-and-suspenders)
     attachLocalTracks(pc, localStreamRef.current);
     await pc.setRemoteDescription(new RTCSessionDescription(offer));
+    // Drain queued ICE candidates now that remoteDescription is set
+    const queued = iceCandidateQueue.current.get(from) || [];
+    iceCandidateQueue.current.set(from, []);
+    for (const c of queued) {
+      try {
+        if (RTCIceCandidate) await pc.addIceCandidate(new RTCIceCandidate(c));
+      } catch {}
+    }
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     const targetCallId = callIdRef.current || callState.callId;
@@ -401,14 +484,35 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   const getUserMedia = useCallback(async (type: 'audio' | 'video', role: CallRole = 'speaker') => {
     if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') return null;
     if (role === 'listener') return null;
+    if (type !== 'video') {
+      try {
+        return await mediaDevices.getUserMedia({ audio: true, video: false });
+      } catch (err) {
+        console.warn('[CallManager] getUserMedia audio error:', err);
+        return null;
+      }
+    }
+
+    // For video: try front camera constraint first, then video: { facingMode: 'user' }, then video: true
     try {
       return await mediaDevices.getUserMedia({
         audio: true,
-        video: type === 'video' ? { facingMode: 'user' } : false,
+        video: { facingMode: 'user' },
       });
-    } catch (err) {
-      console.warn('[CallManager] getUserMedia fallback (Expo Go environment):', err);
-      return null;
+    } catch (err1) {
+      try {
+        return await mediaDevices.getUserMedia({
+          audio: true,
+          video: true,
+        });
+      } catch (err2) {
+        console.warn('[CallManager] getUserMedia camera fallback failed:', err2);
+        try {
+          return await mediaDevices.getUserMedia({ audio: true, video: false });
+        } catch {
+          return null;
+        }
+      }
     }
   }, []);
 
@@ -472,11 +576,9 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     const { callId: currentCallId } = callState;
     cleanup();
     if (currentCallId) {
+      // The backend call:leave handler now emits call:ended to all participants,
+      // updates the call log, and creates the chat message — no REST call needed.
       socket?.emit('call:leave', { callId: currentCallId });
-      // Only post to backend if it's a valid Mongo ObjectId to prevent 404 logs on local/ended IDs
-      if (/^[0-9a-fA-F]{24}$/.test(currentCallId)) {
-        try { await axiosClient.post(ENDPOINTS.CALLS.END(currentCallId)); } catch (e) { /* ignore 404 */ }
-      }
     }
     setCallState(prev => ({ ...prev, status: 'ended', callId: null }));
   }, [callState.callId, socket, cleanup]);

@@ -26,6 +26,9 @@ const config = {
     ios: {
       supportsTablet: true,
       bundleIdentifier: 'com.websocket.app',
+      config: {
+        ITSAppUsesNonExemptEncryption: false,
+      },
     },
     android: {
       package: 'com.websocket.app',

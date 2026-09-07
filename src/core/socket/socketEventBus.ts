@@ -281,6 +281,20 @@ export function registerSocketEventBus(store: Store): void {
   });
 
   socket.on('group:call:incoming', (data) => {
+    console.log('[SocketEventBus] group:call:incoming received:', data);
+    // Wake up the IncomingCallModal (same listener used for 1-on-1 calls)
+    if (incomingCallListener) {
+      incomingCallListener({
+        callId: data.callId,
+        callerId: data.callerId,
+        callerName: data.callerName,
+        callerAvatar: data.callerAvatar,
+        callType: data.callType || 'audio',
+        groupId: data.groupId,
+        groupName: data.groupName || 'Group Call',
+        isGroup: true,
+      });
+    }
     store.dispatch({ type: 'groups/callIncoming', payload: data });
   });
 
