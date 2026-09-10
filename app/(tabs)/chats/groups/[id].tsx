@@ -302,14 +302,14 @@ export default function GroupChatScreen() {
           <TouchableOpacity
             style={s.headerBtn}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            onPress={() => router.push(`/(tabs)/chats/groups/call/${id}?type=audio` as any)}
+            onPress={() => router.push(`/(tabs)/chats/groups/call/${id}?mode=initiate&type=audio` as any)}
           >
             <MaterialIcons name="call" size={20} color="#22c55e" />
           </TouchableOpacity>
           <TouchableOpacity
             style={s.headerBtn}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            onPress={() => router.push(`/(tabs)/chats/groups/call/${id}?type=video` as any)}
+            onPress={() => router.push(`/(tabs)/chats/groups/call/${id}?mode=initiate&type=video` as any)}
           >
             <MaterialIcons name="videocam" size={20} color="#3b82f6" />
           </TouchableOpacity>

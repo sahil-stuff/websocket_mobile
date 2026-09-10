@@ -4,15 +4,15 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { getSocketServerUrl } from '../../core/api/endpoints';
 import { socketClient } from '../../core/socket/socketClient';
-
-const SOCKET_SERVER_URL = process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'https://websocket-chat-app-x7xr.onrender.com';
 
 /** Prepend server base URL to a relative avatar path */
 function resolveAvatar(path?: string | null): string | undefined {
   if (!path) return undefined;
   if (path.startsWith('http')) return path;
-  return `${SOCKET_SERVER_URL}/${path.startsWith('/') ? path.slice(1) : path}`;
+  const serverUrl = getSocketServerUrl();
+  return `${serverUrl}/${path.startsWith('/') ? path.slice(1) : path}`;
 }
 
 interface IncomingCallData {
@@ -124,8 +124,7 @@ export default function IncomingCallModal() {
 
     const socket = socketClient.getSocket();
     if (call.isGroup && call.groupId) {
-      socket?.emit('group:call:join', { groupId: call.groupId, callId: call.callId });
-      router.push(`/(tabs)/chats/groups/call/${call.groupId}?type=${call.callType || 'audio'}` as any);
+      router.push(`/(tabs)/chats/groups/call/${call.groupId}?mode=accept&callId=${call.callId}&type=${call.callType || 'audio'}` as any);
     } else {
       socket?.emit('call:accept', { callId: call.callId });
       router.push(`/call/${call.callId}?mode=accept&type=${call.callType || 'audio'}` as any);
@@ -138,7 +137,7 @@ export default function IncomingCallModal() {
 
     const socket = socketClient.getSocket();
     if (call.isGroup && call.groupId) {
-      socket?.emit('group:call:leave', { groupId: call.groupId });
+      socket?.emit('group:call:decline', { callId: call.callId });
     } else {
       socket?.emit('call:reject', { callId: call.callId });
     }

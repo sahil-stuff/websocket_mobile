@@ -1,137 +1,194 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, StatusBar,
-  ActivityIndicator, Alert, FlatList,
+  ActivityIndicator, Alert, Dimensions, Image
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useDispatch, useSelector } from 'react-redux';
 import { MaterialIcons } from '@expo/vector-icons';
 import { RootState, AppDispatch } from '../../../../../src/store';
-import { callEnded, callUserJoined, callUserLeft } from '../../../../../src/features/groups/groupSlice';
+import { callEnded } from '../../../../../src/features/groups/groupSlice';
 import { socketClient } from '../../../../../src/core/socket/socketClient';
+import { getSocketServerUrl } from '../../../../../src/core/api/endpoints';
+
+// ─── react-native-webrtc safe optional imports ──────────────────────────────
+let mediaDevices: any = null;
+let RTCPeerConnection: any = null;
+let RTCSessionDescription: any = null;
+let RTCIceCandidate: any = null;
+let RTCView: any = null;
+
+try {
+  const webrtc = require('react-native-webrtc');
+  mediaDevices = webrtc.mediaDevices;
+  RTCPeerConnection = webrtc.RTCPeerConnection;
+  RTCSessionDescription = webrtc.RTCSessionDescription;
+  RTCIceCandidate = webrtc.RTCIceCandidate;
+  RTCView = webrtc.RTCView;
+} catch (e) {
+  console.warn('[GroupCallScreen] react-native-webrtc not available');
+}
+
+const ICE_SERVERS = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ],
+};
+
+interface RemoteParticipant {
+  userId: string;
+  userName?: string;
+  userAvatar?: string;
+  stream?: any;
+  isMuted?: boolean;
+  isVideoOff?: boolean;
+}
 
 export default function GroupCallScreen() {
-  const { id, type: callTypeParam } = useLocalSearchParams<{ id: string; type: string }>();
-  const callType = (callTypeParam === 'video' ? 'video' : 'audio') as 'audio' | 'video';
+  const params = useLocalSearchParams<{ id: string; type: string; mode?: string; callId?: string }>();
+  const id = params.id; // groupId
+  const callType = (params.type === 'video' ? 'video' : 'audio') as 'audio' | 'video';
+  const mode = params.mode || 'initiate';
+
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
 
   const currentUser = useSelector((s: RootState) => s.auth.user);
   const group = useSelector((s: RootState) => s.groups.currentGroup);
 
-  const [status, setStatus] = useState<'initiating' | 'ringing' | 'active' | 'ended'>('initiating');
+  const [status, setStatus] = useState<'connecting' | 'ringing' | 'connected' | 'ended'>('connecting');
   const [isMuted, setIsMuted] = useState(false);
-  const [isCameraOff, setIsCameraOff] = useState(false);
+  const [isCameraOff, setIsCameraOff] = useState(callType === 'audio');
   const [isSpeaker, setIsSpeaker] = useState(true);
-  const [participants, setParticipants] = useState<any[]>([]);
-  const [callId, setCallId] = useState<string | null>(null);
+  const [localStream, setLocalStream] = useState<any>(null);
+  const [remoteParticipants, setRemoteParticipants] = useState<Map<string, RemoteParticipant>>(new Map());
+  const [callId, setCallId] = useState<string | null>(params.callId || null);
   const [duration, setDuration] = useState(0);
 
   const durationTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const callTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const callIdRef = useRef<string | null>(null);
-  // A ref to track current status — avoids stale closure in callTimeout handler
-  const statusRef = useRef<'initiating' | 'ringing' | 'active' | 'ended'>('initiating');
 
-  // ─── Lifecycle ───────────────────────────────────────────────────────────────
+  const peerConnections = useRef<Map<string, any>>(new Map());
+  const iceCandidateQueue = useRef<Map<string, any[]>>(new Map());
+  const localStreamRef = useRef<any>(null);
+  const callIdRef = useRef<string | null>(params.callId || null);
+  const isJoinedRef = useRef(false);
 
-  useEffect(() => {
-    const socket = socketClient.getSocket();
-    if (!socket) {
-      Alert.alert('Error', 'Not connected to server. Please try again.');
-      safeGoBack();
-      return;
+  // ─── Avatar URL Helper ──────────────────────────────────────────────────────
+  const resolveAvatar = (path?: string | null): string | undefined => {
+    if (!path) return undefined;
+    if (path.startsWith('http')) return path;
+    const serverUrl = getSocketServerUrl();
+    return `${serverUrl}/${path.startsWith('/') ? path.slice(1) : path}`;
+  };
+
+  // ─── Attach Local Tracks Helper ─────────────────────────────────────────────
+  const attachLocalTracks = (pc: any, stream: any) => {
+    if (!pc || !stream) return;
+    try {
+      const senders = typeof pc.getSenders === 'function' ? pc.getSenders() : [];
+      stream.getTracks().forEach((track: any) => {
+        const alreadyAdded = senders.some((s: any) => s.track && s.track.id === track.id);
+        if (!alreadyAdded) {
+          if (typeof pc.addTrack === 'function') {
+            pc.addTrack(track, stream);
+          } else if (typeof pc.addStream === 'function') {
+            pc.addStream(stream);
+          }
+        }
+      });
+    } catch (e) {
+      console.warn('[GroupCall] attachLocalTracks error:', e);
     }
+  };
 
-    // Listen for events BEFORE emitting initiate
-    socket.on('group:call:initiated', onInitiated);
-    socket.on('group:call:user-joined', onUserJoined);
-    socket.on('group:call:member-joined', onUserJoined);
-    socket.on('group:call:user-left', onUserLeft);
-    socket.on('group:call:ended', onCallEnded);
-    socket.on('group:call:ring-cancelled', onCallEnded);
+  // ─── Get or Create PeerConnection Helper ────────────────────────────────────
+  const getOrCreatePC = useCallback((remoteUserId: string) => {
+    if (!RTCPeerConnection) return null;
+    let pc = peerConnections.current.get(remoteUserId);
+    if (!pc) {
+      pc = new RTCPeerConnection(ICE_SERVERS);
 
-    // Self-join as first participant
-    setParticipants([{
-      _id: currentUser?._id,
-      name: currentUser?.name || 'You',
-      isMe: true,
-    }]);
+      pc.onicecandidate = (event: any) => {
+        if (event.candidate) {
+          const socket = socketClient.getSocket();
+          socket?.emit('group:call:ice-candidate', {
+            groupId: id,
+            candidate: event.candidate.toJSON(),
+            to: remoteUserId,
+          });
+        }
+      };
 
-    // Emit initiate — backend will ring all group members
-    socket.emit('group:call:initiate', { groupId: id, callType });
-    setStatus('ringing');
-    statusRef.current = 'ringing';
+      pc.ontrack = (event: any) => {
+        const incomingStream = (event.streams && event.streams[0]) ? event.streams[0] : null;
+        const incomingTrack = event.track;
+        setRemoteParticipants(prev => {
+          const map = new Map(prev);
+          const existing = map.get(remoteUserId) || { userId: remoteUserId };
+          let stream = existing.stream || incomingStream;
 
-    // Auto-end if no one joins in 60s — reads statusRef to avoid stale closure
-    callTimeout.current = setTimeout(() => {
-      if (statusRef.current !== 'active') {
-        Alert.alert('No Answer', 'No one joined the call.');
-        endCall();
+          if (!stream && incomingTrack) {
+            try {
+              const MediaStream = require('react-native-webrtc').MediaStream;
+              stream = new MediaStream([incomingTrack]);
+            } catch (e) {}
+          } else if (stream && incomingTrack && typeof stream.addTrack === 'function') {
+            try {
+              const existingTracks = typeof stream.getTracks === 'function' ? stream.getTracks() : [];
+              if (!existingTracks.some((t: any) => t.id === incomingTrack.id)) {
+                stream.addTrack(incomingTrack);
+              }
+            } catch (e) {}
+          }
+
+          map.set(remoteUserId, {
+            ...existing,
+            stream: stream || incomingStream,
+          });
+          return map;
+        });
+        setStatus('connected');
+      };
+
+      if (localStreamRef.current) {
+        attachLocalTracks(pc, localStreamRef.current);
       }
-    }, 60000);
 
-    return () => {
-      cleanup();
-      socket.off('group:call:initiated', onInitiated);
-      socket.off('group:call:user-joined', onUserJoined);
-      socket.off('group:call:member-joined', onUserJoined);
-      socket.off('group:call:user-left', onUserLeft);
-      socket.off('group:call:ended', onCallEnded);
-      socket.off('group:call:ring-cancelled', onCallEnded);
-    };
-  }, []);
-
-  // Duration timer
-  useEffect(() => {
-    if (status === 'active') {
-      durationTimer.current = setInterval(() => setDuration(d => d + 1), 1000);
-    } else {
-      if (durationTimer.current) clearInterval(durationTimer.current);
+      peerConnections.current.set(remoteUserId, pc);
     }
-    return () => { if (durationTimer.current) clearInterval(durationTimer.current); };
-  }, [status]);
+    return pc;
+  }, [id]);
 
-  // ─── Socket Event Handlers ───────────────────────────────────────────────────
-
-  const onInitiated = useCallback((data: any) => {
-    const cid = data.callId || data.callID;
-    setCallId(cid);
-    callIdRef.current = cid;
-
-    // Join the call room immediately as the initiator
-    const socket = socketClient.getSocket();
-    if (socket && cid) {
-      socket.emit('group:call:join', { groupId: id, callId: cid, callType });
+  // ─── Get Local Media Stream ────────────────────────────────────────────────
+  const getLocalMedia = async () => {
+    if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') return null;
+    try {
+      const stream = await mediaDevices.getUserMedia({
+        audio: true,
+        video: callType === 'video' ? { facingMode: 'user' } : false,
+      });
+      localStreamRef.current = stream;
+      setLocalStream(stream);
+      return stream;
+    } catch (err) {
+      console.warn('[GroupCall] getUserMedia camera error:', err);
+      try {
+        const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+        localStreamRef.current = stream;
+        setLocalStream(stream);
+        setIsCameraOff(true);
+        return stream;
+      } catch (err2) {
+        console.error('[GroupCall] getUserMedia audio fallback failed:', err2);
+        return null;
+      }
     }
-  }, [id, callType]);
+  };
 
-  const onUserJoined = useCallback((data: any) => {
-    if (callTimeout.current) clearTimeout(callTimeout.current);
-    setStatus('active');
-    statusRef.current = 'active';
-
-    const user = data.user || data.member || {
-      _id: data.userId,
-      name: data.userName || data.name || 'Participant',
-    };
-
-    setParticipants(prev => {
-      const exists = prev.some(p => p._id === user._id);
-      if (exists || user._id === currentUser?._id) return prev;
-      return [...prev, user];
-    });
-
-    dispatch(callUserJoined({ callId: callIdRef.current || '', user }));
-  }, [currentUser?._id]);
-
-  const onUserLeft = useCallback((data: any) => {
-    const userId = data.userId || data.user?._id;
-    setParticipants(prev => prev.filter(p => p._id !== userId));
-    dispatch(callUserLeft({ callId: callIdRef.current || '', userId }));
-  }, []);
-
+  // ─── Navigation Helper ─────────────────────────────────────────────────────
   const safeGoBack = useCallback(() => {
     if (router.canGoBack()) {
       router.back();
@@ -140,16 +197,270 @@ export default function GroupCallScreen() {
     }
   }, [id, router]);
 
-  const onCallEnded = useCallback(() => {
-    cleanup();
-    setStatus('ended');
-    dispatch(callEnded({}));
-    setTimeout(() => safeGoBack(), 1200);
-  }, [safeGoBack]);
+  // ─── Cleanup ───────────────────────────────────────────────────────────────
+  const cleanup = useCallback(() => {
+    if (durationTimer.current) clearInterval(durationTimer.current);
+    if (callTimeout.current) clearTimeout(callTimeout.current);
 
-  // ─── Actions ─────────────────────────────────────────────────────────────────
+    if (localStreamRef.current) {
+      try { localStreamRef.current.getTracks().forEach((t: any) => t.stop()); } catch {}
+      localStreamRef.current = null;
+    }
+    setLocalStream(null);
 
-  const endCall = useCallback(() => {
+    peerConnections.current.forEach(pc => { try { pc.close(); } catch {} });
+    peerConnections.current.clear();
+  }, []);
+
+  // ─── Lifecycle & Socket Event Subscriptions ────────────────────────────────
+  useEffect(() => {
+    const socket = socketClient.getSocket();
+    if (!socket) {
+      Alert.alert('Error', 'Not connected to server. Please try again.');
+      safeGoBack();
+      return;
+    }
+
+    // 1. Group Call Initiated (Received by caller)
+    const onInitiated = (data: any) => {
+      const cid = data.callId || data.callID;
+      setCallId(cid);
+      callIdRef.current = cid;
+      setStatus('ringing');
+
+      if (!isJoinedRef.current) {
+        isJoinedRef.current = true;
+        socket.emit('group:call:join', { groupId: id, callId: cid, callType });
+      }
+    };
+
+    // 2. Participants Roster (Received when joiner enters call)
+    const onParticipants = async (data: any) => {
+      if (callTimeout.current) clearTimeout(callTimeout.current);
+      setStatus('connected');
+
+      const roster = data.participants || [];
+      setRemoteParticipants(prev => {
+        const map = new Map(prev);
+        roster.forEach((p: any) => {
+          if (p.userId !== currentUser?._id && !map.has(p.userId)) {
+            map.set(p.userId, { userId: p.userId, userName: p.userName, userAvatar: p.userAvatar });
+          }
+        });
+        return map;
+      });
+
+      // Create WebRTC Offer for each existing participant in the roster
+      for (const p of roster) {
+        if (p.userId === currentUser?._id) continue;
+        try {
+          const pc = getOrCreatePC(p.userId);
+          if (pc) {
+            attachLocalTracks(pc, localStreamRef.current);
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            socket.emit('group:call:offer', { groupId: id, offer, to: p.userId });
+          }
+        } catch (e) {
+          console.warn('[GroupCall] Error creating offer for participant:', p.userId, e);
+        }
+      }
+    };
+
+    // 3. User Joined
+    const onUserJoined = (data: any) => {
+      if (callTimeout.current) clearTimeout(callTimeout.current);
+      const remoteUserId = data.userId || data.user?._id;
+      if (!remoteUserId || remoteUserId === currentUser?._id) return;
+
+      setRemoteParticipants(prev => {
+        const map = new Map(prev);
+        if (!map.has(remoteUserId)) {
+          map.set(remoteUserId, {
+            userId: remoteUserId,
+            userName: data.userName || data.name || 'Participant',
+            userAvatar: data.userAvatar || data.avatar,
+          });
+        }
+        return map;
+      });
+      setStatus('connected');
+      getOrCreatePC(remoteUserId);
+    };
+
+    // 4. Offer Handler
+    const onOffer = async (data: any) => {
+      const from = data.from;
+      if (!from || from === currentUser?._id) return;
+      try {
+        const pc = getOrCreatePC(from);
+        if (pc && RTCSessionDescription) {
+          attachLocalTracks(pc, localStreamRef.current);
+          await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+
+          // Drain queued ICE candidates
+          const queued = iceCandidateQueue.current.get(from) || [];
+          iceCandidateQueue.current.set(from, []);
+          for (const c of queued) {
+            try { if (RTCIceCandidate) await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
+          }
+
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit('group:call:answer', { groupId: id, answer, to: from });
+          setStatus('connected');
+        }
+      } catch (e) {
+        console.warn('[GroupCall] Error handling offer from:', from, e);
+      }
+    };
+
+    // 5. Answer Handler
+    const onAnswer = async (data: any) => {
+      const from = data.from;
+      if (!from || from === currentUser?._id) return;
+      try {
+        const pc = peerConnections.current.get(from);
+        if (pc && RTCSessionDescription) {
+          await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+
+          // Drain queued ICE candidates
+          const queued = iceCandidateQueue.current.get(from) || [];
+          iceCandidateQueue.current.set(from, []);
+          for (const c of queued) {
+            try { if (RTCIceCandidate) await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
+          }
+          setStatus('connected');
+        }
+      } catch (e) {
+        console.warn('[GroupCall] Error handling answer from:', from, e);
+      }
+    };
+
+    // 6. ICE Candidate Handler
+    const onIceCandidate = async (data: any) => {
+      const from = data.from;
+      if (!from || from === currentUser?._id || !RTCIceCandidate) return;
+      const pc = peerConnections.current.get(from);
+      if (pc && pc.remoteDescription) {
+        try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch {}
+      } else {
+        const queue = iceCandidateQueue.current.get(from) || [];
+        queue.push(data.candidate);
+        iceCandidateQueue.current.set(from, queue);
+      }
+    };
+
+    // 7. User Left Handler
+    const onUserLeft = (data: any) => {
+      const leftId = data.userId || data.user?._id;
+      if (!leftId) return;
+      setRemoteParticipants(prev => {
+        const map = new Map(prev);
+        map.delete(leftId);
+        return map;
+      });
+      const pc = peerConnections.current.get(leftId);
+      if (pc) {
+        try { pc.close(); } catch {}
+        peerConnections.current.delete(leftId);
+      }
+    };
+
+    // 8. Toggled Audio/Video Handlers
+    const onAudioToggled = (data: any) => {
+      const uid = data.userId;
+      setRemoteParticipants(prev => {
+        const map = new Map(prev);
+        const p = map.get(uid);
+        if (p) map.set(uid, { ...p, isMuted: !data.enabled });
+        return map;
+      });
+    };
+
+    const onVideoToggled = (data: any) => {
+      const uid = data.userId;
+      setRemoteParticipants(prev => {
+        const map = new Map(prev);
+        const p = map.get(uid);
+        if (p) map.set(uid, { ...p, isVideoOff: !data.enabled });
+        return map;
+      });
+    };
+
+    // 9. Call Ended Handler
+    const onCallEnded = () => {
+      cleanup();
+      setStatus('ended');
+      dispatch(callEnded({}));
+      setTimeout(() => safeGoBack(), 1200);
+    };
+
+    // Register event listeners
+    socket.on('group:call:initiated', onInitiated);
+    socket.on('group:call:participants', onParticipants);
+    socket.on('group:call:user-joined', onUserJoined);
+    socket.on('group:call:member-joined', onUserJoined);
+    socket.on('group:call:offer', onOffer);
+    socket.on('group:call:answer', onAnswer);
+    socket.on('group:call:ice-candidate', onIceCandidate);
+    socket.on('group:call:user-left', onUserLeft);
+    socket.on('group:call:audio-toggled', onAudioToggled);
+    socket.on('group:call:video-toggled', onVideoToggled);
+    socket.on('group:call:ended', onCallEnded);
+    socket.on('group:call:ring-cancelled', onCallEnded);
+
+    // Initialize local media and join/initiate
+    (async () => {
+      await getLocalMedia();
+
+      if (mode === 'accept' || params.callId) {
+        // Acceptor joining an existing call
+        isJoinedRef.current = true;
+        socket.emit('group:call:join', { groupId: id, callId: params.callId, callType });
+      } else {
+        // Initiator starting a call
+        socket.emit('group:call:initiate', { groupId: id, callType });
+      }
+
+      // Timeout after 60s if no participants join
+      callTimeout.current = setTimeout(() => {
+        if (peerConnections.current.size === 0) {
+          Alert.alert('No Answer', 'No one joined the call.');
+          endCall();
+        }
+      }, 60000);
+    })();
+
+    return () => {
+      cleanup();
+      socket.off('group:call:initiated', onInitiated);
+      socket.off('group:call:participants', onParticipants);
+      socket.off('group:call:user-joined', onUserJoined);
+      socket.off('group:call:member-joined', onUserJoined);
+      socket.off('group:call:offer', onOffer);
+      socket.off('group:call:answer', onAnswer);
+      socket.off('group:call:ice-candidate', onIceCandidate);
+      socket.off('group:call:user-left', onUserLeft);
+      socket.off('group:call:audio-toggled', onAudioToggled);
+      socket.off('group:call:video-toggled', onVideoToggled);
+      socket.off('group:call:ended', onCallEnded);
+      socket.off('group:call:ring-cancelled', onCallEnded);
+    };
+  }, [id, mode, params.callId, currentUser?._id, getOrCreatePC, safeGoBack, cleanup, dispatch]);
+
+  // Duration timer when connected
+  useEffect(() => {
+    if (status === 'connected') {
+      durationTimer.current = setInterval(() => setDuration(d => d + 1), 1000);
+    } else {
+      if (durationTimer.current) clearInterval(durationTimer.current);
+    }
+    return () => { if (durationTimer.current) clearInterval(durationTimer.current); };
+  }, [status]);
+
+  // ─── Actions ───────────────────────────────────────────────────────────────
+  const endCall = () => {
     const socket = socketClient.getSocket();
     if (socket) {
       if (callIdRef.current) {
@@ -161,34 +472,48 @@ export default function GroupCallScreen() {
     cleanup();
     dispatch(callEnded({}));
     safeGoBack();
-  }, [id, safeGoBack]);
-
-  const cleanup = () => {
-    if (durationTimer.current) clearInterval(durationTimer.current);
-    if (callTimeout.current) clearTimeout(callTimeout.current);
   };
 
   const toggleMute = () => {
-    setIsMuted(v => {
-      const socket = socketClient.getSocket();
-      if (socket && callIdRef.current) {
-        socket.emit('group:call:toggle-audio', { groupId: id, callId: callIdRef.current, muted: !v });
-      }
-      return !v;
-    });
+    if (localStreamRef.current) {
+      try {
+        const track = localStreamRef.current.getAudioTracks()[0];
+        if (track) {
+          track.enabled = !track.enabled;
+          const muted = !track.enabled;
+          setIsMuted(muted);
+          socketClient.getSocket()?.emit('group:call:toggle-audio', { groupId: id, enabled: track.enabled });
+        }
+      } catch {}
+    }
   };
 
   const toggleCamera = () => {
-    setIsCameraOff(v => {
-      const socket = socketClient.getSocket();
-      if (socket && callIdRef.current) {
-        socket.emit('group:call:toggle-video', { groupId: id, callId: callIdRef.current, videoOff: !v });
-      }
-      return !v;
-    });
+    if (localStreamRef.current) {
+      try {
+        const track = localStreamRef.current.getVideoTracks()[0];
+        if (track) {
+          track.enabled = !track.enabled;
+          const off = !track.enabled;
+          setIsCameraOff(off);
+          socketClient.getSocket()?.emit('group:call:toggle-video', { groupId: id, enabled: track.enabled });
+        }
+      } catch {}
+    }
   };
 
-  // ─── Helpers ─────────────────────────────────────────────────────────────────
+  const switchCamera = () => {
+    if (localStreamRef.current && mediaDevices) {
+      try {
+        const tracks = localStreamRef.current.getVideoTracks();
+        if (tracks[0] && typeof tracks[0]._switchCamera === 'function') {
+          tracks[0]._switchCamera();
+        }
+      } catch (e) {
+        console.warn('[GroupCall] switchCamera error:', e);
+      }
+    }
+  };
 
   const formatDuration = (secs: number) => {
     const m = Math.floor(secs / 60).toString().padStart(2, '0');
@@ -197,38 +522,88 @@ export default function GroupCallScreen() {
   };
 
   const statusLabel = () => {
-    if (status === 'initiating') return 'Connecting…';
-    if (status === 'ringing') return 'Ringing…';
-    if (status === 'active') return formatDuration(duration);
+    if (status === 'connecting') return 'Connecting…';
+    if (status === 'ringing') return 'Ringing group…';
+    if (status === 'connected') return formatDuration(duration);
     return 'Call Ended';
   };
 
-  // ─── Render Participant Tile ──────────────────────────────────────────────────
+  // Build array of all participants for grid: [Local User, ...Remote Participants]
+  const remoteList = Array.from(remoteParticipants.values());
 
-  const renderParticipant = ({ item }: { item: any }) => (
-    <View style={s.participantTile}>
-      <View style={[s.participantAvatar, item.isMuted && s.participantAvatarMuted]}>
-        <Text style={s.participantAvatarText}>
-          {(item.name || '?')[0].toUpperCase()}
-        </Text>
-      </View>
-      <Text style={s.participantName} numberOfLines={1}>
-        {item.isMe ? `${item.name} (You)` : item.name}
-      </Text>
-      {item.isMuted && (
-        <MaterialIcons name="mic-off" size={12} color="#ef4444" style={{ marginTop: 2 }} />
+  const renderLocalTile = () => (
+    <View style={s.tile} key="local-tile">
+      {localStream && !isCameraOff && RTCView ? (
+        <RTCView
+          streamURL={localStream.toURL()}
+          style={StyleSheet.absoluteFillObject}
+          objectFit="cover"
+          mirror={true}
+        />
+      ) : (
+        <View style={s.avatarPlaceholder}>
+          {currentUser?.avatar ? (
+            <Image source={{ uri: resolveAvatar(currentUser.avatar) }} style={s.avatarImg} />
+          ) : (
+            <View style={s.avatarCircle}>
+              <Text style={s.avatarText}>{(currentUser?.name || 'Y')[0].toUpperCase()}</Text>
+            </View>
+          )}
+        </View>
       )}
+
+      <View style={s.tileOverlay}>
+        <Text style={s.participantName} numberOfLines={1}>
+          {currentUser?.name || 'You'} (You)
+        </Text>
+        {isMuted && (
+          <View style={s.mutedBadge}>
+            <MaterialIcons name="mic-off" size={12} color="#ef4444" />
+          </View>
+        )}
+      </View>
     </View>
   );
 
-  // ─── Render ──────────────────────────────────────────────────────────────────
+  const renderRemoteTile = (p: RemoteParticipant) => (
+    <View style={s.tile} key={p.userId}>
+      {p.stream && !p.isVideoOff && RTCView ? (
+        <RTCView
+          streamURL={p.stream.toURL()}
+          style={StyleSheet.absoluteFillObject}
+          objectFit="cover"
+        />
+      ) : (
+        <View style={s.avatarPlaceholder}>
+          {p.userAvatar ? (
+            <Image source={{ uri: resolveAvatar(p.userAvatar) }} style={s.avatarImg} />
+          ) : (
+            <View style={s.avatarCircle}>
+              <Text style={s.avatarText}>{(p.userName || '?')[0].toUpperCase()}</Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      <View style={s.tileOverlay}>
+        <Text style={s.participantName} numberOfLines={1}>
+          {p.userName || 'Participant'}
+        </Text>
+        {p.isMuted && (
+          <View style={s.mutedBadge}>
+            <MaterialIcons name="mic-off" size={12} color="#ef4444" />
+          </View>
+        )}
+      </View>
+    </View>
+  );
 
   return (
     <View style={s.root}>
       <StatusBar barStyle="light-content" />
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
 
-        {/* Top bar */}
+        {/* Top Header */}
         <View style={s.topBar}>
           <View style={s.groupInfo}>
             <View style={s.groupAvatar}>
@@ -237,10 +612,10 @@ export default function GroupCallScreen() {
             <View>
               <Text style={s.groupName}>{group?.name || 'Group Call'}</Text>
               <View style={s.statusRow}>
-                {status === 'initiating' && (
+                {status === 'connecting' && (
                   <ActivityIndicator size="small" color="#64748b" style={{ marginRight: 6 }} />
                 )}
-                <Text style={[s.statusText, status === 'active' && s.statusTextActive]}>
+                <Text style={[s.statusText, status === 'connected' && s.statusTextActive]}>
                   {statusLabel()}
                 </Text>
                 {callType === 'video'
@@ -251,25 +626,15 @@ export default function GroupCallScreen() {
           </View>
         </View>
 
-        {/* Participants grid */}
-        <View style={s.participantsContainer}>
-          {participants.length === 0 ? (
-            <View style={s.centerBox}>
-              <MaterialIcons name="group" size={64} color="rgba(255,255,255,0.1)" />
-              <Text style={s.centerText}>Waiting for others to join…</Text>
-            </View>
-          ) : (
-            <FlatList
-              data={participants}
-              keyExtractor={(item, index) => item._id || `participant-${index}`}
-              renderItem={renderParticipant}
-              numColumns={2}
-              contentContainerStyle={s.participantsList}
-            />
-          )}
+        {/* Video Grid */}
+        <View style={s.gridContainer}>
+          <View style={s.grid}>
+            {renderLocalTile()}
+            {remoteList.map(p => renderRemoteTile(p))}
+          </View>
         </View>
 
-        {/* Controls */}
+        {/* Control Bar */}
         <View style={s.controlBar}>
           <TouchableOpacity
             style={[s.controlBtn, isMuted && s.controlBtnRed]}
@@ -280,28 +645,28 @@ export default function GroupCallScreen() {
           </TouchableOpacity>
 
           {callType === 'video' && (
-            <TouchableOpacity
-              style={[s.controlBtn, isCameraOff && s.controlBtnRed]}
-              onPress={toggleCamera}
-            >
-              <MaterialIcons name={isCameraOff ? 'videocam-off' : 'videocam'} size={24} color={isCameraOff ? '#ef4444' : '#f1f5f9'} />
-              <Text style={s.controlLabel}>{isCameraOff ? 'Start Cam' : 'Camera'}</Text>
-            </TouchableOpacity>
-          )}
+            <>
+              <TouchableOpacity
+                style={[s.controlBtn, isCameraOff && s.controlBtnRed]}
+                onPress={toggleCamera}
+              >
+                <MaterialIcons name={isCameraOff ? 'videocam-off' : 'videocam'} size={24} color={isCameraOff ? '#ef4444' : '#f1f5f9'} />
+                <Text style={s.controlLabel}>{isCameraOff ? 'Start Cam' : 'Camera'}</Text>
+              </TouchableOpacity>
 
-          <TouchableOpacity
-            style={s.controlBtn}
-            onPress={() => setIsSpeaker(v => !v)}
-          >
-            <MaterialIcons name={isSpeaker ? 'volume-up' : 'volume-off'} size={24} color="#f1f5f9" />
-            <Text style={s.controlLabel}>{isSpeaker ? 'Speaker' : 'Earpiece'}</Text>
-          </TouchableOpacity>
+              <TouchableOpacity style={s.controlBtn} onPress={switchCamera}>
+                <MaterialIcons name="cameraswitch" size={24} color="#f1f5f9" />
+                <Text style={s.controlLabel}>Flip</Text>
+              </TouchableOpacity>
+            </>
+          )}
 
           <TouchableOpacity style={s.endCallBtn} onPress={endCall}>
             <MaterialIcons name="call-end" size={28} color="#fff" />
             <Text style={s.endCallLabel}>End</Text>
           </TouchableOpacity>
         </View>
+
       </SafeAreaView>
     </View>
   );
@@ -311,7 +676,7 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#060b14' },
 
   topBar: {
-    paddingHorizontal: 20, paddingVertical: 16,
+    paddingHorizontal: 20, paddingVertical: 14,
     borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)',
   },
   groupInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -327,43 +692,78 @@ const s = StyleSheet.create({
   statusText: { color: '#64748b', fontSize: 13 },
   statusTextActive: { color: '#22c55e' },
 
-  participantsContainer: { flex: 1 },
-  centerBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
-  centerText: { color: '#64748b', fontSize: 15 },
-  participantsList: { padding: 16 },
-  participantTile: {
-    flex: 1, margin: 6,
-    backgroundColor: 'rgba(15,23,42,0.8)',
-    borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-    padding: 16, alignItems: 'center', gap: 8, minHeight: 130,
+  gridContainer: { flex: 1, padding: 12 },
+  grid: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    alignItems: 'stretch',
+    justifyContent: 'center',
   },
-  participantAvatar: {
-    width: 56, height: 56, borderRadius: 28,
+  tile: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minHeight: 180,
+    backgroundColor: 'rgba(15,23,42,0.9)',
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    position: 'relative',
+  },
+  avatarPlaceholder: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0f172a',
+  },
+  avatarImg: { width: 72, height: 72, borderRadius: 36 },
+  avatarCircle: {
+    width: 72, height: 72, borderRadius: 36,
     backgroundColor: 'rgba(13,89,242,0.2)',
     alignItems: 'center', justifyContent: 'center',
     borderWidth: 2, borderColor: 'rgba(13,89,242,0.4)',
   },
-  participantAvatarMuted: { borderColor: 'rgba(239,68,68,0.5)' },
-  participantAvatarText: { color: '#0d59f2', fontWeight: '700', fontSize: 22 },
-  participantName: { color: '#f1f5f9', fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  avatarText: { color: '#0d59f2', fontWeight: '700', fontSize: 28 },
+
+  tileOverlay: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  participantName: { color: '#fff', fontSize: 12, fontWeight: '600', flex: 1 },
+  mutedBadge: {
+    backgroundColor: 'rgba(239,68,68,0.2)',
+    padding: 3,
+    borderRadius: 6,
+  },
 
   controlBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly',
-    paddingVertical: 20, paddingHorizontal: 16,
+    paddingVertical: 18, paddingHorizontal: 16,
     borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)',
     backgroundColor: 'rgba(9,13,22,0.95)',
   },
   controlBtn: {
     alignItems: 'center', gap: 6,
     backgroundColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 20, paddingVertical: 14, paddingHorizontal: 18, minWidth: 70,
+    borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, minWidth: 65,
   },
   controlBtnRed: { backgroundColor: 'rgba(239,68,68,0.12)' },
   controlLabel: { color: '#94a3b8', fontSize: 11, fontWeight: '500' },
   endCallBtn: {
     alignItems: 'center', gap: 6,
     backgroundColor: '#ef4444', borderRadius: 20,
-    paddingVertical: 14, paddingHorizontal: 20, minWidth: 80,
+    paddingVertical: 12, paddingHorizontal: 20, minWidth: 75,
     shadowColor: '#ef4444', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.5, shadowRadius: 10, elevation: 8,
   },
