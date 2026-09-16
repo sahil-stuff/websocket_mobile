@@ -13,9 +13,13 @@ import { fetchGroups, createGroup } from '../../../../src/features/groups/groupS
 import { axiosClient } from '../../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../../src/core/api/endpoints';
 
+import ModalWrapper from '../../../../src/components/ui/ModalWrapper';
+import { useToast } from '../../../../src/context/ToastContext';
+
 export default function GroupsScreen() {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
   const { groups, isLoading } = useSelector((s: RootState) => s.groups);
 
   const [activeTab, setActiveTab] = useState<'my' | 'discover'>('my');
@@ -61,11 +65,12 @@ export default function GroupsScreen() {
     setCreating(true);
     try {
       await dispatch(createGroup({ name: newGroupName.trim(), description: newGroupDesc.trim() })).unwrap();
+      showSuccess('Group created successfully!');
       setShowCreate(false);
       setNewGroupName('');
       setNewGroupDesc('');
     } catch (e: any) {
-      Alert.alert('Error', e || 'Failed to create group');
+      showError(e || 'Failed to create group');
     } finally {
       setCreating(false);
     }
@@ -74,10 +79,11 @@ export default function GroupsScreen() {
   const handleJoin = async (groupId: string) => {
     try {
       await axiosClient.post(ENDPOINTS.GROUPS.JOIN(groupId));
+      showSuccess('Joined group!');
       loadDiscover(searchQuery);
       dispatch(fetchGroups());
     } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.message || 'Failed to join group');
+      showError(e?.response?.data?.message || 'Failed to join group');
     }
   };
 
@@ -201,38 +207,33 @@ export default function GroupsScreen() {
       )}
 
       {/* Create Group Modal */}
-      <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
-        <KeyboardAvoidingView style={s.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={s.modalCard}>
-            <Text style={s.modalTitle}>New Group</Text>
-            <TextInput
-              style={s.modalInput}
-              placeholder="Group name *"
-              placeholderTextColor="#64748b"
-              value={newGroupName}
-              onChangeText={setNewGroupName}
-            />
-            <TextInput
-              style={[s.modalInput, { height: 80 }]}
-              placeholder="Description (optional)"
-              placeholderTextColor="#64748b"
-              value={newGroupDesc}
-              onChangeText={setNewGroupDesc}
-              multiline
-            />
-            <View style={s.modalActions}>
-              <TouchableOpacity style={s.cancelBtn} onPress={() => setShowCreate(false)}>
-                <Text style={s.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.confirmBtn} onPress={handleCreate} disabled={creating}>
-                {creating
-                  ? <ActivityIndicator size="small" color="#fff" />
-                  : <Text style={s.confirmText}>Create</Text>}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      <ModalWrapper visible={showCreate} title="New Group" onClose={() => setShowCreate(false)}>
+        <TextInput
+          style={s.modalInput}
+          placeholder="Group name *"
+          placeholderTextColor="#64748b"
+          value={newGroupName}
+          onChangeText={setNewGroupName}
+        />
+        <TextInput
+          style={[s.modalInput, { height: 80, textAlignVertical: 'top' }]}
+          placeholder="Description (optional)"
+          placeholderTextColor="#64748b"
+          value={newGroupDesc}
+          onChangeText={setNewGroupDesc}
+          multiline
+        />
+        <View style={s.modalActions}>
+          <TouchableOpacity style={s.cancelBtn} onPress={() => setShowCreate(false)}>
+            <Text style={s.cancelText}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.confirmBtn} onPress={handleCreate} disabled={creating}>
+            {creating
+              ? <ActivityIndicator size="small" color="#fff" />
+              : <Text style={s.confirmText}>Create</Text>}
+          </TouchableOpacity>
+        </View>
+      </ModalWrapper>
     </SafeAreaView>
   );
 }

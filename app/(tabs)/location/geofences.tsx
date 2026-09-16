@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, FlatList, ActivityIndicator, Modal, TextInput, Switch, Alert, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, FlatList, ActivityIndicator, Modal, TextInput, Switch, ScrollView, StyleSheet } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../../src/store';
 import { fetchGeofences } from '../../../src/features/location/locationSlice';
 import { locationApi } from '../../../src/services/locationApi';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
+import ModalWrapper from '../../../src/components/ui/ModalWrapper';
+import { useToast } from '../../../src/context/ToastContext';
+import { useAlert } from '../../../src/context/AlertContext';
 
 export default function GeofencesScreen() {
   const dispatch = useDispatch();
+  const { showSuccess, showError, showInfo } = useToast();
+  const { showConfirm } = useAlert();
   const geofences = useSelector((state: RootState) => state.location.activeGeofences || []);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -35,8 +40,6 @@ export default function GeofencesScreen() {
 
   const loadGeofences = async () => {
     try {
-      const res = await locationApi.getGeofences();
-      // The Redux slice will be updated by the thunk, but we can also set local state if needed
       dispatch(fetchGeofences() as any);
     } catch (e) {
       console.error(e);
@@ -44,22 +47,27 @@ export default function GeofencesScreen() {
   };
 
   const handleDelete = (id: string) => {
-    Alert.alert('Delete', 'Are you sure?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', onPress: async () => {
-          try {
-            await locationApi.deleteGeofence(id);
-            loadGeofences();
-          } catch (e) {
-            console.error(e);
-          }
-      }, style: 'destructive'}
-    ]);
+    showConfirm({
+      title: 'Delete Geofence',
+      message: 'Are you sure you want to delete this geofence zone?',
+      confirmText: 'Delete',
+      isDestructive: true,
+      onConfirm: async () => {
+        try {
+          await locationApi.deleteGeofence(id);
+          showSuccess('Geofence zone deleted');
+          loadGeofences();
+        } catch (e) {
+          console.error(e);
+          showError('Failed to delete geofence');
+        }
+      },
+    });
   };
 
   const handleCreate = async () => {
     if (!name.trim()) {
-      Alert.alert('Validation Error', 'Please enter a name for the geofence zone.');
+      showError('Please enter a name for the geofence zone.');
       return;
     }
     let latitude = parseFloat(lat);
@@ -77,7 +85,7 @@ export default function GeofencesScreen() {
     }
 
     if (isNaN(latitude) || isNaN(longitude)) {
-      Alert.alert('Location Required', 'Please enter or pick valid coordinates (Latitude & Longitude).');
+      showError('Please enter or pick valid coordinates (Latitude & Longitude).');
       return;
     }
 
@@ -98,10 +106,10 @@ export default function GeofencesScreen() {
       setEnterMessage('');
       setExitMessage('');
       loadGeofences();
-      Alert.alert('Success', 'Geofence zone created successfully!');
+      showSuccess('Geofence zone created successfully!');
     } catch (e: any) {
       console.error(e);
-      Alert.alert('Error', e?.response?.data?.message || 'Failed to create geofence');
+      showError(e?.response?.data?.message || 'Failed to create geofence');
     } finally {
       setLoading(false);
     }
@@ -110,12 +118,13 @@ export default function GeofencesScreen() {
   const useCurrentLocation = async () => {
     let { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission to access location was denied');
+      showError('Permission to access location was denied');
       return;
     }
     let location = await Location.getCurrentPositionAsync({});
     setLat(location.coords.latitude.toString());
     setLng(location.coords.longitude.toString());
+    showInfo('Loaded current coordinates');
   };
 
   const updatePrivacy = async (key: string, value: any) => {
@@ -127,17 +136,21 @@ export default function GeofencesScreen() {
   };
 
   const clearHistory = () => {
-    Alert.alert('Clear History', 'Are you sure you want to delete all location history?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Clear', onPress: async () => {
-          try {
-            await locationApi.updatePrivacy({ ghostMode: true });
-            Alert.alert('Success', 'History cleared');
-          } catch (e) {
-            console.error(e);
-          }
-      }, style: 'destructive' }
-    ]);
+    showConfirm({
+      title: 'Clear History',
+      message: 'Are you sure you want to delete all location history?',
+      confirmText: 'Clear',
+      isDestructive: true,
+      onConfirm: async () => {
+        try {
+          await locationApi.updatePrivacy({ ghostMode: true });
+          showSuccess('Location history cleared');
+        } catch (e) {
+          console.error(e);
+          showError('Failed to clear location history');
+        }
+      },
+    });
   };
 
   const renderGeofence = ({ item }: { item: any }) => (
@@ -253,75 +266,66 @@ export default function GeofencesScreen() {
       
       <View style={{ height: 40 }} />
 
-      <Modal visible={modalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <ScrollView style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Create Geofence</Text>
-            
-            <Text style={styles.label}>Zone Name</Text>
-            <TextInput 
-              style={styles.input} 
-              placeholder="Home, Office, etc." 
-              placeholderTextColor="#888"
-              value={name}
-              onChangeText={setName}
-            />
+      <ModalWrapper visible={modalVisible} title="Create Geofence" onClose={() => setModalVisible(false)}>
+        <ScrollView style={{ paddingBottom: 20 }}>
+          <Text style={styles.label}>Zone Name</Text>
+          <TextInput 
+            style={styles.input} 
+            placeholder="Home, Office, etc." 
+            placeholderTextColor="#888"
+            value={name}
+            onChangeText={setName}
+          />
 
-            <Text style={styles.label}>Radius</Text>
-            <View style={styles.presetButtons}>
-              {[100, 500, 1000, 5000, 10000].map(r => (
-                <TouchableOpacity 
-                  key={r}
-                  style={[styles.presetButton, radius === r && styles.presetActive]}
-                  onPress={() => setRadius(r)}
-                >
-                  <Text style={styles.presetText}>{r >= 1000 ? `${r/1000}km` : `${r}m`}</Text>
-                </TouchableOpacity>
-              ))}
+          <Text style={styles.label}>Radius</Text>
+          <View style={styles.presetButtons}>
+            {[100, 500, 1000, 5000, 10000].map(r => (
+              <TouchableOpacity 
+                key={r}
+                style={[styles.presetButton, radius === r && styles.presetActive]}
+                onPress={() => setRadius(r)}
+              >
+                <Text style={styles.presetText}>{r >= 1000 ? `${r/1000}km` : `${r}m`}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.label}>Center Point</Text>
+          <TouchableOpacity style={styles.actionButton} onPress={useCurrentLocation}>
+            <Text style={styles.actionButtonText}>Use Current Location</Text>
+          </TouchableOpacity>
+          
+          <View style={styles.row}>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <TextInput style={styles.input} placeholder="Latitude" placeholderTextColor="#888" value={lat} onChangeText={setLat} keyboardType="numeric" />
             </View>
-
-            <Text style={styles.label}>Center Point</Text>
-            <TouchableOpacity style={styles.actionButton} onPress={useCurrentLocation}>
-              <Text style={styles.actionButtonText}>Use Current Location</Text>
-            </TouchableOpacity>
-            
-            <View style={styles.row}>
-              <View style={{ flex: 1, marginRight: 8 }}>
-                <TextInput style={styles.input} placeholder="Latitude" placeholderTextColor="#888" value={lat} onChangeText={setLat} keyboardType="numeric" />
-              </View>
-              <View style={{ flex: 1, marginLeft: 8 }}>
-                <TextInput style={styles.input} placeholder="Longitude" placeholderTextColor="#888" value={lng} onChangeText={setLng} keyboardType="numeric" />
-              </View>
+            <View style={{ flex: 1, marginLeft: 8 }}>
+              <TextInput style={styles.input} placeholder="Longitude" placeholderTextColor="#888" value={lng} onChangeText={setLng} keyboardType="numeric" />
             </View>
+          </View>
 
-            <Text style={styles.label}>Notifications</Text>
-            <View style={styles.settingRow}>
-              <Text style={styles.settingTitle}>Notify on Enter</Text>
-              <Switch value={notifyOnEnter} onValueChange={setNotifyOnEnter} />
-            </View>
-            {notifyOnEnter && (
-              <TextInput style={styles.input} placeholder="Welcome!" placeholderTextColor="#888" value={enterMessage} onChangeText={setEnterMessage} />
-            )}
+          <Text style={styles.label}>Notifications</Text>
+          <View style={styles.settingRow}>
+            <Text style={styles.settingTitle}>Notify on Enter</Text>
+            <Switch value={notifyOnEnter} onValueChange={setNotifyOnEnter} />
+          </View>
+          {notifyOnEnter && (
+            <TextInput style={styles.input} placeholder="Welcome!" placeholderTextColor="#888" value={enterMessage} onChangeText={setEnterMessage} />
+          )}
 
-            <View style={styles.settingRow}>
-              <Text style={styles.settingTitle}>Notify on Exit</Text>
-              <Switch value={notifyOnExit} onValueChange={setNotifyOnExit} />
-            </View>
-            {notifyOnExit && (
-              <TextInput style={styles.input} placeholder="Goodbye!" placeholderTextColor="#888" value={exitMessage} onChangeText={setExitMessage} />
-            )}
+          <View style={styles.settingRow}>
+            <Text style={styles.settingTitle}>Notify on Exit</Text>
+            <Switch value={notifyOnExit} onValueChange={setNotifyOnExit} />
+          </View>
+          {notifyOnExit && (
+            <TextInput style={styles.input} placeholder="Goodbye!" placeholderTextColor="#888" value={exitMessage} onChangeText={setExitMessage} />
+          )}
 
-            <TouchableOpacity style={styles.primaryButton} onPress={handleCreate} disabled={loading}>
-              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Create Zone</Text>}
-            </TouchableOpacity>
-            
-            <TouchableOpacity style={styles.cancelButton} onPress={() => setModalVisible(false)}>
-              <Text style={styles.cancelButtonText}>Cancel</Text>
-            </TouchableOpacity>
-            <View style={{ height: 40 }} />
-          </ScrollView>
-        </View>
-      </Modal>
+          <TouchableOpacity style={styles.primaryButton} onPress={handleCreate} disabled={loading}>
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Create Zone</Text>}
+          </TouchableOpacity>
+        </ScrollView>
+      </ModalWrapper>
     </ScrollView>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { useToast } from '../../context/ToastContext';
 
 interface LeafletMapViewProps {
   region: { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number };
@@ -20,6 +21,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
   onLongPress
 }) => {
   const webviewRef = useRef<WebView>(null);
+  const { showInfo } = useToast();
 
   const html = `
     <!DOCTYPE html>
@@ -312,9 +314,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
                   lng: currentLocation.longitude 
                 }));
               } else {
-                // Dynamic import for Alert to avoid module resolution issues
-                const { Alert } = require('react-native');
-                Alert.alert('GPS Unavailable', 'Please enable location in your emulator settings (Extended Controls > Location) to use this feature.');
+                showInfo('Please enable location in your emulator settings (Extended Controls > Location) to use this feature.');
               }
             }
           } catch (e) {}

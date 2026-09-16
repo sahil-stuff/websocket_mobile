@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ActivityIndicator, TouchableOpacity, Image, Alert } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { eventsApi } from '../../src/services/locationApi';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useToast } from '../../src/context/ToastContext';
 
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
   const [event, setEvent] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -19,7 +21,7 @@ export default function EventDetailScreen() {
       const res = await eventsApi.getById(id as string);
       setEvent(res.data || res);
     } catch (err) {
-      Alert.alert('Error', 'Failed to load event details');
+      showError('Failed to load event details');
     } finally {
       setLoading(false);
     }
@@ -28,10 +30,10 @@ export default function EventDetailScreen() {
   const handleRSVP = async () => {
     try {
       await eventsApi.rsvp(id as string);
-      Alert.alert('Success', 'RSVP recorded!');
+      showSuccess('RSVP recorded!');
       fetchEvent();
     } catch (err) {
-      Alert.alert('Error', 'Could not RSVP');
+      showError('Could not RSVP');
     }
   };
 

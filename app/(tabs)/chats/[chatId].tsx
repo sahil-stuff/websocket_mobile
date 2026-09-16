@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, Alert, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
+import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, Alert, StyleSheet, ActivityIndicator, ScrollView, StatusBar } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
@@ -14,11 +14,15 @@ import { socketClient } from '../../../src/core/socket/socketClient';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadMedia } from '../../../src/core/api/uploadMedia';
+import { useTheme } from '../../../src/hooks/useTheme';
+import { useToast } from '../../../src/context/ToastContext';
 
 export default function DirectChatWindowScreen() {
   const { chatId, recipientId: paramsRecipientId } = useLocalSearchParams<{ chatId: string; recipientId?: string }>();
   const router = useRouter();
   const dispatch = useDispatch<any>();
+  const { isDark, colors } = useTheme();
+  const { showSuccess, showError, showInfo } = useToast();
   const inputRef = React.useRef<any>(null);
   const [inputContent, setInputContent] = useState('');
   const [selectedMessage, setSelectedMessage] = useState<any>(null);
@@ -202,7 +206,7 @@ export default function DirectChatWindowScreen() {
         }));
       }
     } catch (error) {
-      Alert.alert('Upload Failed', 'There was an error uploading your image.');
+      showError('There was an error uploading your image.');
       console.error(error);
     } finally {
       setIsUploading(false);
@@ -211,21 +215,22 @@ export default function DirectChatWindowScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: '#090d16' }}
+      style={{ flex: 1, backgroundColor: colors.bg }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <StatusBar barStyle={colors.statusBar} />
       {/* Sleek Glass Nav Header matching mobile-preview.html */}
       <View
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingTop: 48,
+          paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 10 : 48,
           paddingBottom: 14,
           paddingHorizontal: 16,
-          backgroundColor: 'rgba(15, 23, 42, 0.85)',
+          backgroundColor: colors.headerBg,
           borderBottomWidth: 1,
-          borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+          borderBottomColor: colors.headerBorder,
         }}
       >
         <TouchableOpacity
@@ -237,12 +242,12 @@ export default function DirectChatWindowScreen() {
             paddingVertical: 6,
             paddingHorizontal: 10,
             borderRadius: 12,
-            backgroundColor: 'rgba(255, 255, 255, 0.08)',
+            backgroundColor: colors.iconBg,
             borderWidth: 1,
-            borderColor: 'rgba(255, 255, 255, 0.1)',
+            borderColor: colors.cardBorder,
           }}
         >
-          <Text style={{ color: '#60a5fa', fontSize: 13, fontWeight: 'bold' }}>← Back</Text>
+          <Text style={{ color: '#3b82f6', fontSize: 13, fontWeight: 'bold' }}>← Back</Text>
         </TouchableOpacity>
 
         {/* User Info Pill */}
@@ -275,17 +280,17 @@ export default function DirectChatWindowScreen() {
                   borderRadius: 5,
                   backgroundColor: '#22c55e',
                   borderWidth: 2,
-                  borderColor: '#090d16',
+                  borderColor: colors.headerBg,
                 }}
               />
             )}
           </View>
           <View>
-            <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 15 }}>
+            <Text style={{ color: colors.textPrimary, fontWeight: 'bold', fontSize: 15 }}>
               {chatName}
             </Text>
             {isOnline && !currentChat?.isGroup && (
-              <Text style={{ color: '#4ade80', fontSize: 10 }}>● Online</Text>
+              <Text style={{ color: '#22c55e', fontSize: 10 }}>● Online</Text>
             )}
           </View>
         </TouchableOpacity>
@@ -296,7 +301,7 @@ export default function DirectChatWindowScreen() {
             onPress={() => {
               const targetId = getRecipientUserId();
               if (!targetId) {
-                Alert.alert('Call Error', 'Could not resolve recipient user ID.');
+                showError('Could not resolve recipient user ID.');
                 return;
               }
               router.push(`/call/${chatId}?type=audio&mode=initiate&recipientId=${targetId}&chatName=${encodeURIComponent(chatName)}` as any);
@@ -309,7 +314,7 @@ export default function DirectChatWindowScreen() {
             onPress={() => {
               const targetId = getRecipientUserId();
               if (!targetId) {
-                Alert.alert('Call Error', 'Could not resolve recipient user ID.');
+                showError('Could not resolve recipient user ID.');
                 return;
               }
               router.push(`/call/${chatId}?type=video&mode=initiate&recipientId=${targetId}&chatName=${encodeURIComponent(chatName)}` as any);
@@ -365,7 +370,7 @@ export default function DirectChatWindowScreen() {
           data={reversedMessages}
           keyExtractor={(item, index) => item._id || (item as any).id || `msg-${index}-${item.createdAt || Date.now()}`}
           contentContainerStyle={{ padding: 16, gap: 14 }}
-          renderItem={({ item, index }) => {
+          renderItem={({ item, index }: { item: any; index: number }) => {
             const sender = item?.sender;
             const senderId = (sender as any)?._id ?? sender;
             const isMe = senderId === 'me' || senderId === currentUser?._id;
@@ -602,9 +607,9 @@ export default function DirectChatWindowScreen() {
             flexDirection: 'row',
             alignItems: 'center',
             padding: 14,
-            backgroundColor: 'rgba(15, 23, 42, 0.85)',
+            backgroundColor: colors.headerBg,
             borderTopWidth: 1,
-            borderTopColor: 'rgba(255, 255, 255, 0.1)',
+            borderTopColor: colors.headerBorder,
             gap: 10,
           }}
         >
@@ -623,16 +628,16 @@ export default function DirectChatWindowScreen() {
             value={inputContent}
             onChangeText={handleInputChange}
             placeholder="Type a message..."
-            placeholderTextColor="#64748b"
+            placeholderTextColor={colors.textMuted}
             style={{
               flex: 1,
-              backgroundColor: 'rgba(255, 255, 255, 0.06)',
-              borderColor: 'rgba(255, 255, 255, 0.12)',
+              backgroundColor: colors.inputBg,
+              borderColor: colors.inputBorder,
               borderWidth: 1,
               borderRadius: 24,
               paddingHorizontal: 18,
               paddingVertical: 12,
-              color: '#ffffff',
+              color: colors.textPrimary,
               fontSize: 14,
             }}
           />
@@ -664,12 +669,12 @@ export default function DirectChatWindowScreen() {
 
         {/* Emoji Tray */}
         {showEmojiPicker && (
-          <View style={{ backgroundColor: '#0f172a', padding: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' }}>
+          <View style={{ backgroundColor: colors.modalBg, padding: 12, borderTopWidth: 1, borderTopColor: colors.rowBorder }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
               {['😊','😂','❤️','👍','🔥','😍','😭','🙏','🎉','💯','🚀','😎','💩','🤡','🥳','✨','🙌','⭐','👀','🏻'].map((emoji, index) => (
                 <TouchableOpacity 
                   key={index} 
-                  style={{ padding: 8, backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 12 }}
+                  style={{ padding: 8, backgroundColor: colors.iconBg, borderRadius: 12 }}
                   onPress={() => {
                     setInputContent(prev => prev + emoji);
                   }}
@@ -701,11 +706,11 @@ export default function DirectChatWindowScreen() {
             }, 100);
           } else if (action === 'copy') {
             await Clipboard.setStringAsync(msg.content || '');
-            Alert.alert('Copied', 'Message copied to clipboard');
+            showSuccess('Message copied to clipboard');
           } else if (action === 'star') {
             try {
               await axiosClient.post(`/messages/${msg._id}/star`);
-              Alert.alert('Starred', 'Message starred successfully.');
+              showSuccess('Message starred successfully.');
             } catch (error) {
               console.error('Failed to star message:', error);
             }
@@ -727,7 +732,7 @@ export default function DirectChatWindowScreen() {
             try {
               await axiosClient.delete(`/chats/${chatId}/clear`);
               dispatch(fetchMessages(chatId as string));
-              Alert.alert('Cleared', 'Chat cleared successfully.');
+              showSuccess('Chat cleared successfully.');
             } catch (error) {
               console.error('Failed to clear chat:', error);
             }
@@ -765,7 +770,7 @@ export default function DirectChatWindowScreen() {
                   onPress={() => {
                     dispatch(sendMessage({ chatId: item._id, content: forwardingMessage.content }));
                     setForwardingMessage(null);
-                    Alert.alert('Forwarded', 'Message forwarded successfully.');
+                    showSuccess('Message forwarded successfully.');
                   }}
                 >
                   <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>

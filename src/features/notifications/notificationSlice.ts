@@ -7,7 +7,7 @@ export const fetchNotifications = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const res = await axiosClient.get(ENDPOINTS.NOTIFICATIONS.LIST);
-      return res.data?.data || res.data || [];
+      return res.data?.notifications || res.data?.data || (Array.isArray(res.data) ? res.data : []);
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch notifications');
     }
@@ -84,8 +84,9 @@ const notificationSlice = createSlice({
       state.unreadCount += 1;
     },
     markRead: (state, action: PayloadAction<{ id: string }>) => {
-      const item = state.items.find(n => n._id === action.payload.id);
-      if (item && !item.read) {
+      const item = state.items.find(n => n._id === action.payload.id || n.id === action.payload.id);
+      if (item && !(item.isRead || item.read)) {
+        item.isRead = true;
         item.read = true;
         state.unreadCount = Math.max(0, state.unreadCount - 1);
       }
@@ -103,7 +104,7 @@ const notificationSlice = createSlice({
       .addCase(fetchNotifications.fulfilled, (state, action) => {
         state.isLoading = false;
         state.items = Array.isArray(action.payload) ? action.payload : [];
-        state.unreadCount = state.items.filter(n => !n.read).length;
+        state.unreadCount = state.items.filter(n => !(n.isRead || n.read)).length;
       })
       .addCase(fetchNotifications.rejected, (state, action) => {
         state.isLoading = false;
@@ -113,22 +114,23 @@ const notificationSlice = createSlice({
         state.unreadCount = action.payload;
       })
       .addCase(markNotificationRead.fulfilled, (state, action) => {
-        const item = state.items.find(n => n._id === action.payload);
-        if (item && !item.read) {
+        const item = state.items.find(n => n._id === action.payload || n.id === action.payload);
+        if (item && !(item.isRead || item.read)) {
+          item.isRead = true;
           item.read = true;
           state.unreadCount = Math.max(0, state.unreadCount - 1);
         }
       })
       .addCase(markAllNotificationsRead.fulfilled, (state) => {
-        state.items.forEach(n => { n.read = true; });
+        state.items.forEach(n => { n.isRead = true; n.read = true; });
         state.unreadCount = 0;
       })
       .addCase(deleteNotification.fulfilled, (state, action) => {
-        const removed = state.items.find(n => n._id === action.payload);
-        if (removed && !removed.read) {
+        const removed = state.items.find(n => n._id === action.payload || n.id === action.payload);
+        if (removed && !(removed.isRead || removed.read)) {
           state.unreadCount = Math.max(0, state.unreadCount - 1);
         }
-        state.items = state.items.filter(n => n._id !== action.payload);
+        state.items = state.items.filter(n => n._id !== action.payload && n.id !== action.payload);
       });
   },
 });

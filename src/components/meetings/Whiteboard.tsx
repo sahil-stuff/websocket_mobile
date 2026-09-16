@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, Modal, ScrollView, Alert, Platform } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, Modal, ScrollView, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Feather } from '@expo/vector-icons';
 import { socketClient } from '../../core/socket/socketClient';
@@ -7,6 +7,7 @@ import { useSelector } from 'react-redux';
 import { RootState } from '../../store';
 import * as ImagePicker from 'expo-image-picker';
 import { getFabricWhiteboardHtml } from './WhiteboardFabricHtml';
+import { useToast } from '../../context/ToastContext';
 
 interface StrokePoint {
   x: number;
@@ -36,6 +37,7 @@ export default function Whiteboard({
   onSessionEnded?: () => void
 }) {
   const webviewRef = useRef<WebView>(null);
+  const { showSuccess, showInfo } = useToast();
   const [showInvite, setShowInvite] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [currentColor, setCurrentColor] = useState('#000000');
@@ -114,7 +116,7 @@ export default function Whiteboard({
 
     const handleSessionEnded = (data: { endedBy: string }) => {
       console.log('[Whiteboard] Session ended by:', data.endedBy);
-      Alert.alert('Whiteboard Session Ended', 'The host has ended the whiteboard session.');
+      showInfo('The host has ended the whiteboard session.');
       if (onSessionEnded) {
         onSessionEnded();
       }
@@ -160,7 +162,7 @@ export default function Whiteboard({
           socket.emit('whiteboard:modify', { meetingId, objectId: data.objectId, changes: data.changes });
         }
       } else if (data.type === 'TICTACTOE_WIN') {
-        Alert.alert('🎉 Tic-Tac-Toe Winner!', data.winner + ' won via ' + data.winType);
+        showInfo('🎉 Tic-Tac-Toe Winner! ' + data.winner + ' won via ' + data.winType);
       }
     } catch (e) {
       console.error('[Whiteboard] Error parsing WebView message:', e);
@@ -201,7 +203,7 @@ export default function Whiteboard({
         invitedUsers: selectedUsers
       });
     }
-    Alert.alert('Success', 'Invitations sent!');
+    showSuccess('Invitations sent!');
     setShowInvite(false);
     setSelectedUsers([]);
   }, [meetingId, selectedUsers]);

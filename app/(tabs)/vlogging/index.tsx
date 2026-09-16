@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Dimensions, Platform, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Dimensions, Platform } from 'react-native';
 import { CameraView, Camera } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -7,9 +7,11 @@ import { useRouter } from 'expo-router';
 import { uploadMedia } from '../../../src/core/api/uploadMedia';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { useToast } from '../../../src/context/ToastContext';
 
 export default function VloggingScreen() {
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [type, setType] = useState<'front' | 'back'>('front');
   const [activeFilter, setActiveFilter] = useState('none');
@@ -47,9 +49,9 @@ export default function VloggingScreen() {
       console.log('Selected image:', result.assets[0].uri);
       try {
         await uploadMedia(result.assets[0].uri);
-        Alert.alert('Success', 'Media uploaded successfully!');
+        showSuccess('Media uploaded successfully!');
       } catch (e: any) {
-        Alert.alert('Error', e.message || 'Upload failed');
+        showError(e.message || 'Upload failed');
       }
     }
   };
@@ -72,10 +74,10 @@ export default function VloggingScreen() {
               videoUrl,
               description: 'My new vlog!'
             });
-            Alert.alert('Success', 'Vlog uploaded successfully!');
+            showSuccess('Vlog uploaded successfully!');
           }
         } catch (e: any) {
-          Alert.alert('Error', e.message || 'Recording failed');
+          showError(e.message || 'Recording failed');
         } finally {
           // Always reset recording state whether success or failure
           setIsRecording(false);

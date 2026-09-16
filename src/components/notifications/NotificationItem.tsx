@@ -19,7 +19,9 @@ interface NotificationItemProps {
 }
 
 export default function NotificationItem({ notification, onRead, onDelete, onAction }: NotificationItemProps) {
-  const { _id, type, message, read, createdAt, relatedUser, relatedPost } = notification;
+  const { _id, type, message, title, read, isRead, createdAt, relatedUser, sender, relatedPost } = notification;
+  const isUnread = isRead !== undefined ? !isRead : !read;
+  const userObj = relatedUser || sender;
 
   const getTime = (dateStr: string) => {
     try {
@@ -37,12 +39,13 @@ export default function NotificationItem({ notification, onRead, onDelete, onAct
   };
 
   const renderIcon = () => {
-    if (relatedUser?.profilePicture) {
-      return <Image source={{ uri: relatedUser.profilePicture }} style={styles.avatar} />;
+    const avatarUri = userObj?.profilePicture || userObj?.avatar?.url || userObj?.avatar;
+    if (avatarUri) {
+      return <Image source={{ uri: avatarUri }} style={styles.avatar} />;
     }
     let iconName = 'notifications';
     let color = '#3b82f6';
-    if (type === 'friend_request') { iconName = 'person-add'; color = '#10b981'; }
+    if (type === 'friend_request' || type === 'friend') { iconName = 'person-add'; color = '#10b981'; }
     if (type === 'like') { iconName = 'heart'; color = '#ef4444'; }
     if (type === 'comment') { iconName = 'chatbubble'; color = '#f59e0b'; }
 
@@ -55,7 +58,7 @@ export default function NotificationItem({ notification, onRead, onDelete, onAct
 
   return (
     <TouchableOpacity 
-      style={[styles.container, !read && styles.unreadContainer]} 
+      style={[styles.container, isUnread && styles.unreadContainer]} 
       onPress={() => onRead(_id)}
     >
       <View style={styles.leftCol}>
@@ -63,24 +66,24 @@ export default function NotificationItem({ notification, onRead, onDelete, onAct
       </View>
       <View style={styles.midCol}>
         <Text style={styles.message} numberOfLines={2}>
-          {relatedUser?.name ? <Text style={styles.bold}>{relatedUser.name} </Text> : null}
-          {message}
+          {userObj?.name ? <Text style={styles.bold}>{userObj.name} </Text> : null}
+          {message || title}
         </Text>
         <Text style={styles.time}>{getTime(createdAt)}</Text>
         
-        {type === 'friend_request' && (
+        {(type === 'friend_request' || type === 'friend') && (
           <View style={styles.actionsRow}>
-            <TouchableOpacity style={styles.actionBtnPrimary} onPress={() => onAction && onAction('accept', _id, relatedUser?.handle)}>
+            <TouchableOpacity style={styles.actionBtnPrimary} onPress={() => onAction && onAction('accept', _id, userObj?.handle)}>
               <Text style={styles.actionBtnPrimaryText}>Accept</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionBtnSecondary} onPress={() => onAction && onAction('decline', _id, relatedUser?.handle)}>
+            <TouchableOpacity style={styles.actionBtnSecondary} onPress={() => onAction && onAction('decline', _id, userObj?.handle)}>
               <Text style={styles.actionBtnSecondaryText}>Decline</Text>
             </TouchableOpacity>
           </View>
         )}
       </View>
       <View style={styles.rightCol}>
-        {!read && <View style={styles.unreadDot} />}
+        {isUnread && <View style={styles.unreadDot} />}
       </View>
     </TouchableOpacity>
   );

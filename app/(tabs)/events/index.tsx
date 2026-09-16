@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView, Image, Alert,
+  View, Text, TextInput, TouchableOpacity, ScrollView, Image,
   StyleSheet, Platform, StatusBar, ActivityIndicator, KeyboardAvoidingView
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -8,8 +8,13 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 
-export default function EventsDiscoverScreen() {
+import { useTheme } from '../../../src/hooks/useTheme';
+import { useToast } from '../../../src/context/ToastContext';
+
+export default function EventsHubScreen() {
   const router = useRouter();
+  const { isDark, colors } = useTheme();
+  const { showSuccess, showError } = useToast();
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -20,7 +25,7 @@ export default function EventsDiscoverScreen() {
       })
       .catch((err) => {
         console.error('Error fetching events', err);
-        Alert.alert('Error', 'Could not fetch events');
+        showError('Could not fetch events');
         setEvents([]);
       })
       .finally(() => setLoading(false));
@@ -30,14 +35,15 @@ export default function EventsDiscoverScreen() {
   const trending = events.length > 1 ? events.slice(1) : [];
 
   return (
-    <KeyboardAvoidingView style={s.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={[s.root, { backgroundColor: colors.bg }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <StatusBar barStyle={colors.statusBar} />
       {/* Header */}
-      <View style={s.header}>
+      <View style={[s.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn}>
-            <MaterialIcons name="arrow-back" size={20} color="#cbd5e1" />
+          <TouchableOpacity onPress={() => router.back()} style={[s.iconBtn, { backgroundColor: colors.iconBg }]}>
+            <MaterialIcons name="arrow-back" size={20} color={colors.iconColor} />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Events</Text>
+          <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Events</Text>
         </View>
         <TouchableOpacity style={s.createBtn} onPress={() => router.push('/events/create' as any)}>
           <MaterialIcons name="add" size={16} color="#ffffff" />
@@ -54,24 +60,24 @@ export default function EventsDiscoverScreen() {
         
         {/* Search & Filter */}
         <View style={s.searchRow}>
-          <View style={s.searchBox}>
-            <MaterialIcons name="search" size={18} color="#94a3b8" />
+          <View style={[s.searchBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+            <MaterialIcons name="search" size={18} color={colors.textMuted} />
             <TextInput
               placeholder="Search events..."
-              placeholderTextColor="#64748b"
-              style={s.searchInput}
+              placeholderTextColor={colors.textMuted}
+              style={[s.searchInput, { color: colors.textPrimary }]}
             />
           </View>
-          <TouchableOpacity style={s.filterBtn} onPress={() => console.log('Filter tapped')}>
-            <MaterialIcons name="tune" size={20} color="#cbd5e1" />
+          <TouchableOpacity style={[s.filterBtn, { backgroundColor: colors.iconBg }]} onPress={() => console.log('Filter tapped')}>
+            <MaterialIcons name="tune" size={20} color={colors.iconColor} />
           </TouchableOpacity>
         </View>
 
         {/* Featured Event */}
         {featured && (
         <View>
-          <Text style={s.sectionTitle}>This Weekend</Text>
-          <TouchableOpacity style={s.featuredCard} onPress={() => router.push(`/events/${featured._id}` as any)}>
+          <Text style={[s.sectionTitle, { color: colors.textPrimary }]}>This Weekend</Text>
+          <TouchableOpacity style={[s.featuredCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]} onPress={() => router.push(`/events/${featured._id}` as any)}>
             <View style={s.imageWrapper}>
               <Image 
                 source={{ uri: featured.imageUrl || 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&q=80&w=800' }}
@@ -84,11 +90,11 @@ export default function EventsDiscoverScreen() {
             <View style={s.featuredInfo}>
               <View style={s.dateCol}>
                 <Text style={s.dateMonth}>{new Date(featured.date || Date.now()).toLocaleString('default', { month: 'short' })}</Text>
-                <Text style={s.dateDay}>{new Date(featured.date || Date.now()).getDate()}</Text>
+                <Text style={[s.dateDay, { color: colors.textPrimary }]}>{new Date(featured.date || Date.now()).getDate()}</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.eventTitle}>{featured.title}</Text>
-                <Text style={s.eventSub}>{featured.location?.address || 'Downtown'} • {new Date(featured.date || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
+                <Text style={[s.eventTitle, { color: colors.textPrimary }]}>{featured.title}</Text>
+                <Text style={[s.eventSub, { color: colors.textSecondary }]}>{featured.location?.address || 'Downtown'} • {new Date(featured.date || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
               </View>
             </View>
           </TouchableOpacity>
@@ -97,16 +103,16 @@ export default function EventsDiscoverScreen() {
 
         {/* Trending Events */}
         <View>
-          <Text style={s.sectionTitle}>Trending Near You</Text>
+          <Text style={[s.sectionTitle, { color: colors.textPrimary }]}>Trending Near You</Text>
           
           {trending.map((ev, i) => (
-          <TouchableOpacity key={ev._id || i} style={[s.listCard, { marginBottom: 12 }]} onPress={() => router.push(`/events/${ev._id}` as any)}>
+          <TouchableOpacity key={ev._id || i} style={[s.listCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder, marginBottom: 12 }]} onPress={() => router.push(`/events/${ev._id}` as any)}>
             <Image 
               source={{ uri: ev.imageUrl || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&q=80&w=200' }}
               style={s.listImage}
             />
             <View style={s.listInfo}>
-              <Text style={s.listTitle}>{ev.title}</Text>
+              <Text style={[s.listTitle, { color: colors.textPrimary }]}>{ev.title}</Text>
               <View style={s.listMeta}>
                 <MaterialIcons name="calendar-today" size={12} color="#f59e0b" />
                 <Text style={s.listMetaTextActive}>
@@ -114,12 +120,12 @@ export default function EventsDiscoverScreen() {
                 </Text>
               </View>
               <View style={s.listMeta}>
-                <MaterialIcons name="group" size={12} color="#94a3b8" />
-                <Text style={s.listMetaText}>{ev.attendees?.length || 0} going</Text>
+                <MaterialIcons name="group" size={12} color={colors.textMuted} />
+                <Text style={[s.listMetaText, { color: colors.textMuted }]}>{ev.attendees?.length || 0} going</Text>
               </View>
             </View>
-            <TouchableOpacity style={s.saveBtn} onPress={(e) => { e.stopPropagation(); axiosClient.post(ENDPOINTS.EVENTS.RSVP(ev._id)).then(() => Alert.alert('Saved!')).catch(() => Alert.alert('Error')); }}>
-              <MaterialIcons name="bookmark-border" size={16} color="#cbd5e1" />
+            <TouchableOpacity style={[s.saveBtn, { backgroundColor: colors.iconBg }]} onPress={(e) => { e.stopPropagation(); axiosClient.post(ENDPOINTS.EVENTS.RSVP(ev._id)).then(() => showSuccess('Saved!')).catch(() => showError('Could not save event')); }}>
+              <MaterialIcons name="bookmark-border" size={16} color={colors.iconColor} />
             </TouchableOpacity>
           </TouchableOpacity>
           ))}

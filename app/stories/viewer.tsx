@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Animated, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Animated, TextInput } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { MaterialIcons } from '@expo/vector-icons';
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS, SOCKET_SERVER_URL } from '../../src/core/api/endpoints';
+import { useAlert } from '../../src/context/AlertContext';
+import { useToast } from '../../src/context/ToastContext';
+import LocationTag from '../../src/components/stories/LocationTag';
 
 const { width, height } = Dimensions.get('window');
 const STORY_DURATION = 5000;
@@ -21,6 +24,8 @@ export default function StoryViewerScreen() {
   const router = useRouter();
   const { initialUserId } = useLocalSearchParams();
   const authUser = useSelector((state: any) => state.auth.user);
+  const { showConfirm } = useAlert();
+  const { showSuccess, showError } = useToast();
 
   const [storyGroups, setStoryGroups] = useState<any[]>([]);
   const [currentGroupIndex, setCurrentGroupIndex] = useState(0);
@@ -210,50 +215,39 @@ export default function StoryViewerScreen() {
     isPausedRef.current = true;
     progressAnim.stopAnimation();
 
-    Alert.alert(
-      'Delete Story',
-      'Are you sure you want to delete this story permanently?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-          onPress: () => {
-            isPausedRef.current = false;
-            startAnimation();
-          }
-        },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await axiosClient.delete(ENDPOINTS.STORIES.DELETE(story._id));
-              Alert.alert('Deleted', 'Story deleted successfully');
-              
-              // Remove story from local React state
-              const updatedGroupStories = group.stories.filter((s: any) => s._id !== story._id);
-              if (updatedGroupStories.length > 0) {
-                const updatedGroups = [...storyGroups];
-                updatedGroups[currentGroupIndex] = { ...group, stories: updatedGroupStories };
-                setStoryGroups(updatedGroups);
-                setCurrentStoryIndex(Math.max(0, currentStoryIndex - 1));
-              } else {
-                const updatedGroups = storyGroups.filter((_, idx) => idx !== currentGroupIndex);
-                if (updatedGroups.length > 0) {
-                  setStoryGroups(updatedGroups);
-                  setCurrentGroupIndex(Math.max(0, currentGroupIndex - 1));
-                  setCurrentStoryIndex(0);
-                } else {
-                  router.back();
-                }
-              }
-            } catch (err) {
-              Alert.alert('Error', 'Could not delete story');
+    showConfirm({
+      title: 'Delete Story',
+      message: 'Are you sure you want to delete this story permanently?',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      isDestructive: true,
+      onConfirm: async () => {
+        try {
+          await axiosClient.delete(ENDPOINTS.STORIES.DELETE(story._id));
+          showSuccess('Story deleted successfully');
+          
+          // Remove story from local React state
+          const updatedGroupStories = group.stories.filter((s: any) => s._id !== story._id);
+          if (updatedGroupStories.length > 0) {
+            const updatedGroups = [...storyGroups];
+            updatedGroups[currentGroupIndex] = { ...group, stories: updatedGroupStories };
+            setStoryGroups(updatedGroups);
+            setCurrentStoryIndex(Math.max(0, currentStoryIndex - 1));
+          } else {
+            const updatedGroups = storyGroups.filter((_, idx) => idx !== currentGroupIndex);
+            if (updatedGroups.length > 0) {
+              setStoryGroups(updatedGroups);
+              setCurrentGroupIndex(Math.max(0, currentGroupIndex - 1));
+              setCurrentStoryIndex(0);
+            } else {
+              router.back();
             }
           }
+        } catch (err) {
+          showError('Could not delete story');
         }
-      ]
-    );
+      }
+    });
   };
 
   if (loading || storyGroups.length === 0) {
@@ -332,17 +326,21 @@ export default function StoryViewerScreen() {
         )}
 
         {/* Rich Overlays: Location Badge */}
-        {hasLocation && (
-          <View style={{ position: 'absolute', top: 110, left: 16, backgroundColor: 'rgba(0,0,0,0.65)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}>
-            <MaterialIcons name="location-on" size={16} color="#ef4444" />
-            <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>
-              {locationName}
-            </Text>
+        {hasLocation && !overlayList.some((o: any) => o.type === 'location') && (
+          <View style={{ position: 'absolute', top: 110, left: 16 }}>
+            <LocationTag locationName={locationName} variant={locationOverlay?.variant || 0} />
           </View>
         )}
 
         {/* Rich Overlays: Stickers, Gifs, Mentions & Text from overlayList at exact Canvas X, Y coordinates */}
         {overlayList.map((item: any, idx: number) => {
+          if (item.type === 'location') {
+            return (
+              <View key={item.id || idx} style={{ position: 'absolute', left: item.x ?? 40, top: item.y ?? 200, transform: [{ scale: item.scale || 1 }, { rotate: `${item.rotation || 0}deg` }] }}>
+                <LocationTag locationName={item.content} variant={item.variant || 0} />
+              </View>
+            );
+          }
           if (item.type === 'sticker' || item.type === 'gif') {
             const isEmoji = !item.content?.startsWith('http');
             return (

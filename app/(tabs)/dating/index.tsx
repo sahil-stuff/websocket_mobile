@@ -9,6 +9,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 
+import { useTheme } from '../../../src/hooks/useTheme';
+
 const { width, height } = Dimensions.get('window');
 
 const GLASS = {
@@ -19,6 +21,7 @@ const GLASS = {
 
 export default function DatingDiscoverScreen() {
   const router = useRouter();
+  const { isDark, colors } = useTheme();
   const [profiles, setProfiles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -58,18 +61,18 @@ export default function DatingDiscoverScreen() {
   };
 
   return (
-    <View style={s.root}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+    <View style={[s.root, { backgroundColor: colors.bg }]}>
+      <StatusBar barStyle={colors.statusBar} translucent backgroundColor="transparent" />
 
       {/* Header */}
-      <View style={s.header}>
+      <View style={[s.header, { backgroundColor: colors.headerBg }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn}>
-            <MaterialIcons name="arrow-back" size={20} color="#cbd5e1" />
+          <TouchableOpacity onPress={() => router.back()} style={[s.iconBtn, { backgroundColor: colors.iconBg }]}>
+            <MaterialIcons name="arrow-back" size={20} color={colors.iconColor} />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Discover</Text>
+          <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Discover</Text>
         </View>
-        <TouchableOpacity style={s.iconBtn} onPress={() => router.push('/(tabs)/dating/matches' as any)}>
+        <TouchableOpacity style={[s.iconBtn, { backgroundColor: colors.iconBg }]} onPress={() => router.push('/(tabs)/dating/matches' as any)}>
           <MaterialIcons name="forum" size={20} color="#ec4899" />
         </TouchableOpacity>
       </View>

@@ -1,31 +1,45 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Switch, ScrollView, Alert, Platform, StatusBar } from 'react-native';
+import { View, Text, TouchableOpacity, Switch, ScrollView, Platform, StatusBar } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
-import { logout } from '../../../src/features/auth/authSlice';
+import { logout, updateUser } from '../../../src/features/auth/authSlice';
 import { RootState } from '../../../src/store';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { useAlert } from '../../../src/context/AlertContext';
 import { 
   ChangePasswordModal, 
   DeleteAccountModal, 
   EmailUpdateModal, 
-  TwoFactorModal, 
-  BlockedUsersModal 
+  BlockedUsersModal,
+  MessagePreviewModal
 } from '../../../src/components/settings/SettingsModals';
+import { TwoFactorModal } from '../../../src/components/settings/TwoFactorModal';
+import AboutModal from '../../../src/components/settings/AboutModal';
+
+import { removeSecureItem } from '../../../src/core/storage/secureStore';
 
 export default function SettingsScreen() {
   const dispatch = useDispatch();
   const router = useRouter();
   const { user } = useSelector((state: RootState) => state.auth);
+  const { showConfirm } = useAlert();
 
   // Backend settings state
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(user?.twoFactorAuth?.enabled ?? false);
   const [darkMode, setDarkMode] = useState(user?.theme === 'dark');
   const [pushNotifications, setPushNotifications] = useState(user?.notificationSettings?.push ?? true);
   const [emailAlerts, setEmailAlerts] = useState(user?.notificationSettings?.email ?? false);
   const [privateAccount, setPrivateAccount] = useState(user?.privacySettings?.profileVisibility === 'private');
   const [readReceipts, setReadReceipts] = useState(user?.privacySettings?.showMessagePreview ?? true);
+  const [messageTypePreview, setMessageTypePreview] = useState(user?.privacySettings?.showMessageTypePreview ?? true);
+  const [previewMode, setPreviewMode] = useState<'full' | 'generic' | 'type_only'>(
+    user?.privacySettings?.messagePreviewMode ||
+    (user?.privacySettings?.showMessagePreview === false
+      ? (user?.privacySettings?.showMessageTypePreview !== false ? 'type_only' : 'generic')
+      : 'full')
+  );
 
   // Modal Visibility State
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -33,23 +47,69 @@ export default function SettingsScreen() {
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [show2FAModal, setShow2FAModal] = useState(false);
   const [showBlockedModal, setShowBlockedModal] = useState(false);
+  const [showAboutModal, setShowAboutModal] = useState(false);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+
+  // Dynamic Theme Colors
+  const bg = darkMode ? '#090d16' : '#f8fafc';
+  const cardBg = darkMode ? 'rgba(255, 255, 255, 0.03)' : '#ffffff';
+  const cardBorder = darkMode ? 'rgba(255, 255, 255, 0.05)' : '#e2e8f0';
+  const sectionCardBg = darkMode ? 'rgba(255, 255, 255, 0.02)' : '#ffffff';
+  const textPrimary = darkMode ? '#ffffff' : '#0f172a';
+  const textSecondary = darkMode ? '#94a3b8' : '#475569';
+  const textMuted = darkMode ? '#64748b' : '#94a3b8';
+  const rowBorder = darkMode ? 'rgba(255, 255, 255, 0.04)' : '#f1f5f9';
+  const iconBg = darkMode ? 'rgba(255,255,255,0.06)' : '#f1f5f9';
+  const iconColor = darkMode ? '#cbd5e1' : '#475569';
   
   React.useEffect(() => {
-    // Sync with backend on mount
-    axiosClient.get(ENDPOINTS.USERS.PROFILE('me')).then(res => {
-      const u = res.data?.data?.user || res.data?.user;
+    // Sync with backend on mount via ENDPOINTS.AUTH.ME (prevents 404 on /users/me)
+    axiosClient.get(ENDPOINTS.AUTH.ME).then(res => {
+      const u = res.data?.data?.user || res.data?.user || res.data;
       if (u) {
-        setDarkMode(u.theme === 'dark');
+        const isDark = u.theme === 'dark' || u.preferences?.theme === 'dark';
+        setDarkMode(isDark);
         setPushNotifications(u.notificationSettings?.push ?? true);
         setEmailAlerts(u.notificationSettings?.email ?? false);
         setPrivateAccount(u.privacySettings?.profileVisibility === 'private');
         setReadReceipts(u.privacySettings?.showMessagePreview ?? true);
+        setMessageTypePreview(u.privacySettings?.showMessageTypePreview ?? true);
+        
+        const m = u.privacySettings?.messagePreviewMode ||
+          (u.privacySettings?.showMessagePreview === false
+            ? (u.privacySettings?.showMessageTypePreview !== false ? 'type_only' : 'generic')
+            : 'full');
+        setPreviewMode(m);
+        dispatch(updateUser(u));
       }
     }).catch(err => console.log('Failed to fetch settings', err));
   }, []);
 
+  const handleSelectPreviewMode = (mode: 'full' | 'generic' | 'type_only') => {
+    setPreviewMode(mode);
+    const showMessagePreview = mode === 'full';
+    const showMessageTypePreview = mode === 'type_only';
+
+    setReadReceipts(showMessagePreview);
+    setMessageTypePreview(showMessageTypePreview);
+
+    updateSetting('messagePreviewMode', 'privacy', mode, () => {});
+    updateSetting('showMessagePreview', 'privacy', showMessagePreview, () => {});
+    updateSetting('showMessageTypePreview', 'privacy', showMessageTypePreview, () => {});
+  };
+
   const updateSetting = async (key: string, category: string, value: any, setter: any) => {
     setter(value); // Optimistic UI
+    
+    // Dispatch optimistic Redux update
+    if (category === 'privacy') {
+      dispatch(updateUser({ privacySettings: { [key]: value } as any }));
+    } else if (category === 'notifications') {
+      dispatch(updateUser({ notificationSettings: { [key]: value } as any }));
+    } else if (category === 'theme') {
+      dispatch(updateUser({ theme: value ? 'dark' : 'light' }));
+    }
+
     try {
       const payload: any = {};
       if (category === 'notifications') {
@@ -59,10 +119,14 @@ export default function SettingsScreen() {
       } else if (category === 'preferences') {
         payload.preferences = { [key]: value };
       } else if (category === 'theme') {
-        // Assume theme is a top-level field or handled via preferences
         payload.preferences = { theme: value ? 'dark' : 'light' };
+        payload.theme = value ? 'dark' : 'light';
       }
-      await axiosClient.patch(ENDPOINTS.USERS.SETTINGS, payload);
+      const res = await axiosClient.patch(ENDPOINTS.USERS.SETTINGS, payload);
+      const updatedUser = res.data?.data?.user || res.data?.user;
+      if (updatedUser) {
+        dispatch(updateUser(updatedUser));
+      }
     } catch (e) {
       setter(!value); // Revert on failure
       console.log('Update setting failed', e);
@@ -70,18 +134,22 @@ export default function SettingsScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { 
-        text: 'Sign Out', 
-        style: 'destructive',
-        onPress: () => dispatch(logout())
+    showConfirm({
+      title: 'Sign Out',
+      message: 'Are you sure you want to sign out?',
+      confirmText: 'Sign Out',
+      cancelText: 'Cancel',
+      isDestructive: true,
+      onConfirm: async () => {
+        await removeSecureItem('accessToken');
+        dispatch(logout());
+        router.replace('/(auth)/login' as any);
       }
-    ]);
+    });
   };
 
   const SectionHeader = ({ title }: { title: string }) => (
-    <Text style={{ color: '#64748b', fontSize: 13, fontWeight: 'bold', textTransform: 'uppercase', marginBottom: 10, marginTop: 24, paddingHorizontal: 16 }}>
+    <Text style={{ color: textMuted, fontSize: 13, fontWeight: 'bold', textTransform: 'uppercase', marginBottom: 10, marginTop: 24, paddingHorizontal: 16 }}>
       {title}
     </Text>
   );
@@ -93,16 +161,16 @@ export default function SettingsScreen() {
       style={{
         flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         paddingVertical: 14, paddingHorizontal: 16,
-        borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.04)'
+        borderBottomWidth: 1, borderBottomColor: rowBorder
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flex: 1 }}>
-        <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDestructive ? 'rgba(239,68,68,0.1)' : 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' }}>
-          <MaterialIcons name={icon} size={20} color={isDestructive ? '#ef4444' : '#cbd5e1'} />
+        <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDestructive ? 'rgba(239,68,68,0.1)' : iconBg, alignItems: 'center', justifyContent: 'center' }}>
+          <MaterialIcons name={icon} size={20} color={isDestructive ? '#ef4444' : iconColor} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: isDestructive ? '#ef4444' : '#e2e8f0', fontSize: 15, fontWeight: '500' }}>{title}</Text>
-          {subtitle && <Text style={{ color: '#64748b', fontSize: 12, marginTop: 2 }}>{subtitle}</Text>}
+          <Text style={{ color: isDestructive ? '#ef4444' : textPrimary, fontSize: 15, fontWeight: '500' }}>{title}</Text>
+          {subtitle && <Text style={{ color: textSecondary, fontSize: 12, marginTop: 2 }}>{subtitle}</Text>}
         </View>
       </View>
       
@@ -110,37 +178,39 @@ export default function SettingsScreen() {
         <Switch 
           value={value} 
           onValueChange={onToggle}
-          trackColor={{ false: '#334155', true: '#0d59f2' }}
+          trackColor={{ false: '#cbd5e1', true: '#3b82f6' }}
           thumbColor="#ffffff"
         />
       ) : (
-        <MaterialIcons name="chevron-right" size={20} color="#64748b" />
+        <MaterialIcons name="chevron-right" size={20} color={textMuted} />
       )}
     </TouchableOpacity>
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#090d16' }}>
+    <View style={{ flex: 1, backgroundColor: bg }}>
+      <StatusBar barStyle={darkMode ? "light-content" : "dark-content"} />
+
       {/* Header */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 50, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 50, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: rowBorder }}>
         <TouchableOpacity onPress={() => router.back()} style={{ padding: 8, marginLeft: -8 }}>
-          <MaterialIcons name="arrow-back" size={24} color="#cbd5e1" />
+          <MaterialIcons name="arrow-back" size={24} color={textPrimary} />
         </TouchableOpacity>
-        <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#ffffff', marginLeft: 8 }}>Settings</Text>
+        <Text style={{ fontSize: 20, fontWeight: 'bold', color: textPrimary, marginLeft: 8 }}>Settings</Text>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
         
         {/* Profile Card Summary */}
-        <View style={{ margin: 16, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 20, backgroundColor: 'rgba(255, 255, 255, 0.03)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.05)' }}>
+        <View style={{ margin: 16, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 20, backgroundColor: cardBg, borderWidth: 1, borderColor: cardBorder }}>
           <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: '#3b82f6', alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 20 }}>
               {user?.name ? user.name.substring(0, 2).toUpperCase() : 'U'}
             </Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 18 }}>{user?.name || 'User'}</Text>
-            <Text style={{ color: '#94a3b8', fontSize: 13, marginTop: 2 }}>@{user?.handle || 'unknown'}</Text>
+            <Text style={{ color: textPrimary, fontWeight: 'bold', fontSize: 18 }}>{user?.name || 'User'}</Text>
+            <Text style={{ color: textSecondary, fontSize: 13, marginTop: 2 }}>@{user?.handle || 'unknown'}</Text>
           </View>
           <TouchableOpacity 
             style={{ backgroundColor: 'rgba(59,130,246,0.15)', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 }}
@@ -150,12 +220,17 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         </View>
 
-        <View style={{ backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 24, marginHorizontal: 16, overflow: 'hidden' }}>
+        <View style={{ backgroundColor: sectionCardBg, borderRadius: 24, marginHorizontal: 16, overflow: 'hidden', borderWidth: 1, borderColor: cardBorder }}>
           
           <SectionHeader title="Account" />
           <SettingRow icon="email" title="Email Address" subtitle={user?.email || 'Not set'} onPress={() => setShowEmailModal(true)} />
           <SettingRow icon="lock" title="Change Password" subtitle="Last updated 3 months ago" onPress={() => setShowPasswordModal(true)} />
-          <SettingRow icon="security" title="Two-Factor Authentication" subtitle="Off" onPress={() => setShow2FAModal(true)} />
+          <SettingRow 
+            icon="security" 
+            title="Two-Factor Authentication" 
+            subtitle={twoFactorEnabled ? 'Active (Authenticator App)' : 'Off'} 
+            onPress={() => setShow2FAModal(true)} 
+          />
 
           <SectionHeader title="Notifications" />
           <SettingRow icon="notifications-active" title="Push Notifications" subtitle="Messages, mentions, alerts" value={pushNotifications} onToggle={(v: boolean) => updateSetting('push', 'notifications', v, setPushNotifications)} />
@@ -163,11 +238,25 @@ export default function SettingsScreen() {
 
           <SectionHeader title="Privacy & Safety" />
           <SettingRow icon="visibility-off" title="Private Account" subtitle="Only approved followers can see posts" value={privateAccount} onToggle={(v: boolean) => updateSetting('profileVisibility', 'privacy', v ? 'private' : 'public', setPrivateAccount)} />
-          <SettingRow icon="done-all" title="Read Receipts" subtitle="Let others know you read their message" value={readReceipts} onToggle={(v: boolean) => updateSetting('showMessagePreview', 'privacy', v, setReadReceipts)} />
+          <SettingRow 
+            icon="preview" 
+            title="Message Preview Mode" 
+            subtitle={
+              previewMode === 'full' 
+                ? 'Option 1: Full Content (Show actual message)' 
+                : previewMode === 'generic' 
+                ? 'Option 2: Hardcoded Text ("Message")' 
+                : 'Option 3: Message Type (Text, Photo, Voice, Document)'
+            } 
+            onPress={() => setShowPreviewModal(true)} 
+          />
           <SettingRow icon="block" title="Blocked Users" subtitle="Manage blocked accounts" onPress={() => setShowBlockedModal(true)} />
 
           <SectionHeader title="Appearance" />
           <SettingRow icon="dark-mode" title="Dark Mode" value={darkMode} onToggle={(v: boolean) => updateSetting('theme', 'theme', v, setDarkMode)} />
+
+          <SectionHeader title="Information" />
+          <SettingRow icon="info" title="About WebSocket SuperApp" subtitle="Version, features, stack & legal info" onPress={() => setShowAboutModal(true)} />
 
           <SectionHeader title="Danger Zone" />
           <SettingRow icon="logout" title="Sign Out" isDestructive={true} onPress={handleLogout} />
@@ -176,15 +265,31 @@ export default function SettingsScreen() {
           <View style={{ height: 16 }} />
         </View>
 
-        <Text style={{ textAlign: 'center', color: '#475569', fontSize: 12, marginTop: 24 }}>App Version 1.0.0 (Build 42)</Text>
+        <Text style={{ textAlign: 'center', color: textMuted, fontSize: 12, marginTop: 24 }}>App Version 1.2.0 (Build 42)</Text>
       </ScrollView>
 
       {/* Render Modals */}
+      <MessagePreviewModal 
+        visible={showPreviewModal} 
+        onClose={() => setShowPreviewModal(false)} 
+        currentMode={previewMode} 
+        onSelectMode={handleSelectPreviewMode} 
+      />
       <ChangePasswordModal visible={showPasswordModal} onClose={() => setShowPasswordModal(false)} />
       <DeleteAccountModal visible={showDeleteModal} onClose={() => setShowDeleteModal(false)} />
       <EmailUpdateModal visible={showEmailModal} onClose={() => setShowEmailModal(false)} />
-      <TwoFactorModal visible={show2FAModal} onClose={() => setShow2FAModal(false)} />
+      <TwoFactorModal 
+        visible={show2FAModal} 
+        onClose={() => setShow2FAModal(false)} 
+        isEnabled={twoFactorEnabled}
+        onSuccess={() => {
+          const nextState = !twoFactorEnabled;
+          setTwoFactorEnabled(nextState);
+          dispatch(updateUser({ twoFactorAuth: { enabled: nextState } } as any));
+        }}
+      />
       <BlockedUsersModal visible={showBlockedModal} onClose={() => setShowBlockedModal(false)} />
+      <AboutModal visible={showAboutModal} onClose={() => setShowAboutModal(false)} />
     </View>
   );
 }

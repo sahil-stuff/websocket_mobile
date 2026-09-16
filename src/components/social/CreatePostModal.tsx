@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Image, ActivityIndicator, StyleSheet, Modal, SafeAreaView, KeyboardAvoidingView, Platform, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Image, ActivityIndicator, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useDispatch } from 'react-redux';
 import { createPost } from '../../features/post/postSlice';
 import { uploadMedia } from '../../core/api/uploadMedia';
+import ModalWrapper from '../ui/ModalWrapper';
+import { useToast } from '../../context/ToastContext';
 
 interface CreatePostModalProps {
   visible: boolean;
@@ -13,6 +15,7 @@ interface CreatePostModalProps {
 
 export default function CreatePostModal({ visible, onClose }: CreatePostModalProps) {
   const dispatch = useDispatch<any>();
+  const { showSuccess, showError } = useToast();
   const [content, setContent] = useState('');
   const [mediaUri, setMediaUri] = useState<string | null>(null);
   const [isPosting, setIsPosting] = useState(false);
@@ -20,7 +23,7 @@ export default function CreatePostModal({ visible, onClose }: CreatePostModalPro
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission Denied', 'We need access to your camera roll.');
+      showError('Permission Denied: We need access to your camera roll.');
       return;
     }
 
@@ -36,7 +39,7 @@ export default function CreatePostModal({ visible, onClose }: CreatePostModalPro
 
   const handlePost = async () => {
     if (!content.trim() && !mediaUri) {
-      Alert.alert('Empty Post', 'Please add some text or an image before posting.');
+      showError('Empty Post: Please add some text or an image before posting.');
       return;
     }
 
@@ -53,68 +56,60 @@ export default function CreatePostModal({ visible, onClose }: CreatePostModalPro
         mediaUrl: uploadedMediaUrl
       })).unwrap();
 
+      showSuccess('Post created successfully!');
       setContent('');
       setMediaUri(null);
       onClose();
     } catch (e: any) {
-      Alert.alert('Error', e?.message || e || 'Failed to post');
+      showError(e?.message || e || 'Failed to post');
     } finally {
       setIsPosting(false);
     }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={styles.container}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-          <View style={styles.header}>
-            <TouchableOpacity onPress={onClose} disabled={isPosting}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
-            <Text style={styles.headerTitle}>New Post</Text>
-            <TouchableOpacity 
-              style={[styles.postBtn, (!content.trim() && !mediaUri) && styles.postBtnDisabled]} 
-              onPress={handlePost}
-              disabled={isPosting || (!content.trim() && !mediaUri)}
-            >
-              {isPosting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.postText}>Post</Text>}
-            </TouchableOpacity>
-          </View>
+    <ModalWrapper visible={visible} onClose={onClose} title="New Post">
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <View style={styles.contentArea}>
+          <TextInput
+            style={styles.input}
+            placeholder="What's on your mind?"
+            placeholderTextColor="#64748b"
+            multiline
+            autoFocus
+            value={content}
+            onChangeText={setContent}
+          />
+          {mediaUri && (
+            <View style={styles.mediaPreviewContainer}>
+              <Image source={{ uri: mediaUri }} style={styles.mediaPreview} />
+              <TouchableOpacity style={styles.removeMediaBtn} onPress={() => setMediaUri(null)}>
+                <MaterialIcons name="close" size={20} color="#fff" />
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
 
-          <View style={styles.contentArea}>
-            <TextInput
-              style={styles.input}
-              placeholder="What's on your mind?"
-              placeholderTextColor="#64748b"
-              multiline
-              autoFocus
-              value={content}
-              onChangeText={setContent}
-            />
-            {mediaUri && (
-              <View style={styles.mediaPreviewContainer}>
-                <Image source={{ uri: mediaUri }} style={styles.mediaPreview} />
-                <TouchableOpacity style={styles.removeMediaBtn} onPress={() => setMediaUri(null)}>
-                  <MaterialIcons name="close" size={20} color="#fff" />
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-
-          <View style={styles.toolbar}>
-            <TouchableOpacity style={styles.toolbarBtn} onPress={pickImage}>
-              <Feather name="image" size={24} color="#3b82f6" />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.toolbarBtn}>
-              <Feather name="camera" size={24} color="#3b82f6" />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.toolbarBtn}>
-              <Feather name="map-pin" size={24} color="#3b82f6" />
-            </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </Modal>
+        <View style={styles.toolbar}>
+          <TouchableOpacity style={styles.toolbarBtn} onPress={pickImage}>
+            <Feather name="image" size={24} color="#3b82f6" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.toolbarBtn}>
+            <Feather name="camera" size={24} color="#3b82f6" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.toolbarBtn}>
+            <Feather name="map-pin" size={24} color="#3b82f6" />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.postBtn, (!content.trim() && !mediaUri) && styles.postBtnDisabled]} 
+            onPress={handlePost}
+            disabled={isPosting || (!content.trim() && !mediaUri)}
+          >
+            {isPosting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.postText}>Post</Text>}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </ModalWrapper>
   );
 }
 

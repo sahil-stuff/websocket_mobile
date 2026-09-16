@@ -12,6 +12,7 @@ import { socketClient } from '../src/core/socket/socketClient';
 import { API_BASE_URL, ENDPOINTS } from '../src/core/api/endpoints';
 import { axiosClient } from '../src/core/api/axiosClient';
 import { AlertProvider } from '../src/context/AlertContext';
+import { ToastProvider } from '../src/context/ToastContext';
 
 import IncomingCallModal from '../src/components/chat/IncomingCallModal';
 
@@ -75,9 +76,11 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <Provider store={store}>
         <PersistGate loading={null} persistor={persistor}>
-          <AlertProvider>
-            <AppInitializer />
-          </AlertProvider>
+          <ToastProvider>
+            <AlertProvider>
+              <AppInitializer />
+            </AlertProvider>
+          </ToastProvider>
         </PersistGate>
       </Provider>
     </GestureHandlerRootView>

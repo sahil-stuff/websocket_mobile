@@ -11,6 +11,7 @@ import { RootState, AppDispatch } from '../../../../../src/store';
 import { callEnded } from '../../../../../src/features/groups/groupSlice';
 import { socketClient } from '../../../../../src/core/socket/socketClient';
 import { getSocketServerUrl } from '../../../../../src/core/api/endpoints';
+import { useToast } from '../../../../../src/context/ToastContext';
 
 // ─── react-native-webrtc safe optional imports ──────────────────────────────
 let mediaDevices: any = null;
@@ -54,6 +55,7 @@ export default function GroupCallScreen() {
 
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
+  const { showInfo, showError } = useToast();
 
   const currentUser = useSelector((s: RootState) => s.auth.user);
   const group = useSelector((s: RootState) => s.groups.currentGroup);
@@ -216,7 +218,7 @@ export default function GroupCallScreen() {
   useEffect(() => {
     const socket = socketClient.getSocket();
     if (!socket) {
-      Alert.alert('Error', 'Not connected to server. Please try again.');
+      showError('Not connected to server. Please try again.');
       safeGoBack();
       return;
     }
@@ -426,7 +428,7 @@ export default function GroupCallScreen() {
       // Timeout after 60s if no participants join
       callTimeout.current = setTimeout(() => {
         if (peerConnections.current.size === 0) {
-          Alert.alert('No Answer', 'No one joined the call.');
+          showInfo('No one joined the call.');
           endCall();
         }
       }, 60000);

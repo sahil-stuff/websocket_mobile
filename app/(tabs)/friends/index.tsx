@@ -15,6 +15,7 @@ import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { socketClient } from '../../../src/core/socket/socketClient';
 import { usePresence } from '../../../src/hooks/usePresence';
+import { useTheme } from '../../../src/hooks/useTheme';
 
 const TABS = ['All Friends', 'Requests', 'Suggestions'];
 const { width } = Dimensions.get('window');
@@ -22,6 +23,7 @@ const { width } = Dimensions.get('window');
 export default function FriendsScreen() {
   const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
+  const { isDark, colors } = useTheme();
   const [activeTab, setActiveTab] = useState('All Friends');
   const [searchQuery, setSearchQuery] = useState('');
   
@@ -92,34 +94,34 @@ export default function FriendsScreen() {
   });
 
   return (
-    <SafeAreaView style={s.root}>
-      <View style={s.header}>
+    <SafeAreaView style={[s.root, { backgroundColor: colors.bg }]}>
+      <View style={[s.header, { backgroundColor: colors.headerBg, borderBottomWidth: 1, borderBottomColor: colors.headerBorder }]}>
         <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <MaterialIcons name="arrow-back" size={24} color="#ffffff" />
+          <MaterialIcons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={s.title}>Friends</Text>
+        <Text style={[s.title, { color: colors.textPrimary }]}>Friends</Text>
         <View style={{ width: 24 }} />
       </View>
 
-      <View style={s.searchBar}>
-        <MaterialIcons name="search" size={18} color="#64748b" />
+      <View style={[s.searchBar, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+        <MaterialIcons name="search" size={18} color={colors.textMuted} />
         <TextInput
           value={searchQuery}
           onChangeText={setSearchQuery}
           placeholder="Search by name or @handle..."
-          placeholderTextColor="#64748b"
-          style={s.searchInput}
+          placeholderTextColor={colors.textMuted}
+          style={[s.searchInput, { color: colors.textPrimary }]}
         />
       </View>
 
-      <View style={s.tabRow}>
+      <View style={[s.tabRow, { backgroundColor: colors.iconBg }]}>
         {TABS.map(tab => (
           <TouchableOpacity
             key={tab}
             onPress={() => setActiveTab(tab)}
             style={[s.tab, activeTab === tab && s.tabActive]}
           >
-            <Text style={[s.tabText, activeTab === tab && s.tabTextActive]}>{tab}</Text>
+            <Text style={[s.tabText, { color: colors.textSecondary }, activeTab === tab && s.tabTextActive]}>{tab}</Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -142,7 +144,7 @@ export default function FriendsScreen() {
                     <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#1d4ed8', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#22c55e' }}>
                       <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{((f as any).name || (f as any).requester?.name || 'U').substring(0, 2).toUpperCase()}</Text>
                     </View>
-                    <Text style={{ color: '#94a3b8', fontSize: 10 }} numberOfLines={1}>{((f as any).name || (f as any).requester?.name || 'User')?.split(' ')[0] || 'User'}</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 10 }} numberOfLines={1}>{((f as any).name || (f as any).requester?.name || 'User')?.split(' ')[0] || 'User'}</Text>
                   </View>
                 ))}
               </View>
@@ -152,19 +154,19 @@ export default function FriendsScreen() {
             const target = activeTab === 'Requests' ? (item as any).requester : item;
             return (
             <TouchableOpacity 
-              style={s.userCard}
+              style={[s.userCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
               onPress={() => router.push(`/(tabs)/profile/${target?.handle || target?._id}` as any)}
             >
               <View style={s.avatarWrap}>
                 <View style={s.avatar}>
                   <Text style={s.avatarText}>{target?.name ? target?.name?.substring(0, 2).toUpperCase() : 'U'}</Text>
                 </View>
-                {(isOnline(target?._id) || target?.isOnline) && <View style={s.onlineDot} />}
+                {(isOnline(target?._id) || target?.isOnline) && <View style={[s.onlineDot, { borderColor: colors.bg }]} />}
               </View>
               
               <View style={s.userInfo}>
-                <Text style={s.userName}>{target?.name}</Text>
-                <Text style={s.userHandle}>@{target?.handle || target?.username}</Text>
+                <Text style={[s.userName, { color: colors.textPrimary }]}>{target?.name}</Text>
+                <Text style={[s.userHandle, { color: colors.textMuted }]}>@{target?.handle || target?.username}</Text>
               </View>
 
               <View style={s.actionsRow}>
@@ -201,8 +203,8 @@ export default function FriendsScreen() {
           }}
           ListEmptyComponent={() => (
             <View style={s.emptyBox}>
-              <MaterialIcons name="people-outline" size={40} color="#334155" />
-              <Text style={s.emptyText}>No {activeTab.toLowerCase()} found.</Text>
+              <MaterialIcons name="people-outline" size={40} color={colors.textMuted} />
+              <Text style={[s.emptyText, { color: colors.textSecondary }]}>No {activeTab.toLowerCase()} found.</Text>
             </View>
           )}
         />

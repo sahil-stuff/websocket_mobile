@@ -8,7 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-const TRASH_THRESHOLD = SCREEN_HEIGHT * 0.82;
+const TRASH_THRESHOLD = SCREEN_HEIGHT * 0.78;
 
 export interface InteractableElementProps {
   id: string;
@@ -17,7 +17,9 @@ export interface InteractableElementProps {
   children: React.ReactNode;
   onDelete?: (id: string) => void;
   onUpdate?: (id: string, data: any) => void;
+  onTap?: (id: string) => void;
   isDrawingMode?: boolean;
+  isEditingText?: boolean;
 }
 
 export default function InteractableElement({
@@ -27,7 +29,9 @@ export default function InteractableElement({
   children,
   onDelete,
   onUpdate,
+  onTap,
   isDrawingMode = false,
+  isEditingText = false,
 }: InteractableElementProps) {
   const translateX = useSharedValue(initialX);
   const translateY = useSharedValue(initialY);
@@ -43,8 +47,17 @@ export default function InteractableElement({
   // Keep latest callbacks in refs so worklets never capture stale closures
   const onDeleteRef = useRef(onDelete);
   const onUpdateRef = useRef(onUpdate);
+  const onTapRef = useRef(onTap);
   useEffect(() => { onDeleteRef.current = onDelete; }, [onDelete]);
   useEffect(() => { onUpdateRef.current = onUpdate; }, [onUpdate]);
+  useEffect(() => { onTapRef.current = onTap; }, [onTap]);
+
+  useEffect(() => {
+    if (isDragging.value === 0) {
+      translateX.value = initialX;
+      translateY.value = initialY;
+    }
+  }, [initialX, initialY]);
 
   function notifyDelete() {
     onDeleteRef.current?.(id);
@@ -53,6 +66,16 @@ export default function InteractableElement({
   function notifyUpdate(x: number, y: number, s: number, r: number) {
     onUpdateRef.current?.(id, { x, y, scale: s, rotation: r });
   }
+
+  function notifyTap() {
+    onTapRef.current?.(id);
+  }
+
+  const tapGesture = Gesture.Tap()
+    .enabled(!isDrawingMode)
+    .onEnd(() => {
+      runOnJS(notifyTap)();
+    });
 
   const panGesture = Gesture.Pan()
     .enabled(!isDrawingMode)
@@ -117,8 +140,11 @@ export default function InteractableElement({
     });
 
   const composed = Gesture.Simultaneous(
-    panGesture,
-    Gesture.Simultaneous(pinchGesture, rotationGesture),
+    tapGesture,
+    Gesture.Simultaneous(
+      panGesture,
+      Gesture.Simultaneous(pinchGesture, rotationGesture),
+    ),
   );
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -140,7 +166,10 @@ export default function InteractableElement({
   return (
     <GestureDetector gesture={composed}>
       <Animated.View style={[styles.container, animatedStyle]}>
-        <Animated.View style={[styles.inner, dragBorderStyle]}>
+        <Animated.View
+          style={[styles.inner, dragBorderStyle]}
+          pointerEvents={isEditingText ? 'auto' : 'none'}
+        >
           {children}
         </Animated.View>
       </Animated.View>
@@ -151,9 +180,12 @@ export default function InteractableElement({
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
+    top: 0,
+    left: 0,
     zIndex: 100,
   },
   inner: {
     padding: 6,
   },
 });
+

@@ -7,6 +7,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { useToast } from '../../../src/context/ToastContext';
 
 const TABS = ['Channels', 'Members', 'About'];
 const { width } = Dimensions.get('window');
@@ -14,6 +15,7 @@ const { width } = Dimensions.get('window');
 export default function CommunityDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
+  const { showInfo } = useToast();
   const [activeTab, setActiveTab] = useState('Channels');
   const [community, setCommunity] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -129,7 +131,7 @@ export default function CommunityDetailScreen() {
                 style={s.channelRow}
                 onPress={() => {
                   if (!isMember) {
-                    Alert.alert('Join Required', 'You must join this community to view and participate in channels.');
+                    showInfo('You must join this community to view and participate in channels.');
                     return;
                   }
                   const channelId = item._id || item.id;

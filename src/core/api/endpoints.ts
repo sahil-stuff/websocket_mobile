@@ -32,7 +32,8 @@ const RENDER_API_URL = 'https://websocket-chat-app-x7xr.onrender.com/api';
 const RENDER_SOCKET_URL = 'https://websocket-chat-app-x7xr.onrender.com';
 
 export const getApiBaseUrl = (): string => {
-  if (typeof window !== 'undefined' && window.location) {
+  // Only check window.location when running on Web platform
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location) {
     const { hostname } = window.location;
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
       return 'http://localhost:4000/api';
@@ -40,28 +41,40 @@ export const getApiBaseUrl = (): string => {
     return '/api';
   }
 
-  // 1. Explicit environment variable override (ignore localhost/127.0.0.1 in production release builds)
+  const devIp = getDevServerIp();
+
+  // 1. Explicit environment variable override
   const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
-  if (envUrl && !envUrl.includes('10.0.2.2')) {
-    if (__DEV__ || (!envUrl.includes('localhost') && !envUrl.includes('127.0.0.1'))) {
-      return envUrl;
+  if (envUrl) {
+    if (Platform.OS === 'android' && (envUrl.includes('localhost') || envUrl.includes('127.0.0.1') || envUrl.includes('10.0.2.2'))) {
+      if (devIp) {
+        return envUrl.replace(/localhost|127\.0\.0\.1|10\.0\.2\.2/, devIp);
+      }
+      return 'http://10.0.2.2:4000/api';
     }
+    return envUrl;
   }
 
   // 2. In development mode:
-  // Default to http://localhost:4000/api (works over adb reverse on both emulator & USB physical devices)
-  // If EXPO_PUBLIC_USE_LAN_IP is set, use LAN IP (devIp)
   if (__DEV__) {
-    const devIp = getDevServerIp();
-    if (process.env.EXPO_PUBLIC_USE_LAN_IP && devIp && Constants.isDevice) {
+    if (devIp) {
       return `http://${devIp}:4000/api`;
+    }
+    if (Platform.OS === 'android') {
+      return 'http://10.0.2.2:4000/api';
     }
     return 'http://localhost:4000/api';
   }
 
   // 3. Fallback for standalone production build
   const configExtraUrl = extra.apiBaseUrl;
-  if (configExtraUrl && !configExtraUrl.includes('10.0.2.2') && !configExtraUrl.includes('localhost') && !configExtraUrl.includes('127.0.0.1')) {
+  if (configExtraUrl) {
+    if (Platform.OS === 'android' && (configExtraUrl.includes('localhost') || configExtraUrl.includes('127.0.0.1') || configExtraUrl.includes('10.0.2.2'))) {
+      if (devIp) {
+        return configExtraUrl.replace(/localhost|127\.0\.0\.1|10\.0\.2\.2/, devIp);
+      }
+      return 'http://10.0.2.2:4000/api';
+    }
     return configExtraUrl;
   }
 
@@ -69,7 +82,7 @@ export const getApiBaseUrl = (): string => {
 };
 
 export const getSocketServerUrl = (): string => {
-  if (typeof window !== 'undefined' && window.location) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location) {
     const { hostname } = window.location;
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
       return 'http://localhost:4000';
@@ -77,23 +90,37 @@ export const getSocketServerUrl = (): string => {
     return '';
   }
 
+  const devIp = getDevServerIp();
+
   const envUrl = process.env.EXPO_PUBLIC_SOCKET_SERVER_URL;
-  if (envUrl && !envUrl.includes('10.0.2.2')) {
-    if (__DEV__ || (!envUrl.includes('localhost') && !envUrl.includes('127.0.0.1'))) {
-      return envUrl;
+  if (envUrl) {
+    if (Platform.OS === 'android' && (envUrl.includes('localhost') || envUrl.includes('127.0.0.1') || envUrl.includes('10.0.2.2'))) {
+      if (devIp) {
+        return envUrl.replace(/localhost|127\.0\.0\.1|10\.0\.2\.2/, devIp);
+      }
+      return 'http://10.0.2.2:4000';
     }
+    return envUrl;
   }
 
   if (__DEV__) {
-    const devIp = getDevServerIp();
-    if (process.env.EXPO_PUBLIC_USE_LAN_IP && devIp && Constants.isDevice) {
+    if (devIp) {
       return `http://${devIp}:4000`;
+    }
+    if (Platform.OS === 'android') {
+      return 'http://10.0.2.2:4000';
     }
     return 'http://localhost:4000';
   }
 
   const configExtraUrl = extra.socketServerUrl;
-  if (configExtraUrl && !configExtraUrl.includes('10.0.2.2') && !configExtraUrl.includes('localhost') && !configExtraUrl.includes('127.0.0.1')) {
+  if (configExtraUrl) {
+    if (Platform.OS === 'android' && (configExtraUrl.includes('localhost') || configExtraUrl.includes('127.0.0.1') || configExtraUrl.includes('10.0.2.2'))) {
+      if (devIp) {
+        return configExtraUrl.replace(/localhost|127\.0\.0\.1|10\.0\.2\.2/, devIp);
+      }
+      return 'http://10.0.2.2:4000';
+    }
     return configExtraUrl;
   }
 
@@ -114,6 +141,18 @@ export const ENDPOINTS = {
     REFRESH: '/auth/refresh-token',
     ME: '/auth/me',
     LOGOUT: '/auth/logout',
+    CHANGE_PASSWORD: '/auth/password/change',
+    FORGOT_PASSWORD: '/auth/forgot-password',
+    RESET_PASSWORD_QUESTIONS: '/auth/reset-password-questions',
+    SECURITY_QUESTIONS: '/auth/security-questions',
+    PREDEFINED_SECURITY_QUESTIONS: '/auth/security-questions/predefined',
+    SEND_OTP: '/auth/otp/send',
+    VERIFY_OTP: '/auth/otp/verify',
+    LOGIN_OTP: '/auth/otp/login',
+    SETUP_2FA: '/auth/2fa/setup',
+    VERIFY_2FA_SETUP: '/auth/2fa/verify-setup',
+    DISABLE_2FA: '/auth/2fa/disable',
+    LOGIN_VERIFY_2FA: '/auth/2fa/login-verify',
   },
   CHAT: {
     CONVERSATIONS: '/chats',
@@ -313,6 +352,7 @@ export const ENDPOINTS = {
     JOIN_BY_CODE: '/voice-channels/join-by-code',
     INVITE: (id: string) => `/voice-channels/${id}/invite`,
     BOOKMARK: (id: string) => `/voice-channels/${id}/bookmark`,
+    BOOKMARKS: '/voice-channels/bookmarks',
     FRIENDS_ONLINE: '/voice-channels/friends/online',
   }
 };

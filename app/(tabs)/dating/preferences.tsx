@@ -4,9 +4,11 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert } from 'rea
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { theme } from '../../../src/theme/tokens';
+import { useToast } from '../../../src/context/ToastContext';
 
 export default function DatingPreferencesScreen() {
   const router = useRouter();
+  const { showSuccess, showInfo } = useToast();
   
   const [filters, setFilters] = useState({
     ageRange: [18, 50],
@@ -17,7 +19,7 @@ export default function DatingPreferencesScreen() {
   });
 
   const handleSave = () => {
-    Alert.alert('Saved', 'Your dating preferences have been updated');
+    showSuccess('Your dating preferences have been updated');
     router.back();
   };
 
@@ -107,19 +109,19 @@ export default function DatingPreferencesScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Advanced</Text>
         
-        <TouchableOpacity style={styles.advancedRow} onPress={() => Alert.alert('Coming soon', 'Hide your profile from people you already know')}>
+        <TouchableOpacity style={styles.advancedRow} onPress={() => showInfo('Hide your profile from people you already know (Coming soon)')}>
           <MaterialIcons name="visibility-off" size={24} color="#60a5fa" />
           <Text style={styles.advancedText}>Hide from contacts</Text>
           <MaterialIcons name="chevron-right" size={20} color="#64748b" />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.advancedRow} onPress={() => Alert.alert('Coming soon', 'Control who sees your profile')}>
+        <TouchableOpacity style={styles.advancedRow} onPress={() => showInfo('Control who sees your profile (Coming soon)')}>
           <MaterialIcons name="privacy-tip" size={24} color="#60a5fa" />
           <Text style={styles.advancedText}>Profile visibility</Text>
           <MaterialIcons name="chevron-right" size={20} color="#64748b" />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.advancedRow} onPress={() => Alert.alert('Coming soon', 'Reset all preferences to defaults')}>
+        <TouchableOpacity style={styles.advancedRow} onPress={() => showInfo('Reset all preferences to defaults (Coming soon)')}>
           <MaterialIcons name="restore" size={24} color="#ef4444" />
           <Text style={{ ...styles.advancedText, color: '#ef4444' }}>Reset preferences</Text>
         </TouchableOpacity>

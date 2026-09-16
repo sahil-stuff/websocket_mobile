@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView, Alert,
-  StyleSheet, Platform, StatusBar, ActivityIndicator, Modal, Switch, KeyboardAvoidingView
+  View, Text, TextInput, TouchableOpacity, ScrollView,
+  StyleSheet, Platform, StatusBar, ActivityIndicator, Switch, KeyboardAvoidingView
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { socketClient } from '../../../src/core/socket/socketClient';
+import { useTheme } from '../../../src/hooks/useTheme';
+import { useToast } from '../../../src/context/ToastContext';
+import { useAlert } from '../../../src/context/AlertContext';
+import { ModalWrapper } from '../../../src/components/ui/ModalWrapper';
 
 interface Meeting {
   _id: string;
@@ -26,6 +30,9 @@ interface Meeting {
 
 export default function MeetingsLandingScreen() {
   const router = useRouter();
+  const { isDark, colors } = useTheme();
+  const { showSuccess, showError, showInfo } = useToast();
+  const { showAlert, showConfirm, showPrompt } = useAlert();
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [publicMeetings, setPublicMeetings] = useState<Meeting[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,7 +62,7 @@ export default function MeetingsLandingScreen() {
       })
       .catch((err) => {
         console.error('fetchMeetings error', err?.response?.data || err.message);
-        Alert.alert('Error', err?.response?.data?.message || 'Could not fetch meetings');
+        showError(err?.response?.data?.message || 'Could not fetch meetings');
         setMeetings([]);
       })
       .finally(() => setLoading(false));
@@ -88,14 +95,14 @@ export default function MeetingsLandingScreen() {
       const list: Meeting[] = Array.isArray(payload) ? payload : (payload?.meetings || []);
       const found = list[0];
       if (!found?._id) {
-        Alert.alert('Not Found', 'No meeting found with that code');
+        showError('No meeting found with that code');
         return;
       }
       // For private meetings the code is sent in the body
       await axiosClient.post(ENDPOINTS.MEETINGS.JOIN(found._id), { code: joinCode.trim().toUpperCase() });
       router.push(`/meetings/room/${found._id}` as any);
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Invalid code or meeting not found');
+      showError(err.response?.data?.message || 'Invalid code or meeting not found');
     } finally {
       setJoiningCode(false);
     }
@@ -115,42 +122,38 @@ export default function MeetingsLandingScreen() {
         msg.toLowerCase().includes('code') ||
         msg.toLowerCase().includes('validation error')
       ) {
-        if (Platform.OS === 'ios') {
-          Alert.prompt('Meeting Code Required', 'Please enter the meeting code to join:', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Join',
-              onPress: (enteredCode) => {
-                if (enteredCode) handleJoinMeeting(meeting, enteredCode);
-              },
-            },
-          ]);
+        const codeOnCard = meeting.uniqueCode || (meeting as any).code;
+        if (codeOnCard) {
+          showConfirm({
+            title: 'Meeting Code Required',
+            message: `Meeting code is required. Would you like to use code '${codeOnCard}' to join?`,
+            confirmText: 'Use Code & Join',
+            cancelText: 'Cancel',
+            onConfirm: () => handleJoinMeeting(meeting, codeOnCard)
+          });
         } else {
-          const codeOnCard = meeting.uniqueCode || (meeting as any).code;
-          Alert.alert(
-            'Meeting Code Required',
-            codeOnCard
-              ? `Meeting code is required. Would you like to use code '${codeOnCard}' to join?`
-              : 'Meeting code is required. Enter the code in the top bar to join.',
-            codeOnCard
-              ? [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Use Code & Join', onPress: () => handleJoinMeeting(meeting, codeOnCard) },
-                ]
-              : [{ text: 'OK' }]
-          );
+          showPrompt({
+            title: 'Meeting Code Required',
+            message: 'Please enter the meeting code to join:',
+            placeholder: 'e.g. ABC12345',
+            confirmText: 'Join',
+            cancelText: 'Cancel',
+            onConfirm: (enteredCode) => {
+              if (enteredCode) handleJoinMeeting(meeting, enteredCode);
+            }
+          });
         }
       } else if (err.response?.status === 404 || msg.toLowerCase().includes('not found')) {
-        Alert.alert('Meeting Unavailable', 'This meeting no longer exists. Refreshing list...');
+        showError('This meeting no longer exists. Refreshing list...');
         fetchMeetings();
       } else {
-        Alert.alert('Error', msg);
+        showError(msg);
       }
     }
   };
 
   const handleCreateMeeting = async () => {
-    if (!createForm.name.trim()) { Alert.alert('Error', 'Meeting name is required'); return; }
+    if (!createForm.name.trim()) { showError('Meeting name is required'); return; }
     setCreating(true);
     try {
       const payload: any = {
@@ -170,17 +173,19 @@ export default function MeetingsLandingScreen() {
       setCreateForm({ name: '', description: '', isPublic: true, maxParticipants: '100', scheduleStart: '', type: 'meeting', showOnMap: false, breakoutRooms: '0' });
       if (newMeeting?._id) {
         fetchMeetings();
-        Alert.alert('Meeting Created', `Code: ${newMeeting.uniqueCode || newMeeting._id}`, [
-          { text: 'Join Now', onPress: () => router.push(`/meetings/room/${newMeeting._id}` as any) },
-          { text: 'OK' },
-        ]);
+        showConfirm({
+          title: 'Meeting Created',
+          message: `Meeting created! Code: ${newMeeting.uniqueCode || newMeeting._id}`,
+          confirmText: 'Join Now',
+          cancelText: 'Done',
+          onConfirm: () => router.push(`/meetings/room/${newMeeting._id}` as any)
+        });
       } else {
-        // Still refresh even if we can't parse the ID
         fetchMeetings();
-        Alert.alert('Meeting Created', 'Your meeting was created successfully');
+        showSuccess('Your meeting was created successfully');
       }
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Could not create meeting');
+      showError(err.response?.data?.message || 'Could not create meeting');
     } finally {
       setCreating(false);
     }
@@ -199,27 +204,27 @@ export default function MeetingsLandingScreen() {
     const participantCount = meeting.participants?.length || 0;
     const startDate = new Date(meeting.startTime || meeting.schedule?.startTime || Date.now());
     return (
-      <View key={meeting._id || i} style={s.meetingCard}>
+      <View key={meeting._id || i} style={[s.meetingCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
         <View style={s.meetingCardTop}>
           <View style={s.dateBox}>
             <Text style={s.dateMonth}>{startDate.toLocaleString('default', { month: 'short' }).toUpperCase()}</Text>
-            <Text style={s.dateDay}>{startDate.getDate()}</Text>
+            <Text style={[s.dateDay, { color: colors.textPrimary }]}>{startDate.getDate()}</Text>
           </View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <Text style={s.meetingTitle} numberOfLines={1}>{title}</Text>
+              <Text style={[s.meetingTitle, { color: colors.textPrimary }]} numberOfLines={1}>{title}</Text>
               <View style={[s.badge, { backgroundColor: badge.color + '22', borderColor: badge.color }]}>
                 <Text style={[s.badgeText, { color: badge.color }]}>{badge.label}</Text>
               </View>
             </View>
-            <Text style={s.meetingMeta}>by {host}</Text>
-            <Text style={s.meetingTime}>
+            <Text style={[s.meetingMeta, { color: colors.textSecondary }]}>by {host}</Text>
+            <Text style={[s.meetingTime, { color: colors.textMuted }]}>
               {startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {participantCount} participants
             </Text>
           </View>
         </View>
-        <View style={s.meetingCardBottom}>
-          <Text style={s.codeText}>{meeting.uniqueCode ? `Code: ${meeting.uniqueCode}` : ''}</Text>
+        <View style={[s.meetingCardBottom, { borderTopColor: colors.rowBorder }]}>
+          <Text style={[s.codeText, { color: colors.textMuted }]}>{meeting.uniqueCode ? `Code: ${meeting.uniqueCode}` : ''}</Text>
           <View style={{flexDirection: 'row', gap: 8}}>
             <TouchableOpacity style={s.joinBtn} onPress={() => handleJoinMeeting(meeting)}>
               <Text style={s.joinBtnText}>Join Now</Text>
@@ -231,16 +236,17 @@ export default function MeetingsLandingScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={s.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={[s.root, { backgroundColor: colors.bg }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <StatusBar barStyle={colors.statusBar} />
       {/* Header */}
-      <View style={s.header}>
+      <View style={[s.header, { backgroundColor: colors.headerBg, borderBottomWidth: 1, borderBottomColor: colors.headerBorder }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-            <MaterialIcons name="arrow-back" size={20} color="#cbd5e1" />
+          <TouchableOpacity onPress={() => router.back()} style={[s.backBtn, { backgroundColor: colors.iconBg }]}>
+            <MaterialIcons name="arrow-back" size={20} color={colors.iconColor} />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Meetings</Text>
+          <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Meetings</Text>
         </View>
-        <TouchableOpacity style={s.backBtn} onPress={() => setShowCreateModal(true)}>
+        <TouchableOpacity style={[s.backBtn, { backgroundColor: colors.iconBg }]} onPress={() => setShowCreateModal(true)}>
           <MaterialIcons name="video-call" size={20} color="#3b82f6" />
         </TouchableOpacity>
       </View>
@@ -252,12 +258,12 @@ export default function MeetingsLandingScreen() {
       ) : (
         <ScrollView contentContainerStyle={s.content}>
           {/* Join by Code */}
-          <View style={s.searchBox}>
-            <MaterialIcons name="link" size={18} color="#94a3b8" />
+          <View style={[s.searchBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+            <MaterialIcons name="link" size={18} color={colors.textMuted} />
             <TextInput
               placeholder="Enter meeting code..."
-              placeholderTextColor="#64748b"
-              style={s.searchInput}
+              placeholderTextColor={colors.textMuted}
+              style={[s.searchInput, { color: colors.textPrimary }]}
               value={joinCode}
               onChangeText={setJoinCode}
               onSubmitEditing={handleJoinByCode}
@@ -277,22 +283,22 @@ export default function MeetingsLandingScreen() {
 
           {/* Action Grid */}
           <View style={s.actionGrid}>
-            <TouchableOpacity style={s.actionCard} onPress={() => setShowCreateModal(true)}>
+            <TouchableOpacity style={[s.actionCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]} onPress={() => setShowCreateModal(true)}>
               <View style={[s.iconWrap, { backgroundColor: 'rgba(59,130,246,0.2)' }]}>
                 <MaterialIcons name="video-call" size={24} color="#3b82f6" />
               </View>
               <View>
-                <Text style={s.actionTitle}>New Meeting</Text>
-                <Text style={s.actionSub}>Start instantly</Text>
+                <Text style={[s.actionTitle, { color: colors.textPrimary }]}>New Meeting</Text>
+                <Text style={[s.actionSub, { color: colors.textMuted }]}>Start instantly</Text>
               </View>
             </TouchableOpacity>
-            <TouchableOpacity style={s.actionCard} onPress={() => router.push('/meetings/schedule' as any)}>
+            <TouchableOpacity style={[s.actionCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]} onPress={() => router.push('/meetings/schedule' as any)}>
               <View style={[s.iconWrap, { backgroundColor: 'rgba(16,185,129,0.2)' }]}>
                 <MaterialIcons name="calendar-month" size={24} color="#10b981" />
               </View>
               <View>
-                <Text style={s.actionTitle}>Schedule</Text>
-                <Text style={s.actionSub}>Plan ahead</Text>
+                <Text style={[s.actionTitle, { color: colors.textPrimary }]}>Schedule</Text>
+                <Text style={[s.actionSub, { color: colors.textMuted }]}>Plan ahead</Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -300,136 +306,131 @@ export default function MeetingsLandingScreen() {
           {/* Tabs */}
           <View style={s.tabs}>
             <TouchableOpacity
-              style={[s.tab, activeTab === 'upcoming' && s.activeTab]}
+              style={[s.tab, { backgroundColor: colors.iconBg }, activeTab === 'upcoming' && s.activeTab]}
               onPress={() => setActiveTab('upcoming')}
             >
-              <Text style={[s.tabText, activeTab === 'upcoming' && s.activeTabText]}>Upcoming</Text>
+              <Text style={[s.tabText, { color: colors.textSecondary }, activeTab === 'upcoming' && s.activeTabText]}>Upcoming</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[s.tab, activeTab === 'discover' && s.activeTab]}
+              style={[s.tab, { backgroundColor: colors.iconBg }, activeTab === 'discover' && s.activeTab]}
               onPress={() => setActiveTab('discover')}
             >
-              <Text style={[s.tabText, activeTab === 'discover' && s.activeTabText]}>Discover</Text>
+              <Text style={[s.tabText, { color: colors.textSecondary }, activeTab === 'discover' && s.activeTabText]}>Discover</Text>
             </TouchableOpacity>
           </View>
 
           {activeTab === 'upcoming' && (
             meetings.length === 0
-              ? <Text style={s.emptyText}>No upcoming meetings</Text>
+              ? <Text style={[s.emptyText, { color: colors.textMuted }]}>No upcoming meetings</Text>
               : meetings.map((m, i) => renderMeetingCard(m, i))
           )}
           {activeTab === 'discover' && (
             publicMeetings.length === 0
-              ? <Text style={s.emptyText}>No public meetings available</Text>
+              ? <Text style={[s.emptyText, { color: colors.textMuted }]}>No public meetings available</Text>
               : publicMeetings.map((m, i) => renderMeetingCard(m, i))
           )}
         </ScrollView>
       )}
 
       {/* Create Meeting Modal */}
-      <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
-        <View style={s.modalOverlay}>
-          <View style={s.modalSheet}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>New Meeting</Text>
-              <TouchableOpacity onPress={() => setShowCreateModal(false)}>
-                <MaterialIcons name="close" size={24} color="#94a3b8" />
-              </TouchableOpacity>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={s.label}>Meeting Name *</Text>
-              <TextInput
-                style={s.input}
-                placeholder="e.g. Weekly Team Sync"
-                placeholderTextColor="#64748b"
-                value={createForm.name}
-                onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
-              />
+      <ModalWrapper
+        visible={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        title="New Meeting"
+        position="bottom"
+      >
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
+          <Text style={s.label}>Meeting Name *</Text>
+          <TextInput
+            style={s.input}
+            placeholder="e.g. Weekly Team Sync"
+            placeholderTextColor="#64748b"
+            value={createForm.name}
+            onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
+          />
 
-              <Text style={s.label}>Type</Text>
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                {(['meeting', 'webinar', 'class', 'event'] as const).map(t => (
-                  <TouchableOpacity
-                    key={t}
-                    onPress={() => setCreateForm(f => ({ ...f, type: t }))}
-                    style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: createForm.type === t ? '#3b82f6' : '#334155', backgroundColor: createForm.type === t ? '#3b82f6' : 'transparent' }}
-                  >
-                    <Text style={{ color: createForm.type === t ? '#fff' : '#94a3b8', fontSize: 13, fontWeight: '600' }}>
-                      {t.charAt(0).toUpperCase() + t.slice(1)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={s.label}>Description</Text>
-              <TextInput
-                style={[s.input, { height: 72, textAlignVertical: 'top' }]}
-                placeholder="Optional..."
-                placeholderTextColor="#64748b"
-                multiline
-                value={createForm.description}
-                onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
-              />
-              <Text style={s.label}>Max Participants</Text>
-              <TextInput
-                style={s.input}
-                placeholder="50"
-                placeholderTextColor="#64748b"
-                keyboardType="numeric"
-                value={createForm.maxParticipants}
-                onChangeText={v => setCreateForm(f => ({ ...f, maxParticipants: v }))}
-              />
-              <Text style={s.label}>Schedule Start (optional)</Text>
-              <TextInput
-                style={s.input}
-                placeholder="e.g. 2026-09-15T14:00"
-                placeholderTextColor="#64748b"
-                value={createForm.scheduleStart}
-                onChangeText={v => setCreateForm(f => ({ ...f, scheduleStart: v }))}
-              />
-
-              <Text style={s.label}>Breakout Rooms (0 = none)</Text>
-              <TextInput
-                style={s.input}
-                placeholder="0"
-                placeholderTextColor="#64748b"
-                keyboardType="numeric"
-                value={createForm.breakoutRooms}
-                onChangeText={v => setCreateForm(f => ({ ...f, breakoutRooms: v }))}
-              />
-
-              <View style={s.toggleRow}>
-                <Text style={s.label}>Public Meeting</Text>
-                <Switch
-                  value={createForm.isPublic}
-                  onValueChange={v => setCreateForm(f => ({ ...f, isPublic: v }))}
-                  trackColor={{ true: '#3b82f6', false: '#334155' }}
-                  thumbColor="#fff"
-                />
-              </View>
-              <View style={s.toggleRow}>
-                <Text style={s.label}>Show on Map</Text>
-                <Switch
-                  value={createForm.showOnMap}
-                  onValueChange={v => setCreateForm(f => ({ ...f, showOnMap: v }))}
-                  trackColor={{ true: '#10b981', false: '#334155' }}
-                  thumbColor="#fff"
-                />
-              </View>
+          <Text style={s.label}>Type</Text>
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+            {(['meeting', 'webinar', 'class', 'event'] as const).map(t => (
               <TouchableOpacity
-                style={[s.createBtn, creating && { opacity: 0.6 }]}
-                onPress={handleCreateMeeting}
-                disabled={creating}
+                key={t}
+                onPress={() => setCreateForm(f => ({ ...f, type: t }))}
+                style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: createForm.type === t ? '#3b82f6' : '#334155', backgroundColor: createForm.type === t ? '#3b82f6' : 'transparent' }}
               >
-                {creating
-                  ? <ActivityIndicator color="#fff" />
-                  : <Text style={s.createBtnText}>Create Meeting</Text>
-                }
+                <Text style={{ color: createForm.type === t ? '#fff' : '#94a3b8', fontSize: 13, fontWeight: '600' }}>
+                  {t.charAt(0).toUpperCase() + t.slice(1)}
+                </Text>
               </TouchableOpacity>
-            </ScrollView>
+            ))}
           </View>
-        </View>
-      </Modal>
+
+          <Text style={s.label}>Description</Text>
+          <TextInput
+            style={[s.input, { height: 72, textAlignVertical: 'top' }]}
+            placeholder="Optional..."
+            placeholderTextColor="#64748b"
+            multiline
+            value={createForm.description}
+            onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
+          />
+          <Text style={s.label}>Max Participants</Text>
+          <TextInput
+            style={s.input}
+            placeholder="50"
+            placeholderTextColor="#64748b"
+            keyboardType="numeric"
+            value={createForm.maxParticipants}
+            onChangeText={v => setCreateForm(f => ({ ...f, maxParticipants: v }))}
+          />
+          <Text style={s.label}>Schedule Start (optional)</Text>
+          <TextInput
+            style={s.input}
+            placeholder="e.g. 2026-09-15T14:00"
+            placeholderTextColor="#64748b"
+            value={createForm.scheduleStart}
+            onChangeText={v => setCreateForm(f => ({ ...f, scheduleStart: v }))}
+          />
+
+          <Text style={s.label}>Breakout Rooms (0 = none)</Text>
+          <TextInput
+            style={s.input}
+            placeholder="0"
+            placeholderTextColor="#64748b"
+            keyboardType="numeric"
+            value={createForm.breakoutRooms}
+            onChangeText={v => setCreateForm(f => ({ ...f, breakoutRooms: v }))}
+          />
+
+          <View style={s.toggleRow}>
+            <Text style={s.label}>Public Meeting</Text>
+            <Switch
+              value={createForm.isPublic}
+              onValueChange={v => setCreateForm(f => ({ ...f, isPublic: v }))}
+              trackColor={{ true: '#3b82f6', false: '#334155' }}
+              thumbColor="#fff"
+            />
+          </View>
+          <View style={s.toggleRow}>
+            <Text style={s.label}>Show on Map</Text>
+            <Switch
+              value={createForm.showOnMap}
+              onValueChange={v => setCreateForm(f => ({ ...f, showOnMap: v }))}
+              trackColor={{ true: '#10b981', false: '#334155' }}
+              thumbColor="#fff"
+            />
+          </View>
+          <TouchableOpacity
+            style={[s.createBtn, creating && { opacity: 0.6 }]}
+            onPress={handleCreateMeeting}
+            disabled={creating}
+          >
+            {creating
+              ? <ActivityIndicator color="#fff" />
+              : <Text style={s.createBtnText}>Create Meeting</Text>
+            }
+          </TouchableOpacity>
+        </ScrollView>
+      </ModalWrapper>
     </KeyboardAvoidingView>
   );
 }

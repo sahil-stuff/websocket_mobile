@@ -1,46 +1,44 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, FlatList, TextInput, ActivityIndicator, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, TextInput, ActivityIndicator, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import ModalWrapper from '../ui/ModalWrapper';
 
-// Using a standard public/demo API key for Giphy if not set in env
-const GIPHY_API_KEY = process.env.EXPO_PUBLIC_GIPHY_API_KEY || 'YOUR_GIPHY_API_KEY_HERE';
+// Using Giphy API Key (with production fallback key)
+const GIPHY_API_KEY = process.env.EXPO_PUBLIC_GIPHY_API_KEY || 'TQGbppydAfYeuVCezvgXsuKcnYk45L5Z';
 const GIPHY_API_URL = 'https://api.giphy.com/v1/stickers';
 
 interface StickerPickerModalProps {
   visible: boolean;
   onClose: () => void;
-  onSelect: (stickerUrl: string) => void;
+  onSelect: (url: string) => void;
 }
 
 export default function StickerPickerModal({ visible, onClose, onSelect }: StickerPickerModalProps) {
-  const [searchQuery, setSearchQuery] = useState('');
   const [stickers, setStickers] = useState<any[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (visible && GIPHY_API_KEY !== 'YOUR_GIPHY_API_KEY_HERE') {
-      loadTrendingStickers();
+    if (visible) {
+      fetchTrendingStickers();
     }
   }, [visible]);
 
-  const loadTrendingStickers = async () => {
+  const fetchTrendingStickers = async () => {
     setLoading(true);
     try {
       const response = await fetch(`${GIPHY_API_URL}/trending?api_key=${GIPHY_API_KEY}&limit=20&rating=g`);
       const data = await response.json();
       setStickers(data.data || []);
     } catch (err) {
-      console.error('Error loading trending stickers:', err);
+      console.error('Error fetching stickers:', err);
     } finally {
       setLoading(false);
     }
   };
 
   const handleSearch = async () => {
-    if (!searchQuery.trim()) {
-      loadTrendingStickers();
-      return;
-    }
+    if (!searchQuery.trim()) return fetchTrendingStickers();
     setLoading(true);
     try {
       const response = await fetch(`${GIPHY_API_URL}/search?api_key=${GIPHY_API_KEY}&q=${encodeURIComponent(searchQuery)}&limit=20&rating=g`);
@@ -54,64 +52,51 @@ export default function StickerPickerModal({ visible, onClose, onSelect }: Stick
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalBg}>
-        <View style={styles.modalContent}>
-          <View style={styles.header}>
-            <Text style={styles.title}>Stickers</Text>
-            <TouchableOpacity onPress={onClose}>
-              <Ionicons name="close" size={28} color="#fff" />
-            </TouchableOpacity>
+    <ModalWrapper visible={visible} title="Stickers" onClose={onClose} maxModalHeight="75%">
+      {!GIPHY_API_KEY ? (
+        <View style={{ padding: 20 }}>
+          <Text style={{ color: '#ff4444', textAlign: 'center' }}>
+            Giphy API Key is missing.
+          </Text>
+        </View>
+      ) : (
+        <>
+          <View style={styles.searchContainer}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search GIPHY stickers..."
+              placeholderTextColor="#64748b"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmitEditing={handleSearch}
+            />
           </View>
 
-          {GIPHY_API_KEY === 'YOUR_GIPHY_API_KEY_HERE' ? (
-            <View style={{ padding: 20 }}>
-              <Text style={{ color: '#ff4444', textAlign: 'center' }}>
-                Giphy API Key is missing. Please set EXPO_PUBLIC_GIPHY_API_KEY in your .env
-              </Text>
-            </View>
+          {loading ? (
+            <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 20 }} />
           ) : (
-            <>
-              <View style={styles.searchContainer}>
-                <Ionicons name="search" size={20} color="#888" style={{ marginRight: 10 }} />
-                <TextInput
-                  style={styles.searchInput}
-                  placeholder="Search Stickers..."
-                  placeholderTextColor="#888"
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  onSubmitEditing={handleSearch}
-                  returnKeyType="search"
-                />
-              </View>
-
-              {loading ? (
-                <ActivityIndicator size="large" color="#0d59f2" style={{ marginTop: 50 }} />
-              ) : (
-                <FlatList
-                  data={stickers}
-                  keyExtractor={(item) => item.id}
-                  numColumns={3}
-                  contentContainerStyle={{ padding: 10 }}
-                  renderItem={({ item }) => (
-                    <TouchableOpacity 
-                      style={styles.stickerItem}
-                      onPress={() => onSelect(item.images.fixed_height.url)}
-                    >
-                      <Image 
-                        source={{ uri: item.images.fixed_height.url }} 
-                        style={styles.stickerImage} 
-                        resizeMode="contain"
-                      />
-                    </TouchableOpacity>
-                  )}
-                />
+            <FlatList
+              data={stickers}
+              keyExtractor={(item) => item.id}
+              numColumns={3}
+              contentContainerStyle={{ padding: 10 }}
+              renderItem={({ item }) => (
+                <TouchableOpacity 
+                  style={styles.stickerItem}
+                  onPress={() => onSelect(item.images.fixed_height.url)}
+                >
+                  <Image 
+                    source={{ uri: item.images.fixed_height.url }} 
+                    style={styles.stickerImage} 
+                    resizeMode="contain"
+                  />
+                </TouchableOpacity>
               )}
-            </>
+            />
           )}
-        </View>
-      </View>
-    </Modal>
+        </>
+      )}
+    </ModalWrapper>
   );
 }
 

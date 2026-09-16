@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, Alert, ScrollView, Switch } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView, Switch } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { eventsApi } from '../../src/services/locationApi';
+import { useToast } from '../../src/context/ToastContext';
 
 const CATEGORIES = ['Social', 'Music', 'Tech', 'Sports', 'Food', 'Art'];
 
 export default function CreateEventScreen() {
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
 
@@ -35,7 +37,7 @@ export default function CreateEventScreen() {
 
   const handleSubmit = async () => {
     if (!title || !date || !address) {
-      Alert.alert('Error', 'Please fill all required fields');
+      showError('Please fill all required fields');
       return;
     }
     try {
@@ -53,11 +55,11 @@ export default function CreateEventScreen() {
         capacity: parseInt(capacity) || null,
         price: isFree ? 0 : parseFloat(price) || 0,
       });
-      Alert.alert('Success', 'Event created successfully!');
+      showSuccess('Event created successfully!');
       router.back();
     } catch (error: any) {
       console.error(error);
-      Alert.alert('Error', error.response?.data?.message || 'Failed to create event');
+      showError(error.response?.data?.message || 'Failed to create event');
     } finally {
       setLoading(false);
     }

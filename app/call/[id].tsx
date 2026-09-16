@@ -344,6 +344,11 @@ export default function CallScreen() {
           <Text style={[styles.controlLabel, isMuted && { color: '#000' }]}>Mute</Text>
         </TouchableOpacity>
 
+      <TouchableOpacity onPress={() => router.push(`/app/call/breakout/${params.id}`)} style={styles.controlBtn}>
+        <MaterialIcons name="groups" size={24} color="#fff" />
+        <Text style={styles.controlLabel}>Breakout</Text>
+      </TouchableOpacity>
+
         <TouchableOpacity onPress={leaveCall} style={styles.endCallBtn}>
           <MaterialIcons name="call-end" size={30} color="#fff" />
           <Text style={[styles.controlLabel, { color: '#fff' }]}>End</Text>

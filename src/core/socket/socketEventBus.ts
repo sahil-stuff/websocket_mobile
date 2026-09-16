@@ -314,6 +314,27 @@ export function registerSocketEventBus(store: Store): void {
     store.dispatch({ type: 'groups/callEnded', payload: data });
   });
 
+  // 10. Breakout Room Events
+  socket.on('breakout:created', (room) => {
+    console.log('[SocketEventBus] breakout:created received:', room);
+    store.dispatch({ type: 'meetings/breakoutRoomCreated', payload: room });
+  });
+
+  socket.on('breakout:joined', (data) => {
+    console.log('[SocketEventBus] breakout:joined received:', data);
+    store.dispatch({ type: 'meetings/breakoutRoomJoined', payload: data });
+  });
+
+  socket.on('breakout:left', (data) => {
+    console.log('[SocketEventBus] breakout:left received:', data);
+    store.dispatch({ type: 'meetings/breakoutRoomLeft', payload: data });
+  });
+
+  socket.on('breakout:ended', (data) => {
+    console.log('[SocketEventBus] breakout:ended received:', data);
+    store.dispatch({ type: 'meetings/breakoutRoomEnded', payload: data });
+  });
+
   // 11. Voice Channel Events
   socket.on('voice-channel:created', (data) => {
     store.dispatch({ type: 'voice/channelCreated', payload: data });

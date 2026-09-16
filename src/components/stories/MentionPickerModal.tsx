@@ -2,50 +2,39 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, FlatList, TextInput, ActivityIndicator, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { axiosClient } from '../../core/api/axiosClient';
+import ModalWrapper from '../ui/ModalWrapper';
+
+interface UserItem {
+  _id: string;
+  username: string;
+  handle?: string;
+  profilePicture?: string;
+}
 
 interface MentionPickerModalProps {
   visible: boolean;
   onClose: () => void;
-  onSelect: (user: any) => void;
+  onSelect: (user: UserItem) => void;
 }
 
 export default function MentionPickerModal({ visible, onClose, onSelect }: MentionPickerModalProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (visible) {
-      loadFriends();
+      handleSearch('');
     }
   }, [visible]);
 
-  const loadFriends = async () => {
-    setLoading(true);
-    try {
-      const response = await axiosClient.get('/users/friends');
-      if (response.data.friends) {
-        setUsers(response.data.friends);
-      }
-    } catch (e) {
-      console.error('Failed to load friends', e);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleSearch = async (text: string) => {
     setSearchQuery(text);
-    if (!text.trim()) {
-      loadFriends();
-      return;
-    }
-    
     setLoading(true);
     try {
       const response = await axiosClient.get(`/users/search?q=${encodeURIComponent(text)}`);
-      if (response.data.users) {
-        setUsers(response.data.users);
+      if (response.data.success) {
+        setUsers(response.data.users || response.data.data || []);
       }
     } catch (e) {
       console.error('Failed to search users', e);
@@ -55,57 +44,46 @@ export default function MentionPickerModal({ visible, onClose, onSelect }: Menti
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalBg}>
-        <View style={styles.modalContent}>
-          <View style={styles.header}>
-            <Text style={styles.title}>Mention</Text>
-            <TouchableOpacity onPress={onClose}>
-              <Ionicons name="close" size={28} color="#fff" />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.searchContainer}>
-            <Text style={{ color: '#fff', fontSize: 18, marginRight: 5 }}>@</Text>
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search people..."
-              placeholderTextColor="#888"
-              value={searchQuery}
-              onChangeText={handleSearch}
-              autoCapitalize="none"
-            />
-          </View>
-
-          {loading ? (
-            <ActivityIndicator size="large" color="#0d59f2" style={{ marginTop: 50 }} />
-          ) : (
-            <FlatList
-              data={users}
-              keyExtractor={(item, index) => item._id || index.toString()}
-              renderItem={({ item }) => (
-                <TouchableOpacity 
-                  style={styles.item}
-                  onPress={() => onSelect(item)}
-                >
-                  {item.profilePicture ? (
-                    <Image source={{ uri: item.profilePicture }} style={styles.avatar} />
-                  ) : (
-                    <View style={styles.avatarPlaceholder}>
-                      <Ionicons name="person" size={24} color="#fff" />
-                    </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.itemName} numberOfLines={1}>{item.username}</Text>
-                    <Text style={styles.itemHandle} numberOfLines={1}>@{item.handle || item.username}</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-            />
-          )}
-        </View>
+    <ModalWrapper visible={visible} title="Mention" onClose={onClose} maxModalHeight="80%">
+      <View style={styles.searchContainer}>
+        <Text style={{ color: '#fff', fontSize: 18, marginRight: 5 }}>@</Text>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search people..."
+          placeholderTextColor="#888"
+          value={searchQuery}
+          onChangeText={handleSearch}
+          autoCapitalize="none"
+        />
       </View>
-    </Modal>
+
+      {loading ? (
+        <ActivityIndicator size="large" color="#0d59f2" style={{ marginTop: 50 }} />
+      ) : (
+        <FlatList
+          data={users}
+          keyExtractor={(item, index) => item._id || index.toString()}
+          renderItem={({ item }) => (
+            <TouchableOpacity 
+              style={styles.item}
+              onPress={() => onSelect(item)}
+            >
+              {item.profilePicture ? (
+                <Image source={{ uri: item.profilePicture }} style={styles.avatar} />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Ionicons name="person" size={24} color="#fff" />
+                </View>
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.itemName} numberOfLines={1}>{item.username}</Text>
+                <Text style={styles.itemHandle} numberOfLines={1}>@{item.handle || item.username}</Text>
+              </View>
+            </TouchableOpacity>
+          )}
+        />
+      )}
+    </ModalWrapper>
   );
 }
 

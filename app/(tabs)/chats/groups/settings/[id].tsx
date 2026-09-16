@@ -18,12 +18,18 @@ import {
 import { axiosClient } from '../../../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../../../src/core/api/endpoints';
 
+import ModalWrapper from '../../../../../src/components/ui/ModalWrapper';
+import { useToast } from '../../../../../src/context/ToastContext';
+import { useAlert } from '../../../../../src/context/AlertContext';
+
 type Tab = 'general' | 'members';
 
 export default function GroupSettingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
+  const { showConfirm } = useAlert();
 
   const currentUser = useSelector((s: RootState) => s.auth.user);
   const group = useSelector((s: RootState) => s.groups.currentGroup);
@@ -62,7 +68,7 @@ export default function GroupSettingsScreen() {
   // ─── Handlers ──────────────────────────────────────────────────────────────
 
   const handleSaveGeneral = async () => {
-    if (!name.trim()) return Alert.alert('Error', 'Group name cannot be empty.');
+    if (!name.trim()) return showError('Group name cannot be empty.');
     setSaving(true);
     try {
       const res = await axiosClient.patch(ENDPOINTS.GROUPS.DETAIL(id), {
@@ -71,9 +77,9 @@ export default function GroupSettingsScreen() {
       });
       const updated = res.data?.data?.group || res.data?.data || res.data;
       dispatch(groupUpdated(updated));
-      Alert.alert('Saved', 'Group updated successfully.');
+      showSuccess('Group updated successfully.');
     } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.message || 'Failed to update group');
+      showError(e?.response?.data?.message || 'Failed to update group');
     } finally {
       setSaving(false);
     }
@@ -82,72 +88,73 @@ export default function GroupSettingsScreen() {
   const handleRemoveMember = (member: any) => {
     const userId = member._id || member.userId;
     const memberName = member.name || member.displayName || 'this member';
-    Alert.alert('Remove Member', `Remove ${memberName} from the group?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove', style: 'destructive',
-        onPress: async () => {
-          try {
-            await axiosClient.delete(ENDPOINTS.GROUPS.REMOVE_MEMBER(id, userId));
-            dispatch(memberRemoved({ groupId: id, userId }));
-          } catch (e: any) {
-            Alert.alert('Error', e?.response?.data?.message || 'Failed to remove member');
-          }
-        },
+    showConfirm({
+      title: 'Remove Member',
+      message: `Remove ${memberName} from the group?`,
+      confirmText: 'Remove',
+      isDestructive: true,
+      onConfirm: async () => {
+        try {
+          await axiosClient.delete(ENDPOINTS.GROUPS.REMOVE_MEMBER(id, userId));
+          dispatch(memberRemoved({ groupId: id, userId }));
+          showSuccess('Member removed');
+        } catch (e: any) {
+          showError(e?.response?.data?.message || 'Failed to remove member');
+        }
       },
-    ]);
+    });
   };
 
   const handleAddMember = async () => {
-    if (!addEmail.trim()) return;
+    if (!addEmail.trim()) return showError('Please enter an email address.');
     setAdding(true);
     try {
       await axiosClient.post(ENDPOINTS.GROUPS.ADD_MEMBER(id), { email: addEmail.trim() });
       setAddEmail('');
       setShowAddMember(false);
       dispatch(fetchGroupMembers(id));
-      Alert.alert('Added', 'Member added successfully.');
+      showSuccess('Member added successfully.');
     } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.message || 'Failed to add member');
+      showError(e?.response?.data?.message || 'Failed to add member');
     } finally {
       setAdding(false);
     }
   };
 
   const handleLeaveGroup = () => {
-    Alert.alert('Leave Group', 'Are you sure you want to leave this group?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Leave', style: 'destructive',
-        onPress: async () => {
-          try {
-            await axiosClient.post(ENDPOINTS.GROUPS.REMOVE_MEMBER(id, currentUser?._id || ''));
-            dispatch(clearCurrentGroup());
-            router.replace('/(tabs)/chats/groups' as any);
-          } catch (e: any) {
-            Alert.alert('Error', e?.response?.data?.message || 'Failed to leave group');
-          }
-        },
+    showConfirm({
+      title: 'Leave Group',
+      message: 'Are you sure you want to leave this group?',
+      confirmText: 'Leave',
+      isDestructive: true,
+      onConfirm: async () => {
+        try {
+          await axiosClient.post(ENDPOINTS.GROUPS.REMOVE_MEMBER(id, currentUser?._id || ''));
+          dispatch(clearCurrentGroup());
+          router.replace('/(tabs)/chats/groups' as any);
+        } catch (e: any) {
+          showError(e?.response?.data?.message || 'Failed to leave group');
+        }
       },
-    ]);
+    });
   };
 
   const handleDeleteGroup = () => {
-    Alert.alert('Delete Group', 'This will permanently delete the group for everyone. This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive',
-        onPress: async () => {
-          try {
-            await axiosClient.delete(ENDPOINTS.GROUPS.DETAIL(id));
-            dispatch(clearCurrentGroup());
-            router.replace('/(tabs)/chats/groups' as any);
-          } catch (e: any) {
-            Alert.alert('Error', e?.response?.data?.message || 'Failed to delete group');
-          }
-        },
+    showConfirm({
+      title: 'Delete Group',
+      message: 'This will permanently delete the group for everyone. This cannot be undone.',
+      confirmText: 'Delete',
+      isDestructive: true,
+      onConfirm: async () => {
+        try {
+          await axiosClient.delete(ENDPOINTS.GROUPS.DETAIL(id));
+          dispatch(clearCurrentGroup());
+          router.replace('/(tabs)/chats/groups' as any);
+        } catch (e: any) {
+          showError(e?.response?.data?.message || 'Failed to delete group');
+        }
       },
-    ]);
+    });
   };
 
   // ─── Render ──────────────────────────────────────────────────────────────────
@@ -291,33 +298,23 @@ export default function GroupSettingsScreen() {
       </ScrollView>
 
       {/* Add Member Modal */}
-      <Modal visible={showAddMember} transparent animationType="slide" onRequestClose={() => setShowAddMember(false)}>
-        <View style={s.modalOverlay}>
-          <View style={s.modalCard}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Add Member</Text>
-              <TouchableOpacity onPress={() => setShowAddMember(false)}>
-                <Feather name="x" size={20} color="#94a3b8" />
-              </TouchableOpacity>
-            </View>
-            <Text style={s.label}>User Email or Username</Text>
-            <TextInput
-              style={s.input}
-              placeholder="user@example.com"
-              placeholderTextColor="#64748b"
-              value={addEmail}
-              onChangeText={setAddEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-            />
-            <TouchableOpacity style={s.saveBtn} onPress={handleAddMember} disabled={adding}>
-              {adding
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <Text style={s.saveBtnText}>Add</Text>}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      <ModalWrapper visible={showAddMember} title="Add Member" onClose={() => setShowAddMember(false)}>
+        <Text style={s.label}>User Email or Username</Text>
+        <TextInput
+          style={s.input}
+          placeholder="user@example.com"
+          placeholderTextColor="#64748b"
+          value={addEmail}
+          onChangeText={setAddEmail}
+          autoCapitalize="none"
+          keyboardType="email-address"
+        />
+        <TouchableOpacity style={s.saveBtn} onPress={handleAddMember} disabled={adding}>
+          {adding
+            ? <ActivityIndicator size="small" color="#fff" />
+            : <Text style={s.saveBtnText}>Add</Text>}
+        </TouchableOpacity>
+      </ModalWrapper>
     </SafeAreaView>
   );
 }

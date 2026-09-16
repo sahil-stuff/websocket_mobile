@@ -3,34 +3,37 @@ import { Tabs } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { StyleSheet, Platform } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useTheme } from '../../src/hooks/useTheme';
 import { usePushNotifications } from '../../src/hooks/usePushNotifications';
 
 export default function TabsLayout() {
-  usePushNotifications();
+  if (typeof usePushNotifications === 'function') {
+    usePushNotifications();
+  }
+  const { isDark, colors } = useTheme();
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: '#0d59f2',
-        tabBarInactiveTintColor: '#64748b',
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarBackground: () => (
           <BlurView 
             intensity={40} 
-            tint="dark" 
-            style={StyleSheet.absoluteFill} 
+            tint={isDark ? "dark" : "light"} 
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
           />
         ),
         tabBarStyle: {
-          backgroundColor: Platform.OS === 'ios' ? 'transparent' : 'rgba(9, 13, 22, 0.9)',
-          borderTopColor: 'rgba(255, 255, 255, 0.1)',
+          backgroundColor: Platform.OS === 'ios' ? 'transparent' : (isDark ? 'rgba(9, 13, 22, 0.95)' : 'rgba(255, 255, 255, 0.95)'),
+          borderTopColor: colors.cardBorder,
           borderTopWidth: 1,
           elevation: 0,
           height: 60,
           paddingBottom: 8,
           paddingTop: 6,
-          // Do NOT use position: absolute here - it causes overlap with screen content.
-          // Removing it lets the tab bar push content up naturally.
         },
       }}
     >

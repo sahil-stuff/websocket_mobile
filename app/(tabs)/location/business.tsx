@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, StatusBar, Platform, TouchableOpacity,
-  FlatList, TextInput, ActivityIndicator, Modal, Alert, ScrollView, Image
+  FlatList, TextInput, ActivityIndicator, Modal, ScrollView, Image
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { businessesApi } from '../../../src/services/locationApi';
+import { LeafletMapView } from '../../../src/components/map/LeafletMapView';
+import ModalWrapper from '../../../src/components/ui/ModalWrapper';
+import { useToast } from '../../../src/context/ToastContext';
 
 import * as Location from 'expo-location';
 
@@ -24,6 +27,7 @@ const CATEGORIES = ['Restaurant', 'Cafe', 'Retail', 'Service', 'Gym', 'Salon', '
 
 export default function BusinessDiscoverScreen() {
   const router = useRouter();
+  const { showSuccess, showError, showInfo } = useToast();
   const [businesses, setBusinesses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -37,6 +41,20 @@ export default function BusinessDiscoverScreen() {
     category: 'Restaurant',
     address: '',
   });
+
+  // Location picker state
+  const [selectedLocation, setSelectedLocation] = useState<{
+    latitude: number;
+    longitude: number;
+    address?: string;
+  } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [showMapPicker, setShowMapPicker] = useState(false);
+  const [pickedCoords, setPickedCoords] = useState<{ latitude: number; longitude: number }>({
+    latitude: 28.6139,
+    longitude: 77.2090,
+  });
+
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -59,24 +77,86 @@ export default function BusinessDiscoverScreen() {
     }
   };
 
-  const handleCreate = async () => {
-    if (!form.name.trim() || !form.description.trim() || !form.address.trim()) {
-      Alert.alert('Missing Fields', 'Please fill in all required fields.');
-      return;
-    }
-    setCreating(true);
-
-    let latitude = 37.7749;
-    let longitude = -122.4194;
-
+  const handleUseGPS = async () => {
+    setLocating(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status === 'granted') {
-        const loc = await Location.getCurrentPositionAsync({});
-        latitude = loc.coords.latitude;
-        longitude = loc.coords.longitude;
+      if (status !== 'granted') {
+        showError('Location permission is required to detect current GPS.');
+        return;
       }
-    } catch (e) {}
+      const loc = await Location.getCurrentPositionAsync({});
+      const lat = loc.coords.latitude;
+      const lng = loc.coords.longitude;
+
+      let formattedAddr = form.address.trim();
+      try {
+        const geocoded = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+        if (geocoded && geocoded.length > 0) {
+          const place = geocoded[0];
+          const parts = [place.name || place.street, place.district || place.subregion || place.city, place.region, place.country].filter(Boolean);
+          if (parts.length > 0) {
+            formattedAddr = parts.join(', ');
+          }
+        }
+      } catch (gErr) {}
+
+      setSelectedLocation({ latitude: lat, longitude: lng, address: formattedAddr });
+      setPickedCoords({ latitude: lat, longitude: lng });
+      if (formattedAddr) {
+        setForm(prev => ({ ...prev, address: formattedAddr }));
+      }
+      showInfo(`GPS Location Set: [${lat.toFixed(4)}, ${lng.toFixed(4)}]`);
+    } catch (err) {
+      showError('Could not fetch GPS location. Please pick location on the map.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const handleConfirmMapPin = async (coords: { latitude: number; longitude: number }) => {
+    const { latitude: lat, longitude: lng } = coords;
+    let formattedAddr = form.address.trim();
+    try {
+      const geocoded = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+      if (geocoded && geocoded.length > 0) {
+        const place = geocoded[0];
+        const parts = [place.name || place.street, place.district || place.subregion || place.city, place.region, place.country].filter(Boolean);
+        if (parts.length > 0) {
+          formattedAddr = parts.join(', ');
+        }
+      }
+    } catch (gErr) {}
+
+    setSelectedLocation({ latitude: lat, longitude: lng, address: formattedAddr });
+    if (formattedAddr) {
+      setForm(prev => ({ ...prev, address: formattedAddr }));
+    }
+    setShowMapPicker(false);
+  };
+
+  const handleCreate = async () => {
+    if (!form.name.trim() || !form.description.trim() || !form.address.trim()) {
+      showError('Please fill in all required fields.');
+      return;
+    }
+
+    setCreating(true);
+
+    let latitude = selectedLocation?.latitude || 28.6139;
+    let longitude = selectedLocation?.longitude || 77.2090;
+
+    // If no explicit location selected yet, attempt fast GPS fetch
+    if (!selectedLocation) {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const loc = await Location.getCurrentPositionAsync({});
+          latitude = loc.coords.latitude;
+          longitude = loc.coords.longitude;
+        }
+      } catch (e) {}
+    }
 
     try {
       const payload = {
@@ -91,12 +171,13 @@ export default function BusinessDiscoverScreen() {
       };
 
       await businessesApi.create(payload);
-      Alert.alert('Success!', 'Your business has been listed.');
+      showSuccess('Your business has been listed!');
       setShowCreateModal(false);
       setForm({ name: '', description: '', category: 'Restaurant', address: '' });
+      setSelectedLocation(null);
       fetchBusinesses();
     } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.message || 'Could not create business. Please try again.');
+      showError(err?.response?.data?.message || 'Could not create business. Please try again.');
     } finally {
       setCreating(false);
     }
@@ -203,68 +284,145 @@ export default function BusinessDiscoverScreen() {
       )}
 
       {/* Create Business Modal */}
-      <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
-        <View style={s.modalOverlay}>
-          <View style={s.modalCard}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>List a Business</Text>
-              <TouchableOpacity onPress={() => setShowCreateModal(false)}>
-                <MaterialIcons name="close" size={24} color="#94a3b8" />
+      <ModalWrapper visible={showCreateModal} title="List a Business" onClose={() => setShowCreateModal(false)} maxModalHeight="85%">
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <Text style={s.fieldLabel}>Business Name *</Text>
+          <TextInput
+            value={form.name}
+            onChangeText={(v) => setForm({ ...form, name: v })}
+            placeholder="e.g. The Coffee House"
+            placeholderTextColor="#475569"
+            style={s.input}
+          />
+
+          <Text style={s.fieldLabel}>Description *</Text>
+          <TextInput
+            value={form.description}
+            onChangeText={(v) => setForm({ ...form, description: v })}
+            placeholder="Describe your business..."
+            placeholderTextColor="#475569"
+            style={[s.input, { height: 80, textAlignVertical: 'top' }]}
+            multiline
+          />
+
+          <Text style={s.fieldLabel}>Category *</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {CATEGORIES.map((cat) => (
+                <TouchableOpacity
+                  key={cat}
+                  style={[s.catPill, form.category === cat && s.catPillActive]}
+                  onPress={() => setForm({ ...form, category: cat })}
+                >
+                  <Text style={[s.catPillText, form.category === cat && s.catPillTextActive]}>{cat}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </ScrollView>
+
+          <Text style={s.fieldLabel}>Map Pin Location *</Text>
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
+            <TouchableOpacity style={s.locationPickerBtn} onPress={handleUseGPS} disabled={locating}>
+              {locating ? (
+                <ActivityIndicator size="small" color="#3b82f6" />
+              ) : (
+                <>
+                  <MaterialIcons name="my-location" size={18} color="#3b82f6" />
+                  <Text style={s.locationPickerBtnText}>Use GPS</Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[s.locationPickerBtn, { borderColor: '#8b5cf6' }]}
+              onPress={() => {
+                if (selectedLocation) {
+                  setPickedCoords({ latitude: selectedLocation.latitude, longitude: selectedLocation.longitude });
+                }
+                setShowMapPicker(true);
+              }}
+            >
+              <MaterialIcons name="map" size={18} color="#8b5cf6" />
+              <Text style={[s.locationPickerBtnText, { color: '#8b5cf6' }]}>Pick on Map</Text>
+            </TouchableOpacity>
+          </View>
+
+          {selectedLocation && (
+            <View style={s.selectedLocBadge}>
+              <MaterialIcons name="place" size={18} color="#22c55e" />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: '#22c55e', fontWeight: 'bold', fontSize: 12 }}>Pin Coordinates Selected</Text>
+                <Text style={{ color: '#94a3b8', fontSize: 11 }} numberOfLines={1}>
+                  Lat: {selectedLocation.latitude.toFixed(4)}, Lng: {selectedLocation.longitude.toFixed(4)}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setSelectedLocation(null)}>
+                <MaterialIcons name="close" size={16} color="#64748b" />
               </TouchableOpacity>
             </View>
+          )}
 
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={s.fieldLabel}>Business Name *</Text>
-              <TextInput
-                value={form.name}
-                onChangeText={(v) => setForm({ ...form, name: v })}
-                placeholder="e.g. The Coffee House"
-                placeholderTextColor="#475569"
-                style={s.input}
-              />
+          <Text style={s.fieldLabel}>Address *</Text>
+          <TextInput
+            value={form.address}
+            onChangeText={(v) => setForm({ ...form, address: v })}
+            placeholder="e.g. 123 Main St, City"
+            placeholderTextColor="#475569"
+            style={s.input}
+          />
 
-              <Text style={s.fieldLabel}>Description *</Text>
-              <TextInput
-                value={form.description}
-                onChangeText={(v) => setForm({ ...form, description: v })}
-                placeholder="Describe your business..."
-                placeholderTextColor="#475569"
-                style={[s.input, { height: 80, textAlignVertical: 'top' }]}
-                multiline
-              />
+          <TouchableOpacity style={s.submitBtn} onPress={handleCreate} disabled={creating}>
+            {creating ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Text style={s.submitBtnText}>List Business</Text>
+            )}
+          </TouchableOpacity>
+        </ScrollView>
+      </ModalWrapper>
 
-              <Text style={s.fieldLabel}>Category *</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {CATEGORIES.map((cat) => (
-                    <TouchableOpacity
-                      key={cat}
-                      style={[s.catPill, form.category === cat && s.catPillActive]}
-                      onPress={() => setForm({ ...form, category: cat })}
-                    >
-                      <Text style={[s.catPillText, form.category === cat && s.catPillTextActive]}>{cat}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </ScrollView>
+      {/* Map Location Picker Sub-Modal */}
+      <Modal visible={showMapPicker} animationType="slide" transparent={false} onRequestClose={() => setShowMapPicker(false)}>
+        <View style={{ flex: 1, backgroundColor: '#090d16' }}>
+          <View style={s.header}>
+            <TouchableOpacity onPress={() => setShowMapPicker(false)} style={s.iconBtn}>
+              <MaterialIcons name="arrow-back" size={20} color="#cbd5e1" />
+            </TouchableOpacity>
+            <Text style={s.headerTitle}>Tap / Select Location Pin</Text>
+            <TouchableOpacity style={[s.iconBtn, { backgroundColor: '#22c55e' }]} onPress={() => handleConfirmMapPin(pickedCoords)}>
+              <MaterialIcons name="check" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
 
-              <Text style={s.fieldLabel}>Address *</Text>
-              <TextInput
-                value={form.address}
-                onChangeText={(v) => setForm({ ...form, address: v })}
-                placeholder="e.g. 123 Main St, City"
-                placeholderTextColor="#475569"
-                style={s.input}
-              />
+          <View style={{ flex: 1 }}>
+            <LeafletMapView
+              region={{
+                latitude: pickedCoords.latitude,
+                longitude: pickedCoords.longitude,
+                latitudeDelta: 0.01,
+                longitudeDelta: 0.01
+              }}
+              currentLocation={pickedCoords}
+              markers={[
+                {
+                  id: 'selected_pin',
+                  coordinate: pickedCoords,
+                  title: 'Store Location',
+                  color: '#3b82f6'
+                }
+              ]}
+              onMarkerPress={() => {}}
+              onLongPress={(coords) => setPickedCoords(coords)}
+            />
 
-              <TouchableOpacity style={s.submitBtn} onPress={handleCreate} disabled={creating}>
-                {creating ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={s.submitBtnText}>List Business</Text>
-                )}
+            <View style={s.mapPickerFooter}>
+              <Text style={s.mapPickerCoordsText}>
+                📍 Lat: {pickedCoords.latitude.toFixed(5)}, Lng: {pickedCoords.longitude.toFixed(5)}
+              </Text>
+              <TouchableOpacity style={s.confirmLocationBtn} onPress={() => handleConfirmMapPin(pickedCoords)}>
+                <Text style={s.confirmLocationBtnText}>Confirm Location Pin</Text>
               </TouchableOpacity>
-            </ScrollView>
+            </View>
           </View>
         </View>
       </Modal>
@@ -342,4 +500,28 @@ const s = StyleSheet.create({
     paddingVertical: 14, alignItems: 'center', marginTop: 8, marginBottom: 24,
   },
   submitBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+
+  locationPickerBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: '#3b82f6',
+  },
+  locationPickerBtnText: { color: '#3b82f6', fontSize: 13, fontWeight: 'bold' },
+  selectedLocBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: 'rgba(34,197,94,0.1)', borderWidth: 1, borderColor: 'rgba(34,197,94,0.3)',
+    borderRadius: 12, padding: 10, marginBottom: 16,
+  },
+  mapPickerFooter: {
+    position: 'absolute', bottom: 30, left: 16, right: 16,
+    backgroundColor: 'rgba(15,23,42,0.92)', borderRadius: 16, padding: 16,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', gap: 12,
+    alignItems: 'center',
+  },
+  mapPickerCoordsText: { color: '#fff', fontWeight: 'bold', fontSize: 13 },
+  confirmLocationBtn: {
+    width: '100%', backgroundColor: '#22c55e', borderRadius: 12,
+    paddingVertical: 12, alignItems: 'center',
+  },
+  confirmLocationBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
 });

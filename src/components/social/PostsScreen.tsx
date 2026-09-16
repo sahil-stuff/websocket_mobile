@@ -7,10 +7,13 @@ import { SOCKET_SERVER_URL } from '../../core/api/endpoints';
 import CreatePostModal from './CreatePostModal';
 import CommentsModal from '../post/CommentsModal';
 
+import { useTheme } from '../../hooks/useTheme';
+
 const { width } = Dimensions.get('window');
 
 export default function PostsScreen() {
   const dispatch = useDispatch<any>();
+  const { isDark, colors } = useTheme();
   const { feed, isLoading } = useSelector((state: any) => state.post);
   const [refreshing, setRefreshing] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -39,47 +42,47 @@ export default function PostsScreen() {
   };
 
   const renderPost = ({ item }: { item: any }) => (
-    <View style={styles.postCard}>
+    <View style={[styles.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
       <View style={styles.postHeader}>
         <View style={styles.userInfo}>
           <Image 
             source={{ uri: getFullUrl(item.author?.avatar) || 'https://api.dicebear.com/7.x/avataaars/svg?seed=fallback' }} 
-            style={styles.avatar} 
+            style={[styles.avatar, { backgroundColor: colors.subCardBg }]} 
           />
           <View>
-            <Text style={styles.userName}>{item.author?.name || 'Unknown'}</Text>
-            <Text style={styles.timeAgo}>{new Date(item.createdAt).toLocaleDateString()}</Text>
+            <Text style={[styles.userName, { color: colors.textPrimary }]}>{item.author?.name || 'Unknown'}</Text>
+            <Text style={[styles.timeAgo, { color: colors.textMuted }]}>{new Date(item.createdAt).toLocaleDateString()}</Text>
           </View>
         </View>
         <TouchableOpacity>
-          <Feather name="more-horizontal" size={20} color="#94a3b8" />
+          <Feather name="more-horizontal" size={20} color={colors.textMuted} />
         </TouchableOpacity>
       </View>
       
-      {item.content ? <Text style={styles.content}>{item.content}</Text> : null}
+      {item.content ? <Text style={[styles.content, { color: colors.textSecondary }]}>{item.content}</Text> : null}
       
       {item.mediaUrl && (
         <Image source={{ uri: getFullUrl(item.mediaUrl) }} style={styles.mediaImage} />
       )}
 
-      <View style={styles.actions}>
+      <View style={[styles.actions, { borderTopColor: colors.rowBorder }]}>
         <TouchableOpacity style={styles.actionBtn}>
-          <Feather name="heart" size={20} color="#94a3b8" />
-          <Text style={styles.actionText}>{item.likes?.length || 0}</Text>
+          <Feather name="heart" size={20} color={colors.textMuted} />
+          <Text style={[styles.actionText, { color: colors.textSecondary }]}>{item.likes?.length || 0}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn} onPress={() => openComments(item._id || item.id)}>
-          <Feather name="message-circle" size={20} color="#94a3b8" />
-          <Text style={styles.actionText}>{item.comments?.length || 0}</Text>
+          <Feather name="message-circle" size={20} color={colors.textMuted} />
+          <Text style={[styles.actionText, { color: colors.textSecondary }]}>{item.comments?.length || 0}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn}>
-          <Feather name="share-2" size={20} color="#94a3b8" />
+          <Feather name="share-2" size={20} color={colors.textMuted} />
         </TouchableOpacity>
       </View>
     </View>
   );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
       {isLoading && !refreshing && feed.length === 0 ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color="#3b82f6" />
@@ -94,7 +97,7 @@ export default function PostsScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#3b82f6" />}
           ListEmptyComponent={
             <View style={styles.center}>
-              <Text style={styles.emptyText}>No posts yet. Be the first to post!</Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>No posts yet. Be the first to post!</Text>
             </View>
           }
         />

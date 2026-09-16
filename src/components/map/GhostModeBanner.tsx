@@ -1,21 +1,23 @@
 import React, { useState } from 'react';
-import { View, Text, Switch, StyleSheet, Alert } from 'react-native';
+import { View, Text, Switch, StyleSheet } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { locationApi } from '../../services/locationApi';
+import { useToast } from '../../context/ToastContext';
 
 export function GhostModeBanner() {
   const [ghostMode, setGhostMode] = useState(false);
+  const { showInfo, showError } = useToast();
 
   const toggleGhostMode = async (value: boolean) => {
     try {
       setGhostMode(value);
       await locationApi.updatePrivacy({ ghostMode: value, fuzzyLocation: value, fuzzyRadius: 1000 });
       if (value) {
-        Alert.alert('Ghost Mode Enabled', 'Your exact location is now hidden. Dating profiles will show a ±1km blurred coordinate.');
+        showInfo('Ghost Mode Enabled: Your exact location is now hidden. Dating profiles will show a ±1km blurred coordinate.');
       }
     } catch (err) {
       setGhostMode(!value);
-      Alert.alert('Error', 'Failed to update privacy settings.');
+      showError('Failed to update privacy settings.');
     }
   };
 

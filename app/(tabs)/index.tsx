@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, Modal, FlatList,
-  SafeAreaView, Platform, StatusBar, Alert, Image, RefreshControl
+  SafeAreaView, Platform, StatusBar, Image, RefreshControl
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
@@ -17,17 +17,30 @@ import { usePresence } from '../../src/hooks/usePresence';
 import CommentsModal from '../../src/components/post/CommentsModal';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadMedia } from '../../src/core/api/uploadMedia';
+import { useTheme } from '../../src/hooks/useTheme';
+import { useToast } from '../../src/context/ToastContext';
+import { ModalWrapper } from '../../src/components/ui/ModalWrapper';
 
 const getMediaUrl = (url: string) => {
   if (!url) return '';
-  if (url.startsWith('http')) return url;
-  if (url.startsWith('/')) return `${SOCKET_SERVER_URL}${url}`;
-  return `${SOCKET_SERVER_URL}/${url}`;
+  let resolved = url;
+  if (!resolved.startsWith('http')) {
+    resolved = `${SOCKET_SERVER_URL}${resolved.startsWith('/') ? '' : '/'}${resolved}`;
+  }
+  if (Platform.OS === 'android' && (resolved.includes('10.0.2.2') || resolved.includes('localhost'))) {
+    const serverUrl = SOCKET_SERVER_URL.replace(/\/$/, '');
+    if (serverUrl && !serverUrl.includes('10.0.2.2') && !serverUrl.includes('localhost')) {
+      resolved = resolved.replace(/http:\/\/(10\.0\.2\.2|localhost):4000/, serverUrl);
+    }
+  }
+  return resolved;
 };
 
 export default function HomeScreen() {
   const router = useRouter();
   const dispatch = useDispatch<any>();
+  const { isDark, colors } = useTheme();
+  const { showSuccess, showError, showInfo } = useToast();
   const authUser = useSelector((state: any) => state.auth.user);
   const { feed, isLoading: feedLoading } = useSelector((state: any) => state.post);
   const unreadCount = useSelector((state: any) => state.notification?.unreadCount || 0);
@@ -60,7 +73,7 @@ export default function HomeScreen() {
   const handlePickPostMedia = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission Denied', 'Camera roll access needed');
+      showError('Camera roll access needed');
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -95,9 +108,9 @@ export default function HomeScreen() {
       setPostMediaUri(null);
       setShowCreatePostModal(false);
       dispatch(fetchFeed());
-      Alert.alert('Success', 'Post created successfully');
+      showSuccess('Post created successfully');
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to create post');
+      showError(err?.message || 'Failed to create post');
     } finally {
       setIsPosting(false);
     }
@@ -236,8 +249,9 @@ export default function HomeScreen() {
   ];
 
   return (
-    <View style={s.root}>
-      <View style={s.header}>
+    <SafeAreaView style={[s.root, { backgroundColor: colors.bg }]}>
+      <StatusBar barStyle={colors.statusBar} />
+      <View style={[s.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder }]}>
         {/* User info */}
         <View style={s.userRow}>
           <View style={s.avatarWrap}>
@@ -251,17 +265,17 @@ export default function HomeScreen() {
             <View style={s.presenceDot} />
           </View>
           <View>
-            <Text style={s.userName}>{authUser?.name || 'James Beka'}</Text>
+            <Text style={[s.userName, { color: colors.textPrimary }]}>{authUser?.name || 'James Beka'}</Text>
             <Text style={s.onlineBadge}>● Online</Text>
           </View>
         </View>
         {/* Header Actions */}
         <View style={s.headerActions}>
-          <TouchableOpacity style={s.iconBtn} onPress={handleLogout}>
-            <Feather name="log-out" size={18} color="#94a3b8" />
+          <TouchableOpacity style={[s.iconBtn, { backgroundColor: colors.iconBg, borderColor: colors.cardBorder }]} onPress={handleLogout} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+            <Feather name="log-out" size={18} color={colors.iconColor} />
           </TouchableOpacity>
-          <TouchableOpacity style={s.iconBtn} onPress={() => router.push('/(tabs)/notifications' as any)}>
-            <MaterialIcons name="notifications-none" size={20} color="#94a3b8" />
+          <TouchableOpacity style={[s.iconBtn, { backgroundColor: colors.iconBg, borderColor: colors.cardBorder }]} onPress={() => router.push('/(tabs)/notifications' as any)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+            <MaterialIcons name="notifications-none" size={20} color={colors.iconColor} />
             {unreadCount > 0 && <View style={s.notifDot} />}
           </TouchableOpacity>
         </View>
@@ -275,21 +289,21 @@ export default function HomeScreen() {
         }
       >
         {/* Search Bar */}
-        <View style={s.searchBar}>
-          <MaterialIcons name="search" size={18} color="#64748b" />
+        <View style={[s.searchBar, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+          <MaterialIcons name="search" size={18} color={colors.textMuted} />
           <TextInput
             placeholder="Search users, posts, communities, meetings..."
-            placeholderTextColor="#64748b"
-            style={s.searchInput}
+            placeholderTextColor={colors.textMuted}
+            style={[s.searchInput, { color: colors.textPrimary }]}
           />
         </View>
 
         {/* Stories Card */}
-        <View style={s.card}>
+        <View style={[s.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
           <View style={s.cardHeader}>
             <View style={s.cardTitleRow}>
               <MaterialIcons name="auto-awesome" size={16} color="#a855f7" />
-              <Text style={s.cardTitle}>Stories</Text>
+              <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Stories</Text>
             </View>
             <TouchableOpacity onPress={() => router.push('/stories/viewer' as any)}>
               <Text style={s.linkText}>View All</Text>
@@ -353,11 +367,11 @@ export default function HomeScreen() {
         </View>
 
         {/* Active Users Card */}
-        <View style={s.card}>
+        <View style={[s.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
           <View style={s.cardHeader}>
             <View style={s.cardTitleRow}>
               <MaterialIcons name="group" size={16} color="#22c55e" />
-              <Text style={s.cardTitle}>Active Users</Text>
+              <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Active Users</Text>
               <View style={s.greenBadge}>
                 <Text style={s.greenBadgeText}>{activeUsers.length}</Text>
               </View>
@@ -367,10 +381,10 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
           {activeUsers.length === 0 ? (
-            <Text style={s.emptyText}>No users online right now</Text>
+            <Text style={[s.emptyText, { color: colors.textMuted }]}>No users online right now</Text>
           ) : (
             activeUsers.slice(0, 3).map((u: any, i: number) => (
-              <View key={u.id || i} style={s.userListRow}>
+              <View key={u.id || i} style={[s.userListRow, { backgroundColor: colors.subCardBg }]}>
                 <View style={s.userListLeft}>
                   <View style={[s.smallAvatar, { backgroundColor: '#0d9488', overflow: 'hidden' }]}>
                     {u.avatar ? (
@@ -379,7 +393,7 @@ export default function HomeScreen() {
                       <Text style={s.smallAvatarText}>{initials(u.name || 'U')}</Text>
                     )}
                   </View>
-                  <Text style={s.userListName}>{u.name}</Text>
+                  <Text style={[s.userListName, { color: colors.textPrimary }]}>{u.name}</Text>
                 </View>
                 <Text style={s.onlineText}>Online</Text>
               </View>
@@ -389,16 +403,16 @@ export default function HomeScreen() {
 
         {/* 2-Col Metrics Grid */}
         <View style={s.grid2}>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/communities' as any)} style={[s.card, s.gridCard]}>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/communities' as any)} style={[s.card, s.gridCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
             <View style={s.cardTitleRow}>
-              <Text style={s.gridLabel}>Communities</Text>
-              <MaterialIcons name="groups" size={14} color="#64748b" />
+              <Text style={[s.gridLabel, { color: colors.textSecondary }]}>Communities</Text>
+              <MaterialIcons name="groups" size={14} color={colors.textMuted} />
             </View>
-            <Text style={s.gridNumber}>12</Text>
+            <Text style={[s.gridNumber, { color: colors.textPrimary }]}>12</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/meetings' as any)} style={[s.card, s.gridCard]}>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/meetings' as any)} style={[s.card, s.gridCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
             <View style={s.cardTitleRow}>
-              <Text style={s.gridLabel}>Meetings</Text>
+              <Text style={[s.gridLabel, { color: colors.textSecondary }]}>Meetings</Text>
               <MaterialIcons name="videocam" size={14} color="#3b82f6" />
             </View>
             <Text style={s.gridLink}>Browse →</Text>
@@ -406,44 +420,44 @@ export default function HomeScreen() {
         </View>
 
         {/* Trending Now */}
-        <View style={s.card}>
+        <View style={[s.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
           <View style={s.cardTitleRow}>
             <MaterialIcons name="trending-up" size={16} color="#f97316" />
-            <Text style={s.cardTitle}>Trending Now</Text>
+            <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Trending Now</Text>
           </View>
           <View style={s.tagRow}>
             {['#reactnative','#websocket','#locationhub'].map((t) => (
-              <View key={t} style={s.tag}><Text style={s.tagText}>{t}</Text></View>
+              <View key={t} style={[s.tag, { backgroundColor: colors.subCardBg }]}><Text style={[s.tagText, { color: colors.textSecondary }]}>{t}</Text></View>
             ))}
           </View>
         </View>
 
         {/* App Hub / Services */}
-        <View style={s.card}>
+        <View style={[s.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
           <View style={s.cardTitleRow}>
             <MaterialIcons name="apps" size={16} color="#3b82f6" />
-            <Text style={s.cardTitle}>App Hub</Text>
+            <Text style={[s.cardTitle, { color: colors.textPrimary }]}>App Hub</Text>
           </View>
           <View style={s.servicesGrid}>
             <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/voice' as any)}>
               <View style={[s.serviceIconBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
                 <MaterialIcons name="headset-mic" size={24} color="#ef4444" />
               </View>
-              <Text style={s.serviceLabel}>Voice Channels</Text>
+              <Text style={[s.serviceLabel, { color: colors.textSecondary }]}>Voice Channels</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/meetings' as any)}>
               <View style={[s.serviceIconBox, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
                 <MaterialIcons name="videocam" size={24} color="#3b82f6" />
               </View>
-              <Text style={s.serviceLabel}>Meetings</Text>
+              <Text style={[s.serviceLabel, { color: colors.textSecondary }]}>Meetings</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/communities' as any)}>
               <View style={[s.serviceIconBox, { backgroundColor: 'rgba(34, 197, 94, 0.15)' }]}>
                 <MaterialIcons name="groups" size={24} color="#22c55e" />
               </View>
-              <Text style={s.serviceLabel}>Communities</Text>
+              <Text style={[s.serviceLabel, { color: colors.textSecondary }]}>Communities</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -451,8 +465,8 @@ export default function HomeScreen() {
         {/* Live Feed */}
         <View style={s.cardHeader}>
           <View style={s.cardTitleRow}>
-            <MaterialIcons name="dynamic-feed" size={16} color="#ffffff" />
-            <Text style={s.cardTitle}>Live Feed</Text>
+            <MaterialIcons name="dynamic-feed" size={16} color="#3b82f6" />
+            <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Live Feed</Text>
           </View>
         </View>
 
@@ -464,10 +478,10 @@ export default function HomeScreen() {
             scrollEnabled={false}
             keyExtractor={(item) => item.id || item._id}
             ListEmptyComponent={() => (
-              <View style={s.glassEmptyState}>
+              <View style={[s.glassEmptyState, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
                 <MaterialIcons name="dynamic-feed" size={44} color="#3b82f6" />
-                <Text style={s.emptyTitle}>No posts yet</Text>
-                <Text style={s.emptySubtitle}>Be the first to share something with the community</Text>
+                <Text style={[s.emptyTitle, { color: colors.textPrimary }]}>No posts yet</Text>
+                <Text style={[s.emptySubtitle, { color: colors.textMuted }]}>Be the first to share something with the community</Text>
                 <TouchableOpacity style={s.emptyActionBtn} onPress={() => dispatch(fetchFeed())}>
                   <MaterialIcons name="refresh" size={16} color="#ffffff" />
                   <Text style={s.emptyActionText}>Refresh Feed</Text>
@@ -475,7 +489,7 @@ export default function HomeScreen() {
               </View>
             )}
             renderItem={({ item: post }) => (
-              <View style={[s.postCard, { marginBottom: 10 }]}>
+              <View style={[s.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder, marginBottom: 10 }]}>
                 <View style={s.postHead}>
                   <View style={s.userListLeft}>
                     <TouchableOpacity 
@@ -500,13 +514,13 @@ export default function HomeScreen() {
                         if (targetId) router.push(`/(tabs)/profile/${targetId}` as any);
                       }}
                     >
-                      <Text style={s.userListName}>{post.author?.name || 'Unknown'}</Text>
-                      <Text style={s.postTime}>{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</Text>
+                      <Text style={[s.userListName, { color: colors.textPrimary }]}>{post.author?.name || 'Unknown'}</Text>
+                      <Text style={[s.postTime, { color: colors.textMuted }]}>{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</Text>
                     </TouchableOpacity>
                   </View>
-                  <Feather name="more-horizontal" size={18} color="#475569" />
+                  <Feather name="more-horizontal" size={18} color={colors.textMuted} />
                 </View>
-                <Text style={s.postBody}>{post.content || ''}</Text>
+                <Text style={[s.postBody, { color: colors.textSecondary }]}>{post.content || ''}</Text>
                 <View style={s.postActions}>
                   <TouchableOpacity 
                     style={s.postActionBtn}
@@ -515,9 +529,9 @@ export default function HomeScreen() {
                     <Feather 
                       name="heart" 
                       size={14} 
-                      color={post.likes?.includes(authUser?._id) || post.isLiked ? '#ef4444' : '#64748b'} 
+                      color={post.likes?.includes(authUser?._id) || post.isLiked ? '#ef4444' : colors.textMuted} 
                     />
-                    <Text style={[s.postActionText, (post.likes?.includes(authUser?._id) || post.isLiked) && { color: '#ef4444' }]}>
+                    <Text style={[s.postActionText, { color: colors.textSecondary }, (post.likes?.includes(authUser?._id) || post.isLiked) && { color: '#ef4444' }]}>
                       {post.likesCount ?? post.likes?.length ?? 0}
                     </Text>
                   </TouchableOpacity>
@@ -525,11 +539,11 @@ export default function HomeScreen() {
                     style={s.postActionBtn}
                     onPress={() => setSelectedPostForComments(post)}
                   >
-                    <Feather name="message-circle" size={14} color="#64748b" />
-                    <Text style={s.postActionText}>{post.commentsCount ?? post.comments?.length ?? 0}</Text>
+                    <Feather name="message-circle" size={14} color={colors.textMuted} />
+                    <Text style={[s.postActionText, { color: colors.textSecondary }]}>{post.commentsCount ?? post.comments?.length ?? 0}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={s.postActionBtn}>
-                    <Feather name="share-2" size={14} color="#64748b" />
+                    <Feather name="share-2" size={14} color={colors.textMuted} />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -560,89 +574,79 @@ export default function HomeScreen() {
       </Modal>
 
       {/* Create Post Modal */}
-      <Modal visible={showCreatePostModal} animationType="slide" transparent>
-        <View style={s.modalOverlay}>
-           <View style={s.modalCard}>
-              <View style={s.modalHeader}>
-                 <Text style={s.modalTitle}>Create Post</Text>
-                 <TouchableOpacity onPress={() => setShowCreatePostModal(false)}>
-                   <MaterialIcons name="close" size={20} color="#94a3b8" />
-                 </TouchableOpacity>
-              </View>
-              
-              <TextInput 
-                 style={{ backgroundColor: 'rgba(255,255,255,0.05)', color: '#fff', padding: 12, borderRadius: 12, height: 100, textAlignVertical: 'top' }}
-                 placeholder="What's on your mind?"
-                 placeholderTextColor="#64748b"
-                 multiline
-                 value={postContent}
-                 onChangeText={setPostContent}
-              />
-              
-              {postMediaUri && (
-                <View style={{ position: 'relative', marginTop: 10 }}>
-                  <Image source={{ uri: postMediaUri }} style={{ width: '100%', height: 200, borderRadius: 12, resizeMode: 'cover' }} />
-                  <TouchableOpacity 
-                    style={{ position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.5)', padding: 6, borderRadius: 16 }}
-                    onPress={() => setPostMediaUri(null)}
-                  >
-                     <MaterialIcons name="close" size={16} color="#fff" />
-                  </TouchableOpacity>
-                </View>
-              )}
+      <ModalWrapper
+        visible={showCreatePostModal}
+        onClose={() => setShowCreatePostModal(false)}
+        title="Create Post"
+        position="bottom"
+      >
+        <TextInput 
+          style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)', color: colors.textPrimary, padding: 12, borderRadius: 12, height: 100, textAlignVertical: 'top' }}
+          placeholder="What's on your mind?"
+          placeholderTextColor={colors.textMuted}
+          multiline
+          value={postContent}
+          onChangeText={setPostContent}
+        />
+        
+        {postMediaUri && (
+          <View style={{ position: 'relative', marginTop: 10 }}>
+            <Image source={{ uri: postMediaUri }} style={{ width: '100%', height: 200, borderRadius: 12, resizeMode: 'cover' }} />
+            <TouchableOpacity 
+              style={{ position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.5)', padding: 6, borderRadius: 16 }}
+              onPress={() => setPostMediaUri(null)}
+            >
+               <MaterialIcons name="close" size={16} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        )}
 
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
-                 <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8 }} onPress={handlePickPostMedia}>
-                   <MaterialIcons name="image" size={24} color="#3b82f6" />
-                   <Text style={{ color: '#3b82f6', fontWeight: 'bold' }}>Photo/Video</Text>
-                 </TouchableOpacity>
-                 <TouchableOpacity 
-                    style={{ backgroundColor: '#3b82f6', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, opacity: isPosting ? 0.7 : 1 }}
-                    onPress={handleCreatePost}
-                    disabled={isPosting}
-                 >
-                    {isPosting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#fff', fontWeight: 'bold' }}>Post</Text>}
-                 </TouchableOpacity>
-              </View>
-           </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+           <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8 }} onPress={handlePickPostMedia}>
+             <MaterialIcons name="image" size={24} color="#3b82f6" />
+             <Text style={{ color: '#3b82f6', fontWeight: 'bold' }}>Photo/Video</Text>
+           </TouchableOpacity>
+           <TouchableOpacity 
+              style={{ backgroundColor: '#3b82f6', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, opacity: isPosting ? 0.7 : 1 }}
+              onPress={handleCreatePost}
+              disabled={isPosting}
+           >
+              {isPosting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#fff', fontWeight: 'bold' }}>Post</Text>}
+           </TouchableOpacity>
         </View>
-      </Modal>
+      </ModalWrapper>
 
       {/* Active Users Modal */}
-      <Modal visible={showActiveUsersModal} animationType="slide" transparent>
-        <View style={s.modalOverlay}>
-          <View style={s.modalCard}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Active Users Online</Text>
-              <TouchableOpacity onPress={() => setShowActiveUsersModal(false)}>
-                <MaterialIcons name="close" size={20} color="#94a3b8" />
-              </TouchableOpacity>
-            </View>
-            {activeUsers.length === 0 ? (
-              <Text style={s.emptyText}>No users currently online.</Text>
-            ) : (
-              <FlatList
-                data={activeUsers}
-                keyExtractor={(item, i) => item.id || String(i)}
-                renderItem={({ item }) => (
-                  <View style={[s.userListRow, { marginBottom: 10 }]}>
-                    <View style={s.userListLeft}>
-                      <View style={[s.smallAvatar, { backgroundColor: '#0d9488' }]}>
-                        <Text style={s.smallAvatarText}>{item.avatar || initials(item.name || 'U')}</Text>
-                      </View>
-                      <View>
-                        <Text style={s.userListName}>{item.name}</Text>
-                        <Text style={s.postTime}>{item.handle || ''}</Text>
-                      </View>
-                    </View>
-                    <View style={s.onlinePill}><Text style={s.onlinePillText}>● Online</Text></View>
+      <ModalWrapper
+        visible={showActiveUsersModal}
+        onClose={() => setShowActiveUsersModal(false)}
+        title="Active Users Online"
+        position="center"
+      >
+        {activeUsers.length === 0 ? (
+          <Text style={s.emptyText}>No users currently online.</Text>
+        ) : (
+          <FlatList
+            data={activeUsers}
+            style={{ maxHeight: 300 }}
+            keyExtractor={(item, i) => item.id || String(i)}
+            renderItem={({ item }) => (
+              <View style={[s.userListRow, { marginBottom: 10 }]}>
+                <View style={s.userListLeft}>
+                  <View style={[s.smallAvatar, { backgroundColor: '#0d9488' }]}>
+                    <Text style={s.smallAvatarText}>{item.avatar || initials(item.name || 'U')}</Text>
                   </View>
-                )}
-              />
+                  <View>
+                    <Text style={s.userListName}>{item.name}</Text>
+                    <Text style={s.postTime}>{item.handle || ''}</Text>
+                  </View>
+                </View>
+                <View style={s.onlinePill}><Text style={s.onlinePillText}>● Online</Text></View>
+              </View>
             )}
-          </View>
-        </View>
-      </Modal>
+          />
+        )}
+      </ModalWrapper>
 
       {selectedPostForComments && (
         <CommentsModal 
@@ -653,44 +657,36 @@ export default function HomeScreen() {
       )}
 
       {/* More Services Drawer */}
-      <Modal visible={showMoreDrawer} animationType="slide" transparent>
-        <TouchableOpacity style={s.modalOverlay} onPress={() => setShowMoreDrawer(false)}>
-          <View style={s.drawerCard}>
-            <View style={s.modalHeader}>
-              <View style={s.cardTitleRow}>
-                <MaterialIcons name="widgets" size={18} color="#3b82f6" />
-                <Text style={s.modalTitle}>All Workspace Services</Text>
+      <ModalWrapper
+        visible={showMoreDrawer}
+        onClose={() => setShowMoreDrawer(false)}
+        title="All Workspace Services"
+        position="bottom"
+      >
+        <View style={s.servicesGrid}>
+          {MORE_SERVICES.map((svc) => (
+            <TouchableOpacity
+              key={svc.label}
+              style={s.serviceItem}
+              onPress={() => {
+                setShowMoreDrawer(false);
+                const activeRoutes = ['/(tabs)/communities', '/(tabs)/chats', '/(tabs)/vlogging']; // Add known working tabs
+                if (activeRoutes.includes(svc.route)) {
+                  router.push(svc.route as any);
+                } else {
+                  showInfo(`${svc.label} is under construction`);
+                }
+              }}
+            >
+              <View style={[s.serviceIconBox, { backgroundColor: svc.bg }]}>
+                <MaterialIcons name={svc.icon as any} size={22} color={svc.color} />
               </View>
-              <TouchableOpacity onPress={() => setShowMoreDrawer(false)}>
-                <MaterialIcons name="close" size={20} color="#94a3b8" />
-              </TouchableOpacity>
-            </View>
-            <View style={s.servicesGrid}>
-              {MORE_SERVICES.map((svc) => (
-                <TouchableOpacity
-                  key={svc.label}
-                  style={s.serviceItem}
-                  onPress={() => {
-                    setShowMoreDrawer(false);
-                    const activeRoutes = ['/(tabs)/communities', '/(tabs)/chats', '/(tabs)/vlogging']; // Add known working tabs
-                    if (activeRoutes.includes(svc.route)) {
-                      router.push(svc.route as any);
-                    } else {
-                      Alert.alert('Coming Soon', `${svc.label} is under construction`);
-                    }
-                  }}
-                >
-                  <View style={[s.serviceIconBox, { backgroundColor: svc.bg }]}>
-                    <MaterialIcons name={svc.icon as any} size={22} color={svc.color} />
-                  </View>
-                  <Text style={s.serviceLabel}>{svc.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        </TouchableOpacity>
-      </Modal>
-    </View>
+              <Text style={s.serviceLabel}>{svc.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </ModalWrapper>
+    </SafeAreaView>
   );
 }
 

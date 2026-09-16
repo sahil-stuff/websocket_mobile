@@ -13,9 +13,11 @@ import {
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
 import NotificationItem from '../../src/components/notifications/NotificationItem';
+import { useTheme } from '../../src/hooks/useTheme';
 
 export default function NotificationsScreen() {
   const dispatch = useDispatch<AppDispatch>();
+  const { isDark, colors } = useTheme();
   const { items: notifications, isLoading, unreadCount } = useSelector(
     (s: RootState) => s.notifications
   );
@@ -47,16 +49,16 @@ export default function NotificationsScreen() {
 
   if (isLoading && notifications.length === 0) {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { backgroundColor: colors.bg }]}>
         <ActivityIndicator size="large" color="#0d59f2" />
       </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Notifications</Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder }]}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>Notifications</Text>
         {unreadCount > 0 && (
           <TouchableOpacity
             onPress={() => dispatch(markAllNotificationsRead())}
@@ -79,8 +81,8 @@ export default function NotificationsScreen() {
         )}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Feather name="bell-off" size={40} color="#1e3a5f" />
-            <Text style={styles.emptyText}>No notifications yet.</Text>
+            <Feather name="bell-off" size={40} color={colors.textMuted} />
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No notifications yet.</Text>
           </View>
         }
         contentContainerStyle={{ flexGrow: 1 }}

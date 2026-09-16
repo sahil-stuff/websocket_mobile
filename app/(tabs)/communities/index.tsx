@@ -1,17 +1,23 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, TextInput,
-  StyleSheet, ActivityIndicator, Platform, StatusBar, Alert, Modal
+  StyleSheet, ActivityIndicator, Platform, StatusBar
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 
+import { useTheme } from '../../../src/hooks/useTheme';
+import { useToast } from '../../../src/context/ToastContext';
+import { ModalWrapper } from '../../../src/components/ui/ModalWrapper';
+
 const TABS = ['Discover', 'My Communities'];
 
 export default function CommunitiesScreen() {
   const router = useRouter();
+  const { isDark, colors } = useTheme();
+  const { showSuccess, showError } = useToast();
   const [activeTab, setActiveTab] = useState('Discover');
   const [communities, setCommunities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,7 +30,7 @@ export default function CommunitiesScreen() {
   const [creating, setCreating] = useState(false);
 
   const handleCreateCommunity = async () => {
-    if (!createForm.name.trim()) { Alert.alert('Error', 'Name is required'); return; }
+    if (!createForm.name.trim()) { showError('Name is required'); return; }
     setCreating(true);
     try {
       await axiosClient.post(ENDPOINTS.COMMUNITIES.LIST, {
@@ -34,10 +40,10 @@ export default function CommunitiesScreen() {
       });
       setShowCreateModal(false);
       setCreateForm({ name: '', description: '', topic: '' });
-      Alert.alert('Success', 'Community created!');
+      showSuccess('Community created!');
       fetchCommunities();
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Could not create community');
+      showError(err.response?.data?.message || 'Could not create community');
     } finally {
       setCreating(false);
     }
@@ -112,11 +118,12 @@ export default function CommunitiesScreen() {
   };
 
   return (
-    <View style={s.root}>
-      <View style={s.header}>
+    <View style={[s.root, { backgroundColor: colors.bg }]}>
+      <StatusBar barStyle={colors.statusBar} />
+      <View style={[s.header, { backgroundColor: colors.headerBg }]}>
         <View>
-          <Text style={s.title}>Communities</Text>
-          <Text style={s.subtitle}>Explore public tech & social hubs</Text>
+          <Text style={[s.title, { color: colors.textPrimary }]}>Communities</Text>
+          <Text style={[s.subtitle, { color: colors.textMuted }]}>Explore public tech & social hubs</Text>
         </View>
         <TouchableOpacity style={s.createBtn} onPress={() => setShowCreateModal(true)}>
           <MaterialIcons name="add" size={16} color="#ffffff" />
@@ -124,27 +131,27 @@ export default function CommunitiesScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={s.tabRow}>
+      <View style={[s.tabRow, { backgroundColor: colors.iconBg }]}>
         {TABS.map(tab => (
           <TouchableOpacity
             key={tab}
             onPress={() => setActiveTab(tab)}
             style={[s.tab, activeTab === tab && s.tabActive]}
           >
-            <Text style={[s.tabText, activeTab === tab && s.tabTextActive]}>{tab}</Text>
+            <Text style={[s.tabText, { color: colors.textSecondary }, activeTab === tab && s.tabTextActive]}>{tab}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
       <View style={s.content}>
-        <View style={s.searchBar}>
-          <MaterialIcons name="search" size={16} color="#64748b" />
+        <View style={[s.searchBar, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+          <MaterialIcons name="search" size={16} color={colors.textMuted} />
           <TextInput
             value={searchInputText}
             onChangeText={handleSearchChange}
             placeholder="Search communities..."
-            placeholderTextColor="#64748b"
-            style={s.searchInput}
+            placeholderTextColor={colors.textMuted}
+            style={[s.searchInput, { color: colors.textPrimary }]}
           />
         </View>
 
@@ -156,12 +163,12 @@ export default function CommunitiesScreen() {
             keyExtractor={(item, index) => item._id || item.id || `community-${index}`}
             contentContainerStyle={{ gap: 12, paddingBottom: 100, paddingTop: 10 }}
             ListEmptyComponent={() => (
-              <View style={s.glassEmptyState}>
+              <View style={[s.glassEmptyState, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
                 <View style={s.emptyIconWrapper}>
                   <MaterialIcons name="groups" size={48} color="#3b82f6" />
                 </View>
-                <Text style={s.emptyTitle}>No communities found</Text>
-                <Text style={s.emptySubtitle}>Create one or search for public communities</Text>
+                <Text style={[s.emptyTitle, { color: colors.textPrimary }]}>No communities found</Text>
+                <Text style={[s.emptySubtitle, { color: colors.textMuted }]}>Create one or search for public communities</Text>
                 <TouchableOpacity style={s.emptyActionBtn} onPress={() => fetchCommunities()}>
                   <MaterialIcons name="refresh" size={16} color="#ffffff" />
                   <Text style={s.emptyActionText}>Refresh</Text>
@@ -174,7 +181,7 @@ export default function CommunitiesScreen() {
               
               return (
                 <TouchableOpacity 
-                  style={s.communityCard}
+                  style={[s.communityCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
                   onPress={() => router.push(`/(tabs)/communities/${item._id || item.id}` as any)}
                 >
                   <View style={s.communityCardTop}>
@@ -183,8 +190,8 @@ export default function CommunitiesScreen() {
                         <MaterialIcons name={icon as any} size={24} color={color} />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={s.communityName} numberOfLines={1}>{item.name}</Text>
-                        <Text style={s.communityMeta}>
+                        <Text style={[s.communityName, { color: colors.textPrimary }]} numberOfLines={1}>{item.name}</Text>
+                        <Text style={[s.communityMeta, { color: colors.textMuted }]}>
                           {item.memberCount || item.members || 0} Members
                           <Text style={{ color: color }}> • {item.category || 'General'}</Text>
                         </Text>
@@ -193,7 +200,7 @@ export default function CommunitiesScreen() {
                   </View>
                   
                   {item.description && (
-                    <Text style={s.communityDesc} numberOfLines={2}>{item.description}</Text>
+                    <Text style={[s.communityDesc, { color: colors.textSecondary }]} numberOfLines={2}>{item.description}</Text>
                   )}
 
                   {activeTab === 'Discover' && (
@@ -213,57 +220,51 @@ export default function CommunitiesScreen() {
         )}
       </View>
 
-      <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
-        <View style={s.modalOverlay}>
-          <View style={s.modalSheet}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>New Community</Text>
-              <TouchableOpacity onPress={() => setShowCreateModal(false)}>
-                <MaterialIcons name="close" size={24} color="#94a3b8" />
-              </TouchableOpacity>
-            </View>
-            
-            <Text style={s.label}>Community Name *</Text>
-            <TextInput
-              style={s.modalInput}
-              placeholder="e.g. React Native Devs"
-              placeholderTextColor="#64748b"
-              value={createForm.name}
-              onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
-            />
-            
-            <Text style={s.label}>Description</Text>
-            <TextInput
-              style={[s.modalInput, { height: 72, textAlignVertical: 'top' }]}
-              placeholder="What is this community about?"
-              placeholderTextColor="#64748b"
-              multiline
-              value={createForm.description}
-              onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
-            />
-            
-            <Text style={s.label}>Topic</Text>
-            <TextInput
-              style={s.modalInput}
-              placeholder="e.g. Technology, Gaming..."
-              placeholderTextColor="#64748b"
-              value={createForm.topic}
-              onChangeText={v => setCreateForm(f => ({ ...f, topic: v }))}
-            />
-            
-            <TouchableOpacity
-              style={[s.modalCreateBtn, creating && { opacity: 0.6 }]}
-              onPress={handleCreateCommunity}
-              disabled={creating}
-            >
-              {creating
-                ? <ActivityIndicator color="#fff" />
-                : <Text style={s.modalCreateBtnText}>Create Community</Text>
-              }
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      <ModalWrapper
+        visible={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        title="New Community"
+        position="bottom"
+      >
+        <Text style={s.label}>Community Name *</Text>
+        <TextInput
+          style={s.modalInput}
+          placeholder="e.g. React Native Devs"
+          placeholderTextColor="#64748b"
+          value={createForm.name}
+          onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
+        />
+        
+        <Text style={s.label}>Description</Text>
+        <TextInput
+          style={[s.modalInput, { height: 72, textAlignVertical: 'top' }]}
+          placeholder="What is this community about?"
+          placeholderTextColor="#64748b"
+          multiline
+          value={createForm.description}
+          onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
+        />
+        
+        <Text style={s.label}>Topic</Text>
+        <TextInput
+          style={s.modalInput}
+          placeholder="e.g. Technology, Gaming..."
+          placeholderTextColor="#64748b"
+          value={createForm.topic}
+          onChangeText={v => setCreateForm(f => ({ ...f, topic: v }))}
+        />
+        
+        <TouchableOpacity
+          style={[s.modalCreateBtn, creating && { opacity: 0.6 }]}
+          onPress={handleCreateCommunity}
+          disabled={creating}
+        >
+          {creating
+            ? <ActivityIndicator color="#fff" />
+            : <Text style={s.modalCreateBtnText}>Create Community</Text>
+          }
+        </TouchableOpacity>
+      </ModalWrapper>
     </View>
   );
 }

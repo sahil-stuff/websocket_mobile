@@ -1,72 +1,89 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, FlatList, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, TextInput, ActivityIndicator, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { searchTracks, getPopularTracks } from '../../core/api/jamendoService';
 import { Audio } from 'expo-av';
+import ModalWrapper from '../ui/ModalWrapper';
+
+interface MusicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  coverUrl: string;
+  audioUrl: string;
+  duration: number;
+}
+
+const MOCK_MUSIC: MusicTrack[] = [
+  {
+    id: '1',
+    title: 'Upbeat Summer',
+    artist: 'SoundHelix',
+    coverUrl: 'https://picsum.photos/200?random=1',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
+    duration: 30,
+  },
+  {
+    id: '2',
+    title: 'Electronic Vibes',
+    artist: 'SoundHelix',
+    coverUrl: 'https://picsum.photos/200?random=2',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
+    duration: 30,
+  },
+  {
+    id: '3',
+    title: 'Acoustic Breeze',
+    artist: 'SoundHelix',
+    coverUrl: 'https://picsum.photos/200?random=3',
+    audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3',
+    duration: 30,
+  },
+];
 
 interface MusicSelectorModalProps {
   visible: boolean;
   onClose: () => void;
-  onSelect: (songName: string, trackUrl?: string) => void;
+  onSelect: (track: MusicTrack) => void;
 }
 
 export default function MusicSelectorModal({ visible, onClose, onSelect }: MusicSelectorModalProps) {
-  const [tracks, setTracks] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [tracks, setTracks] = useState<MusicTrack[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
-  
   const soundRef = useRef<Audio.Sound | null>(null);
 
   useEffect(() => {
     if (visible) {
-      loadPopularTracks();
+      fetchTrendingMusic();
     } else {
       stopAudio();
     }
-    return () => { stopAudio(); };
   }, [visible]);
-
-  const loadPopularTracks = async () => {
-    setLoading(true);
-    const result = await getPopularTracks(20);
-    if (result.success) setTracks(result.tracks);
-    setLoading(false);
-  };
-
-  const handleSearch = async () => {
-    if (!searchQuery.trim()) {
-      loadPopularTracks();
-      return;
-    }
-    setLoading(true);
-    const result = await searchTracks(searchQuery, 20);
-    if (result.success) setTracks(result.tracks);
-    setLoading(false);
-  };
 
   const stopAudio = async () => {
     if (soundRef.current) {
       await soundRef.current.unloadAsync();
       soundRef.current = null;
+      setPlayingId(null);
     }
-    setPlayingId(null);
   };
 
-  const togglePlay = async (track: any) => {
+  const fetchTrendingMusic = async () => {
+    setLoading(true);
+    setTimeout(() => {
+      setTracks(MOCK_MUSIC);
+      setLoading(false);
+    }, 500);
+  };
+
+  const handlePreview = async (track: MusicTrack) => {
     if (playingId === track.id) {
       await stopAudio();
-      return;
-    }
-    
-    await stopAudio();
-    
-    if (track.audio) {
+    } else {
+      await stopAudio();
       try {
-        const { sound } = await Audio.Sound.createAsync(
-          { uri: track.audio },
-          { shouldPlay: true }
-        );
+        const { sound } = await Audio.Sound.createAsync({ uri: track.audioUrl }, { shouldPlay: true });
         soundRef.current = sound;
         setPlayingId(track.id);
         
@@ -81,67 +98,67 @@ export default function MusicSelectorModal({ visible, onClose, onSelect }: Music
     }
   };
 
+  const filteredTracks = tracks.filter(
+    t => t.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
+         t.artist.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalBg}>
-        <View style={styles.modalContent}>
-          <View style={styles.header}>
-            <Text style={styles.title}>Music</Text>
-            <TouchableOpacity onPress={onClose}>
-              <Ionicons name="close" size={28} color="#fff" />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.searchContainer}>
-            <Ionicons name="search" size={20} color="#888" style={{ marginRight: 10 }} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search music..."
-              placeholderTextColor="#888"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onSubmitEditing={handleSearch}
-              returnKeyType="search"
-            />
-          </View>
-
-          {loading ? (
-            <ActivityIndicator size="large" color="#0d59f2" style={{ marginTop: 50 }} />
-          ) : (
-            <FlatList
-              data={tracks}
-              keyExtractor={(item) => item.id.toString()}
-              renderItem={({ item }) => (
-                <View style={styles.trackItem}>
-                  <TouchableOpacity onPress={() => togglePlay(item)} style={styles.playBtn}>
-                    <Ionicons name={playingId === item.id ? "pause-circle" : "play-circle"} size={40} color="#0d59f2" />
-                  </TouchableOpacity>
-                  <View style={styles.trackInfo}>
-                    <Text style={styles.trackName} numberOfLines={1}>{item.name}</Text>
-                    <Text style={styles.trackArtist}>{item.artist_name}</Text>
-                  </View>
-                  <TouchableOpacity 
-                    style={styles.addBtn}
-                    onPress={() => {
-                      stopAudio();
-                      onSelect(`${item.name} - ${item.artist_name}`, item.audio);
-                    }}
-                  >
-                    <Text style={styles.addBtnText}>Add</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            />
-          )}
-        </View>
+    <ModalWrapper visible={visible} title="Music" onClose={onClose} maxModalHeight="80%">
+      <View style={styles.searchContainer}>
+        <Ionicons name="search" size={20} color="#888" style={{ marginRight: 10 }} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search music..."
+          placeholderTextColor="#888"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
       </View>
-    </Modal>
+
+      {loading ? (
+        <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 50 }} />
+      ) : (
+        <FlatList
+          data={filteredTracks}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <View style={styles.trackItem}>
+              <TouchableOpacity onPress={() => handlePreview(item)} style={styles.coverContainer}>
+                <Image source={{ uri: item.coverUrl }} style={styles.coverImage} />
+                <View style={styles.playOverlay}>
+                  <Ionicons 
+                    name={playingId === item.id ? "pause" : "play"} 
+                    size={20} 
+                    color="#fff" 
+                  />
+                </View>
+              </TouchableOpacity>
+
+              <View style={styles.trackInfo}>
+                <Text style={styles.trackTitle}>{item.title}</Text>
+                <Text style={styles.trackArtist}>{item.artist}</Text>
+              </View>
+
+              <TouchableOpacity 
+                style={styles.addBtn}
+                onPress={() => {
+                  stopAudio();
+                  onSelect(item);
+                }}
+              >
+                <Text style={styles.addBtnText}>Add</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        />
+      )}
+    </ModalWrapper>
   );
 }
 
 const styles = StyleSheet.create({
-  modalBg: {
-    flex: 1,
+  overlay: {
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
   },
@@ -184,13 +201,31 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#333',
   },
+  coverContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 8,
+    overflow: 'hidden',
+    position: 'relative',
+    marginRight: 12,
+  },
+  coverImage: {
+    width: '100%',
+    height: '100%',
+  },
+  playOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   playBtn: {
     marginRight: 15,
   },
   trackInfo: {
     flex: 1,
   },
-  trackName: {
+  trackTitle: {
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',

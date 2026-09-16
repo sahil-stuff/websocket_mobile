@@ -73,7 +73,7 @@ export const getFabricWhiteboardHtml = () => `
         }
       });
 
-      // --- TIC TAC TOE MOBILE HEURISTIC (Preserved) ---
+      // --- TIC TAC TOE PATTERN & WIN RECOGNITION ALGORITHM ---
       let allStrokes = [];
       let tictactoeTimeout = null;
       let announcedWin = false;
@@ -82,59 +82,149 @@ export const getFabricWhiteboardHtml = () => `
       
       function analyzeStrokes() {
         if (announcedWin || allStrokes.length < 3) return;
-        let symbols = [];
-        let usedStrokes = new Set();
-
-        for (let i = 0; i < allStrokes.length; i++) {
-          let s = allStrokes[i];
-          if (!s || s.length < 10) continue;
-          let dist = distance(s[0], s[s.length-1]);
-          let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
-          for(let p of s) {
-             if(p.x < minX) minX=p.x; if(p.y < minY) minY=p.y;
-             if(p.x > maxX) maxX=p.x; if(p.y > maxY) maxY=p.y;
-          }
-          let w = maxX-minX, h = maxY-minY, cx = (minX+maxX)/2, cy = (minY+maxY)/2;
-          
-          if (dist < 50 && w > 20 && h > 20) {
-            symbols.push({ type: 'O', cx, cy, color: s.color });
-            usedStrokes.add(i);
-          }
-        }
-        for (let i = 0; i < allStrokes.length; i++) {
-          if (usedStrokes.has(i)) continue;
-          let s = allStrokes[i];
-          let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
-          for(let p of s) {
-             if(p.x < minX) minX=p.x; if(p.y < minY) minY=p.y;
-             if(p.x > maxX) maxX=p.x; if(p.y > maxY) maxY=p.y;
-          }
-          let w = maxX-minX, h = maxY-minY, cx = (minX+maxX)/2, cy = (minY+maxY)/2;
-          if (w > 20 && h > 20) {
-             symbols.push({ type: 'X', cx, cy, color: s.color });
-             usedStrokes.add(i);
-          }
-        }
         
-        for (let type of ['X', 'O']) {
-          let typedSyms = symbols.filter(s => s.type === type);
-          if (typedSyms.length < 3) continue;
-          for (let i = 0; i < typedSyms.length; i++) {
-            for (let j = i+1; j < typedSyms.length; j++) {
-              for (let k = j+1; k < typedSyms.length; k++) {
-                let arr = [typedSyms[i], typedSyms[j], typedSyms[k]].sort((a,b) => a.cx !== b.cx ? a.cx - b.cx : a.cy - b.cy);
-                let area = Math.abs(arr[0].cx*(arr[1].cy - arr[2].cy) + arr[1].cx*(arr[2].cy - arr[0].cy) + arr[2].cx*(arr[0].cy - arr[1].cy));
-                if (area < 5000) {
-                  let d1 = distance(arr[0], arr[1]);
-                  let d2 = distance(arr[1], arr[2]);
-                  if (Math.abs(d1 - d2) < 150 && d1 > 20) {
-                    announcedWin = true;
-                    sendToNative({ type: 'TICTACTOE_WIN', winner: arr[0].color || (type === 'X' ? '#ef4444' : '#3b82f6'), winType: 'Mobile Heuristic (' + type + 's)' });
-                    return;
-                  }
-                }
-              }
+        let candidateItems = [];
+
+        // 1. Calculate bounding box & properties for each stroke
+        for (let i = 0; i < allStrokes.length; i++) {
+          let s = allStrokes[i];
+          if (!s || s.length < 3) continue;
+          let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
+          for(let p of s) {
+             if(p.x < minX) minX=p.x; if(p.y < minY) minY=p.y;
+             if(p.x > maxX) maxX=p.x; if(p.y > maxY) maxY=p.y;
+          }
+          let w = maxX - minX, h = maxY - minY;
+          let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+          let dist = distance(s[0], s[s.length - 1]);
+          let isClosed = dist < Math.max(40, Math.max(w, h) * 0.4);
+
+          candidateItems.push({
+            id: i,
+            stroke: s,
+            cx, cy, minX, minY, maxX, maxY, w, h,
+            isClosed,
+            color: s.color || '#000000'
+          });
+        }
+
+        if (candidateItems.length < 3) return;
+
+        // 2. Identify 'O' vs 'X' strokes
+        let rawO = [];
+        let rawLines = [];
+
+        for (let item of candidateItems) {
+          // Grid lines usually span over 35% of canvas width or height
+          let isGridLine = item.w > window.innerWidth * 0.35 || item.h > window.innerHeight * 0.35;
+          if (isGridLine) continue;
+
+          if (item.isClosed && item.w > 15 && item.h > 15) {
+            rawO.push(item);
+          } else if (item.w > 10 && item.h > 10) {
+            rawLines.push(item);
+          }
+        }
+
+        // Merge intersecting diagonal strokes into single 'X' symbols
+        let symbols = [];
+        let usedLineIndices = new Set();
+
+        for (let i = 0; i < rawLines.length; i++) {
+          if (usedLineIndices.has(i)) continue;
+          let lineA = rawLines[i];
+          let matchedPair = false;
+
+          for (let j = i + 1; j < rawLines.length; j++) {
+            if (usedLineIndices.has(j)) continue;
+            let lineB = rawLines[j];
+            let centerDist = distance({ x: lineA.cx, y: lineA.cy }, { x: lineB.cx, y: lineB.cy });
+
+            if (centerDist < 60) {
+              symbols.push({
+                type: 'X',
+                cx: (lineA.cx + lineB.cx) / 2,
+                cy: (lineA.cy + lineB.cy) / 2,
+                color: lineA.color
+              });
+              usedLineIndices.add(i);
+              usedLineIndices.add(j);
+              matchedPair = true;
+              break;
             }
+          }
+
+          if (!matchedPair && lineA.w > 20 && lineA.h > 20) {
+            symbols.push({
+              type: 'X',
+              cx: lineA.cx,
+              cy: lineA.cy,
+              color: lineA.color
+            });
+            usedLineIndices.add(i);
+          }
+        }
+
+        for (let oItem of rawO) {
+          symbols.push({
+            type: 'O',
+            cx: oItem.cx,
+            cy: oItem.cy,
+            color: oItem.color
+          });
+        }
+
+        if (symbols.length < 3) return;
+
+        // 3. Group symbols into relative 3x3 grid cells
+        let minX = Math.min(...symbols.map(s => s.cx));
+        let maxX = Math.max(...symbols.map(s => s.cx));
+        let minY = Math.min(...symbols.map(s => s.cy));
+        let maxY = Math.max(...symbols.map(s => s.cy));
+
+        let spanX = Math.max(maxX - minX, 120);
+        let spanY = Math.max(maxY - minY, 120);
+
+        let grid = [
+          [null, null, null],
+          [null, null, null],
+          [null, null, null]
+        ];
+
+        for (let sym of symbols) {
+          let col = Math.min(2, Math.floor(((sym.cx - minX) / spanX) * 3));
+          let row = Math.min(2, Math.floor(((sym.cy - minY) / spanY) * 3));
+          grid[row][col] = sym;
+        }
+
+        // 4. Check all 8 winning patterns (3 Rows, 3 Columns, 2 Diagonals)
+        let linesToCheck = [
+          // Rows
+          [[0,0], [0,1], [0,2]],
+          [[1,0], [1,1], [1,2]],
+          [[2,0], [2,1], [2,2]],
+          // Columns
+          [[0,0], [1,0], [2,0]],
+          [[0,1], [1,1], [2,1]],
+          [[0,2], [1,2], [2,2]],
+          // Diagonals
+          [[0,0], [1,1], [2,2]],
+          [[0,2], [1,1], [2,0]],
+        ];
+
+        for (let line of linesToCheck) {
+          let s1 = grid[line[0][0]][line[0][1]];
+          let s2 = grid[line[1][0]][line[1][1]];
+          let s3 = grid[line[2][0]][line[2][1]];
+
+          if (s1 && s2 && s3 && s1.type === s2.type && s2.type === s3.type) {
+            announcedWin = true;
+            sendToNative({
+              type: 'TICTACTOE_WIN',
+              winner: s1.type === 'X' ? 'Player X' : 'Player O',
+              winType: s1.type + ' (3-in-a-row)'
+            });
+            return;
           }
         }
       }

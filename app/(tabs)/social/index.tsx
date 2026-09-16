@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import StoriesScreen from '../../../src/components/social/StoriesScreen';
 import PostsScreen from '../../../src/components/social/PostsScreen';
 import PollsScreen from '../../../src/components/social/PollsScreen';
+import { useTheme } from '../../../src/hooks/useTheme';
 
 export default function SocialIndexScreen() {
   const [activeTab, setActiveTab] = useState('Stories');
+  const { isDark, colors } = useTheme();
 
   const renderContent = () => {
     switch (activeTab) {
@@ -22,9 +24,10 @@ export default function SocialIndexScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      <StatusBar barStyle={colors.statusBar} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <View style={styles.tabBar}>
+      <View style={[styles.tabBar, { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder }]}>
         {['Stories', 'Posts', 'Polls'].map((tab) => (
           <TouchableOpacity
             key={tab}
@@ -34,6 +37,7 @@ export default function SocialIndexScreen() {
             <Text
               style={[
                 styles.tabText,
+                { color: colors.textMuted },
                 activeTab === tab && styles.activeTabText,
               ]}
             >
@@ -57,7 +61,6 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    // paddingTop: 48,
     backgroundColor: '#090d16',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.1)',
@@ -82,3 +85,4 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 });
+

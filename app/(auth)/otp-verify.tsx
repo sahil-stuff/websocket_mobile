@@ -8,9 +8,12 @@ import { theme } from '../../src/theme/tokens';
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
 
+import { useToast } from '../../src/context/ToastContext';
+
 export default function OTPVerifyScreen() {
   const router = useRouter();
   const dispatch = useDispatch();
+  const { showError } = useToast();
 
   const [otp, setOtp] = useState(['8', '9', '4', '1', '0', '2']);
 
@@ -25,7 +28,7 @@ export default function OTPVerifyScreen() {
       dispatch(setCredentials({ user, token }));
       router.replace('/(tabs)' as any);
     } catch (error: any) {
-      Alert.alert('Verification Error', error.response?.data?.message || error.message);
+      showError(error.response?.data?.message || error.message || 'Verification Error');
     }
   };
 

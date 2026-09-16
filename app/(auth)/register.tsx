@@ -1,25 +1,58 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, ScrollView, ActivityIndicator, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, ScrollView, ActivityIndicator, Image } from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { theme } from '../../src/theme/tokens';
 import { authApi } from '../../src/services/api';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useToast } from '../../src/context/ToastContext';
 
 const GENDER_OPTIONS = ['Male', 'Female', 'Other'];
 const Q1_OPTIONS = ['Childhood nickname', "Mother's maiden name", "First pet's name", 'City of birth'];
 const Q2_OPTIONS = ['Favorite book', 'First car', 'Favorite food', 'Favorite movie'];
 
+// Gender-specific Avatar Preset Collections
+const MALE_AVATARS = [
+  'https://api.dicebear.com/7.x/avataaars/png?seed=Felix&gender=male',
+  'https://api.dicebear.com/7.x/avataaars/png?seed=Jack&gender=male',
+  'https://api.dicebear.com/7.x/avataaars/png?seed=Alexander&gender=male',
+  'https://api.dicebear.com/7.x/micah/png?seed=MaleHero',
+  'https://api.dicebear.com/7.x/personaa/png?seed=MaleVibe',
+  'https://api.dicebear.com/7.x/bottts/png?seed=CyberMale',
+  'https://api.dicebear.com/7.x/adventurer/png?seed=WarriorMale',
+];
+
+const FEMALE_AVATARS = [
+  'https://api.dicebear.com/7.x/avataaars/png?seed=Sophia&gender=female',
+  'https://api.dicebear.com/7.x/avataaars/png?seed=Emma&gender=female',
+  'https://api.dicebear.com/7.x/avataaars/png?seed=Mia&gender=female',
+  'https://api.dicebear.com/7.x/micah/png?seed=FemaleHero',
+  'https://api.dicebear.com/7.x/personaa/png?seed=FemaleVibe',
+  'https://api.dicebear.com/7.x/bottts/png?seed=CyberFemale',
+  'https://api.dicebear.com/7.x/adventurer/png?seed=WarriorFemale',
+];
+
+const OTHER_AVATARS = [
+  'https://api.dicebear.com/7.x/bottts/png?seed=NeonBot',
+  'https://api.dicebear.com/7.x/identicon/png?seed=Matrix',
+  'https://api.dicebear.com/7.x/shapes/png?seed=Aura',
+  'https://api.dicebear.com/7.x/miniavs/png?seed=Vibes',
+  'https://api.dicebear.com/7.x/avataaars/png?seed=Cosmic',
+];
+
 export default function RegisterScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ email?: string }>();
+  const { showError, showSuccess } = useToast();
 
   const [form, setForm] = useState({
     name: '',
     handle: '',
-    email: '',
+    email: params.email || '',
     password: '',
     confirmPassword: '',
     dob: '',
     gender: '',
+    avatar: MALE_AVATARS[0],
     securityQuestion1: '',
     securityAnswer1: '',
     securityQuestion2: '',
@@ -34,15 +67,37 @@ export default function RegisterScreen() {
   const [showQ1, setShowQ1] = useState(false);
   const [showQ2, setShowQ2] = useState(false);
 
+  // Avatar Tray states
+  const [showAvatarTray, setShowAvatarTray] = useState(false);
+  const [avatarCategory, setAvatarCategory] = useState<'Male' | 'Female' | 'Other'>('Male');
+
   const updateForm = (key: string, value: string) => setForm(prev => ({ ...prev, [key]: value }));
+
+  const handleGenderSelect = (selectedGender: string) => {
+    updateForm('gender', selectedGender);
+    setShowGender(false);
+
+    // Automatically switch avatar presets and open tray according to gender selected!
+    if (selectedGender === 'Male') {
+      setAvatarCategory('Male');
+      updateForm('avatar', MALE_AVATARS[0]);
+    } else if (selectedGender === 'Female') {
+      setAvatarCategory('Female');
+      updateForm('avatar', FEMALE_AVATARS[0]);
+    } else {
+      setAvatarCategory('Other');
+      updateForm('avatar', OTHER_AVATARS[0]);
+    }
+    setShowAvatarTray(true); // Auto-open Avatar Tray!
+  };
 
   const handleRegister = async () => {
     if (!agreeTerms) {
-      Alert.alert("Error", "You must agree to the Terms of Service.");
+      showError("You must agree to the Terms of Service.");
       return;
     }
     if (form.password !== form.confirmPassword) {
-      Alert.alert("Error", "Passwords do not match.");
+      showError("Passwords do not match.");
       return;
     }
 
@@ -53,46 +108,50 @@ export default function RegisterScreen() {
         handle: form.handle,
         email: form.email,
         password: form.password,
-
+        dateOfBirth: form.dob,
         gender: form.gender,
+        avatar: form.avatar,
         securityQuestions: [
           { question: form.securityQuestion1, answer: form.securityAnswer1 },
           { question: form.securityQuestion2, answer: form.securityAnswer2 },
         ]
       } as any);
       
-      // Backend returns tokens directly - store them and go to main app
-      const { user, token, refreshToken } = res.data.data || res.data;
+      const { user, token, refreshToken } = res.data?.data || res.data || res;
       
-      // Store tokens
+      // Store tokens securely
       const { setSecureItem } = await import('../../src/core/storage/secureStore');
-      await setSecureItem('accessToken', token);
-      if (refreshToken) {
-        await setSecureItem('refreshToken', refreshToken);
-      }
+      if (token) await setSecureItem('accessToken', token);
+      if (refreshToken) await setSecureItem('refreshToken', refreshToken);
       
       // Set credentials in Redux
       const { setCredentials } = await import('../../src/features/auth/authSlice');
       const store = (await import('../../src/store')).store;
       store.dispatch(setCredentials({ user, token }));
       
-      // Connect socket
+      // Connect socket & register event bus
       const { socketClient } = await import('../../src/core/socket/socketClient');
       const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
-      const { store: reduxStore } = await import('../../src/store');
       socketClient.connect(token);
-      registerSocketEventBus(reduxStore);
+      registerSocketEventBus(store);
       
-      // Navigate directly to main tabs (Home)
+      showSuccess('Account created successfully!');
       router.replace('/(tabs)' as any);
     } catch (err: any) {
-      Alert.alert("Registration Failed", err?.response?.data?.message || err.message);
+      showError(err?.response?.data?.message || err.message || "Registration Failed");
     } finally {
       setLoading(false);
     }
   };
 
-  const renderDropdown = (label: string, value: string, options: string[], show: boolean, setShow: (s: boolean) => void, onChange: (v: string) => void) => (
+  const renderDropdown = (
+    label: string,
+    value: string,
+    options: string[],
+    show: boolean,
+    setShow: (s: boolean) => void,
+    onChange: (v: string) => void
+  ) => (
     <View style={[styles.fieldContainer, { zIndex: show ? 1000 : 1 }]}>
       <Text style={styles.label}>{label}</Text>
       <TouchableOpacity style={styles.dropdownBtn} onPress={() => setShow(!show)}>
@@ -120,6 +179,79 @@ export default function RegisterScreen() {
         </View>
 
         <View style={styles.glassCard}>
+          {/* Avatar Preview & Selection Header */}
+          <View style={styles.avatarPreviewContainer}>
+            <TouchableOpacity onPress={() => setShowAvatarTray(!showAvatarTray)} style={styles.avatarWrapper}>
+              <Image source={{ uri: form.avatar }} style={styles.avatarImage} />
+              <View style={styles.editAvatarBadge}>
+                <MaterialIcons name="edit" size={14} color="#ffffff" />
+              </View>
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 14 }}>Profile Avatar</Text>
+              <Text style={{ color: '#94a3b8', fontSize: 11 }}>
+                {form.gender ? `${form.gender} collection active` : 'Select gender below to expand tray'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setShowAvatarTray(!showAvatarTray)}
+              style={styles.trayToggleBtn}
+            >
+              <Text style={styles.trayToggleText}>{showAvatarTray ? 'Hide Tray' : '🎨 Choose Avatar'}</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Dynamic Gender-based Avatar Tray */}
+          {showAvatarTray && (
+            <View style={styles.avatarTrayCard}>
+              <View style={styles.trayHeader}>
+                <Text style={styles.trayTitle}>Select Avatar ({avatarCategory} Collection)</Text>
+                {/* Category Switcher Tabs */}
+                <View style={styles.categoryTabRow}>
+                  <TouchableOpacity
+                    onPress={() => { setAvatarCategory('Male'); updateForm('avatar', MALE_AVATARS[0]); }}
+                    style={[styles.categoryTab, avatarCategory === 'Male' && styles.categoryTabActive]}
+                  >
+                    <Text style={[styles.categoryTabText, avatarCategory === 'Male' && styles.categoryTabTextActive]}>👨 Male</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => { setAvatarCategory('Female'); updateForm('avatar', FEMALE_AVATARS[0]); }}
+                    style={[styles.categoryTab, avatarCategory === 'Female' && styles.categoryTabActive]}
+                  >
+                    <Text style={[styles.categoryTabText, avatarCategory === 'Female' && styles.categoryTabTextActive]}>👩 Female</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => { setAvatarCategory('Other'); updateForm('avatar', OTHER_AVATARS[0]); }}
+                    style={[styles.categoryTab, avatarCategory === 'Other' && styles.categoryTabActive]}
+                  >
+                    <Text style={[styles.categoryTabText, avatarCategory === 'Other' && styles.categoryTabTextActive]}>🤖 Other</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Avatar Grid */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.avatarGridScroll}>
+                {(avatarCategory === 'Male' ? MALE_AVATARS : avatarCategory === 'Female' ? FEMALE_AVATARS : OTHER_AVATARS).map((uri, index) => {
+                  const isSelected = form.avatar === uri;
+                  return (
+                    <TouchableOpacity
+                      key={index}
+                      onPress={() => updateForm('avatar', uri)}
+                      style={[styles.avatarOptionCard, isSelected && styles.avatarOptionSelected]}
+                    >
+                      <Image source={{ uri }} style={styles.avatarOptionImg} />
+                      {isSelected && (
+                        <View style={styles.selectedCheckBadge}>
+                          <MaterialIcons name="check" size={12} color="#ffffff" />
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
           {/* Basic Info */}
           <View style={styles.fieldContainer}>
             <Text style={styles.label}>FULL NAME</Text>
@@ -141,7 +273,8 @@ export default function RegisterScreen() {
             <TextInput value={form.dob} onChangeText={v => updateForm('dob', v)} placeholder="YYYY-MM-DD" placeholderTextColor="#64748b" style={styles.glassInput} />
           </View>
 
-          {renderDropdown('GENDER', form.gender, GENDER_OPTIONS, showGender, setShowGender, v => updateForm('gender', v))}
+          {/* Gender Selector */}
+          {renderDropdown('GENDER', form.gender, GENDER_OPTIONS, showGender, setShowGender, handleGenderSelect)}
 
           {/* Passwords */}
           <View style={styles.fieldContainer}>
@@ -206,6 +339,134 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.75)', borderRadius: 28,
     borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)',
     padding: 20, gap: 16,
+  },
+  avatarPreviewContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 12,
+    gap: 12
+  },
+  avatarWrapper: {
+    position: 'relative',
+  },
+  avatarImage: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#1e293b',
+    borderWidth: 2,
+    borderColor: '#3b82f6'
+  },
+  editAvatarBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    backgroundColor: '#3b82f6',
+    borderRadius: 10,
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#0f172a'
+  },
+  trayToggleBtn: {
+    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+    borderColor: 'rgba(59, 130, 246, 0.3)',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8
+  },
+  trayToggleText: {
+    color: '#60a5fa',
+    fontWeight: 'bold',
+    fontSize: 12
+  },
+  avatarTrayCard: {
+    backgroundColor: 'rgba(30, 41, 59, 0.9)',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.3)',
+    padding: 14,
+    gap: 12
+  },
+  trayHeader: {
+    gap: 8
+  },
+  trayTitle: {
+    color: '#38bdf8',
+    fontSize: 12,
+    fontWeight: 'bold'
+  },
+  categoryTabRow: {
+    flexDirection: 'row',
+    gap: 6
+  },
+  categoryTab: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.05)'
+  },
+  categoryTabActive: {
+    backgroundColor: '#3b82f6'
+  },
+  categoryTabText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '600'
+  },
+  categoryTabTextActive: {
+    color: '#ffffff',
+    fontWeight: 'bold'
+  },
+  avatarGridScroll: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 4
+  },
+  avatarOptionCard: {
+    position: 'relative',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#0f172a',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  avatarOptionSelected: {
+    borderColor: '#3b82f6',
+    borderWidth: 3,
+    shadowColor: '#3b82f6',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
+    elevation: 6
+  },
+  avatarOptionImg: {
+    width: 54,
+    height: 54,
+    borderRadius: 27
+  },
+  selectedCheckBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#10b981',
+    borderRadius: 10,
+    width: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#0f172a'
   },
   sectionHeader: { marginTop: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)', paddingBottom: 6 },
   sectionTitle: { fontSize: 14, fontWeight: 'bold', color: '#38bdf8' },

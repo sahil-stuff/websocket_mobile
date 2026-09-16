@@ -117,3 +117,18 @@ class SocketClient {
 }
 
 export const socketClient = new SocketClient();
+
+// Breakout Room Socket Emitters
+export const breakoutSocket = {
+  createBreakout: (data: any) => 
+    socketClient.emit('breakout:create', data),
+  
+  joinBreakout: (data: any) => 
+    socketClient.emit('breakout:join', data),
+  
+  leaveBreakout: (data: any) => 
+    socketClient.emit('breakout:leave', data),
+  
+  endBreakout: (data: any) => 
+    socketClient.emit('breakout:end', data)
+};

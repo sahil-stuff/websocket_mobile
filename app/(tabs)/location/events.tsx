@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { eventsApi } from '../../../src/services/locationApi';
+import { useToast } from '../../../src/context/ToastContext';
 
 const CATEGORIES = [
   { id: 'all', label: 'All', icon: '🌟' },
@@ -21,6 +22,7 @@ export default function EventsSubServiceScreen() {
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
 
   useEffect(() => {
     fetchEvents();
@@ -42,11 +44,11 @@ export default function EventsSubServiceScreen() {
   const handleRsvp = async (eventId: string) => {
     try {
       await eventsApi.rsvp(eventId, anonymousRsvp);
-      Alert.alert('Success', 'You have RSVPed to the event!');
+      showSuccess('You have RSVPed to the event!');
       fetchEvents();
     } catch (error) {
       console.error('Failed to RSVP:', error);
-      Alert.alert('Error', 'Failed to RSVP');
+      showError('Failed to RSVP');
     }
   };
 

@@ -1,19 +1,23 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Image } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { axiosClient } from '../../core/api/axiosClient';
 import { ENDPOINTS } from '../../core/api/endpoints';
 import { uploadMedia } from '../../core/api/uploadMedia';
+import { useTheme } from '../../hooks/useTheme';
+import { useToast } from '../../context/ToastContext';
 
 export default function StoriesScreen() {
+  const { isDark, colors } = useTheme();
+  const { showSuccess, showError } = useToast();
   const [isUploading, setIsUploading] = useState(false);
   const [mediaUri, setMediaUri] = useState<string | null>(null);
 
   const pickMedia = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission Denied', 'We need access to your camera roll.');
+      showError('Permission Denied: We need access to your camera roll.');
       return;
     }
 
@@ -41,17 +45,17 @@ export default function StoriesScreen() {
         type,
       });
 
-      Alert.alert('Success', 'Story uploaded!');
+      showSuccess('Story uploaded successfully!');
       setMediaUri(null);
     } catch (e: any) {
-      Alert.alert('Error', e?.message || e || 'Failed to upload story');
+      showError(e?.message || e || 'Failed to upload story');
     } finally {
       setIsUploading(false);
     }
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
       {mediaUri ? (
         <View style={styles.previewContainer}>
           <Image source={{ uri: mediaUri }} style={styles.previewImage} />
@@ -65,9 +69,9 @@ export default function StoriesScreen() {
           </View>
         </View>
       ) : (
-        <TouchableOpacity style={styles.pickBtn} onPress={pickMedia}>
+        <TouchableOpacity style={[styles.pickBtn, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]} onPress={pickMedia}>
           <MaterialIcons name="add-a-photo" size={48} color="#3b82f6" />
-          <Text style={styles.pickText}>Add to Story</Text>
+          <Text style={[styles.pickText, { color: colors.textPrimary }]}>Add to Story</Text>
         </TouchableOpacity>
       )}
     </View>

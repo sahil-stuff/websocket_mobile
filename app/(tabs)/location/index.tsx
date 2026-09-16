@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, TextInput,
-  StyleSheet, SafeAreaView, Dimensions, ActivityIndicator, Alert, Keyboard
+  StyleSheet, SafeAreaView, Dimensions, ActivityIndicator, Keyboard
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -20,9 +20,13 @@ import { useRealTime } from '../../../src/hooks/map/useRealTime';
 import { GhostModeBanner } from '../../../src/components/map/GhostModeBanner';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { useTheme } from '../../../src/hooks/useTheme';
+import { useToast } from '../../../src/context/ToastContext';
 
 export default function LocationHubScreen() {
   const router = useRouter();
+  const { isDark, colors } = useTheme();
+  const { showSuccess, showError, showInfo } = useToast();
   const { region, setRegion, currentLocation, handleCenterLocation } = useMapState();
   const { activeLayer, setActiveLayer, getMarkerColor } = useMapLayers();
   const { markers, setMarkers, loading: mapLoading } = useMapData(region, activeLayer);
@@ -109,7 +113,7 @@ export default function LocationHubScreen() {
 
   const handleNavigate = async () => {
     if (!selectedDestination || !currentLocation) {
-      Alert.alert('Cannot Navigate', 'Current location and destination required.');
+      showError('Current location and destination required.');
       return;
     }
     try {
@@ -134,10 +138,10 @@ export default function LocationHubScreen() {
         setRouteInfo({ distance: dist, duration: dur });
         setShowRouteSheet(true);
       } else {
-        Alert.alert('Routing', 'Could not find a route to that destination.');
+        showError('Could not find a route to that destination.');
       }
     } catch (e) {
-      Alert.alert('Routing Error', 'Failed to fetch route from server.');
+      showError('Failed to fetch route from server.');
     } finally {
       setLoading(false);
     }
@@ -167,11 +171,11 @@ export default function LocationHubScreen() {
           longitude: parseFloat(place.lon),
         });
       } else {
-        Alert.alert('Search', 'No places found matching that query.');
+        showInfo('No places found matching that query.');
       }
     } catch (err) {
       console.log('Search Error', err);
-      Alert.alert('Search Error', 'Could not connect to search service.');
+      showError('Could not connect to search service.');
     } finally {
       setLoading(false);
     }
@@ -179,7 +183,7 @@ export default function LocationHubScreen() {
 
   const handleLongPress = async (coord: { latitude: number; longitude: number }) => {
     if (!currentLocation) {
-      Alert.alert('Location Required', 'Your current location is unknown.');
+      showError('Your current location is unknown.');
       return;
     }
     try {
@@ -204,10 +208,10 @@ export default function LocationHubScreen() {
         setShowRouteSheet(true);
         setSelectedDestination({ latitude: coord.latitude, longitude: coord.longitude, name: 'Selected Point' });
       } else {
-        Alert.alert('Routing', 'Could not find a route to that point.');
+        showError('Could not find a route to that point.');
       }
     } catch (e) {
-      Alert.alert('Routing Error', 'Failed to fetch route.');
+      showError('Failed to fetch route.');
     } finally {
       setLoading(false);
     }
@@ -226,7 +230,7 @@ export default function LocationHubScreen() {
   // getMarkerColor is provided by useMapLayers
 
   return (
-    <SafeAreaView style={[s.root, { paddingBottom: 80 }]}>
+    <SafeAreaView style={[s.root, { backgroundColor: colors.bg, paddingBottom: 80 }]}>
       <LeafletMapView
         region={region}
         currentLocation={currentLocation}
@@ -240,12 +244,12 @@ export default function LocationHubScreen() {
         <GhostModeBanner />
         {/* Search Bar */}
         <View style={s.searchWrapper}>
-          <View style={s.searchContainer}>
-            <MaterialIcons name="search" size={20} color="#94a3b8" />
+          <View style={[s.searchContainer, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+            <MaterialIcons name="search" size={20} color={colors.textMuted} />
             <TextInput 
-              style={s.searchInput}
+              style={[s.searchInput, { color: colors.textPrimary }]}
               placeholder="Search places..."
-              placeholderTextColor="#64748b"
+              placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={onSearchTextChange}
               onSubmitEditing={handleSearch}
@@ -260,24 +264,24 @@ export default function LocationHubScreen() {
 
           {/* Suggestions Dropdown */}
           {showSuggestions && (searchQuery.trim() === '' ? recentSearches.length > 0 : searchResults.length > 0) && (
-            <View style={s.suggestionsDropdown}>
+            <View style={[s.suggestionsDropdown, { backgroundColor: colors.modalBg, borderColor: colors.cardBorder }]}>
               <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 200 }}>
                 {searchQuery.trim() === '' ? (
                   recentSearches.map((item, idx) => (
-                    <TouchableOpacity key={`recent-${idx}`} style={s.suggestionItem} onPress={() => selectSuggestion(item)}>
-                      <MaterialIcons name="history" size={20} color="#64748b" />
+                    <TouchableOpacity key={`recent-${idx}`} style={[s.suggestionItem, { borderBottomColor: colors.rowBorder }]} onPress={() => selectSuggestion(item)}>
+                      <MaterialIcons name="history" size={20} color={colors.textMuted} />
                       <View style={{ marginLeft: 10, flex: 1 }}>
-                        <Text style={s.suggestionTitle} numberOfLines={1}>{item}</Text>
+                        <Text style={[s.suggestionTitle, { color: colors.textPrimary }]} numberOfLines={1}>{item}</Text>
                       </View>
                     </TouchableOpacity>
                   ))
                 ) : (
                   searchResults.map((item, idx) => (
-                    <TouchableOpacity key={`result-${item.place_id || idx}`} style={s.suggestionItem} onPress={() => selectSuggestion(item)}>
-                      <MaterialIcons name="location-on" size={20} color="#64748b" />
+                    <TouchableOpacity key={`result-${item.place_id || idx}`} style={[s.suggestionItem, { borderBottomColor: colors.rowBorder }]} onPress={() => selectSuggestion(item)}>
+                      <MaterialIcons name="location-on" size={20} color={colors.textMuted} />
                       <View style={{ marginLeft: 10, flex: 1 }}>
-                        <Text style={s.suggestionTitle} numberOfLines={1}>{item.name || item.display_name?.split(',')[0] || 'Unknown Place'}</Text>
-                        <Text style={s.suggestionSub} numberOfLines={1}>{item.display_name}</Text>
+                        <Text style={[s.suggestionTitle, { color: colors.textPrimary }]} numberOfLines={1}>{item.name || item.display_name?.split(',')[0] || 'Unknown Place'}</Text>
+                        <Text style={[s.suggestionSub, { color: colors.textSecondary }]} numberOfLines={1}>{item.display_name}</Text>
                       </View>
                     </TouchableOpacity>
                   ))
@@ -293,10 +297,10 @@ export default function LocationHubScreen() {
             <TouchableOpacity
               key={f.label}
               onPress={() => setActiveLayer(f.label)}
-              style={[s.layerChip, activeLayer === f.label && { backgroundColor: f.activeBg || '#1d4ed8' }]}
+              style={[s.layerChip, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }, activeLayer === f.label && { backgroundColor: f.activeBg || '#1d4ed8' }]}
             >
               <MaterialIcons name={f.icon as any} size={14} color={activeLayer === f.label ? '#ffffff' : f.color} />
-              <Text style={[s.layerChipText, activeLayer === f.label && { color: '#ffffff', fontWeight: 'bold' }]}>
+              <Text style={[s.layerChipText, { color: colors.textSecondary }, activeLayer === f.label && { color: '#ffffff', fontWeight: 'bold' }]}>
                 {f.label}
               </Text>
             </TouchableOpacity>
@@ -413,7 +417,7 @@ export default function LocationHubScreen() {
               </TouchableOpacity>
               <TouchableOpacity style={s.viewEventBtn} onPress={() => {
                 if (routeCoords.length > 0) setRouteCoords([]); // Clear route on dismiss
-                Alert.alert('Location Details', 'Coming soon!');
+                showInfo('Location details feature coming soon!');
               }}>
                 <Text style={s.viewEventBtnText}>View Details →</Text>
               </TouchableOpacity>

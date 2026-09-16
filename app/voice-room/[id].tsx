@@ -11,6 +11,7 @@ import { WebView } from 'react-native-webview';
 import { Audio } from 'expo-av';
 import LottieView from 'lottie-react-native';
 import SynergyBadge from '../../src/components/SynergyBadge';
+import ModalWrapper from '../../src/components/ui/ModalWrapper';
 
 const { height: windowHeight, width: windowWidth } = Dimensions.get('window');
 
@@ -416,143 +417,94 @@ export default function VoiceRoomScreen() {
 
       </View>
 
-      {/* Soundboard Bottom Sheet (Modal for simplicity) */}
-      <Modal
-        visible={isSoundboardOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsSoundboardOpen(false)}
-      >
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setIsSoundboardOpen(false)}>
-          <View style={styles.bottomSheet}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Soundboard</Text>
-            <View style={styles.soundboardGrid}>
-              {SOUNDBOARD_SOUNDS.map(sound => (
-                <TouchableOpacity key={sound.id} style={styles.soundBtn} onPress={() => playSound(sound.id)}>
-                  <View style={styles.soundIconContainer}>
-                    <FontAwesome5 name={sound.icon} size={24} color="#3b82f6" />
-                  </View>
-                  <Text style={styles.soundText}>{sound.name}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+      {/* Soundboard Bottom Sheet */}
+      <ModalWrapper visible={isSoundboardOpen} title="Soundboard" onClose={() => setIsSoundboardOpen(false)}>
+        <View style={styles.soundboardGrid}>
+          {SOUNDBOARD_SOUNDS.map(sound => (
+            <TouchableOpacity key={sound.id} style={styles.soundBtn} onPress={() => playSound(sound.id)}>
+              <View style={styles.soundIconContainer}>
+                <FontAwesome5 name={sound.icon} size={24} color="#3b82f6" />
+              </View>
+              <Text style={styles.soundText}>{sound.name}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </ModalWrapper>
 
       {/* Gift Bottom Sheet */}
-      <Modal
+      <ModalWrapper
         visible={isGiftSheetOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => {
+        title="Send a Gift"
+        onClose={() => {
           setIsGiftSheetOpen(false);
           setSelectedReceiver(null);
         }}
       >
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => {
-          setIsGiftSheetOpen(false);
-          setSelectedReceiver(null);
-        }}>
-          <View style={styles.bottomSheet}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Send a Gift</Text>
-            
-            {!selectedReceiver ? (
-              <>
-                <Text style={styles.sectionTitle}>Select Receiver</Text>
-                <FlatList
-                  data={stageParticipants.filter(p => p.userId !== currentUser?._id)}
-                  horizontal
-                  keyExtractor={item => item.userId}
-                  contentContainerStyle={{ gap: 16, marginBottom: 20 }}
-                  renderItem={({ item }) => (
-                    <TouchableOpacity style={styles.receiverBtn} onPress={() => setSelectedReceiver(item.userId)}>
-                      {renderAvatar(item, 50)}
-                      <Text style={styles.userNameSmall} numberOfLines={1}>{item.userName}</Text>
-                    </TouchableOpacity>
-                  )}
-                  ListEmptyComponent={<Text style={styles.soundText}>No one on stage to send gifts to.</Text>}
-                />
-              </>
-            ) : (
-              <>
-                <Text style={styles.sectionTitle}>Select Gift</Text>
-                <View style={styles.soundboardGrid}>
-                  {GIFTS.map(gift => (
-                    <TouchableOpacity key={gift.id} style={styles.soundBtn} onPress={() => sendGift(gift.id)}>
-                      <View style={[styles.soundIconContainer, { backgroundColor: 'rgba(234,179,8,0.1)' }]}>
-                        <Text style={{ fontSize: 28 }}>{gift.emoji}</Text>
-                      </View>
-                      <Text style={styles.soundText}>{gift.name}</Text>
-                      <Text style={[styles.soundText, { color: '#eab308' }]}>{gift.price} Coins</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <TouchableOpacity style={styles.cancelBtn} onPress={() => setSelectedReceiver(null)}>
-                  <Text style={styles.cancelBtnText}>Back</Text>
+        {!selectedReceiver ? (
+          <>
+            <Text style={styles.sectionTitle}>Select Receiver</Text>
+            <FlatList
+              data={stageParticipants.filter(p => p.userId !== currentUser?._id)}
+              horizontal
+              keyExtractor={item => item.userId}
+              contentContainerStyle={{ gap: 16, marginBottom: 20 }}
+              renderItem={({ item }) => (
+                <TouchableOpacity style={styles.receiverBtn} onPress={() => setSelectedReceiver(item.userId)}>
+                  {renderAvatar(item, 50)}
+                  <Text style={styles.userNameSmall} numberOfLines={1}>{item.userName}</Text>
                 </TouchableOpacity>
-              </>
-            )}
-          </View>
-        </TouchableOpacity>
-      </Modal>
+              )}
+              ListEmptyComponent={<Text style={styles.soundText}>No one on stage to send gifts to.</Text>}
+            />
+          </>
+        ) : (
+          <>
+            <Text style={styles.sectionTitle}>Select Gift</Text>
+            <View style={styles.soundboardGrid}>
+              {GIFTS.map(gift => (
+                <TouchableOpacity key={gift.id} style={styles.soundBtn} onPress={() => sendGift(gift.id)}>
+                  <View style={[styles.soundIconContainer, { backgroundColor: 'rgba(234,179,8,0.1)' }]}>
+                    <Text style={{ fontSize: 28 }}>{gift.emoji}</Text>
+                  </View>
+                  <Text style={styles.soundText}>{gift.name}</Text>
+                  <Text style={[styles.soundText, { color: '#eab308' }]}>{gift.price} Coins</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity style={styles.cancelBtn} onPress={() => setSelectedReceiver(null)}>
+              <Text style={styles.cancelBtnText}>Back</Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </ModalWrapper>
 
       {/* Games & Media Bottom Sheet */}
-      <Modal
-        visible={isGamesSheetOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsGamesSheetOpen(false)}
-      >
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setIsGamesSheetOpen(false)}>
-          <View style={styles.bottomSheet}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Games & Media</Text>
-            <View style={styles.soundboardGrid}>
-              <TouchableOpacity style={styles.soundBtn} onPress={() => { setIsGamesSheetOpen(false); setActiveGame('ludo'); }}>
-                <View style={[styles.soundIconContainer, { backgroundColor: 'rgba(239,68,68,0.1)' }]}>
-                  <MaterialIcons name="casino" size={28} color="#ef4444" />
-                </View>
-                <Text style={styles.soundText}>Start Ludo</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.soundBtn} onPress={() => { setIsGamesSheetOpen(false); setActiveMedia('surfing'); }}>
-                <View style={[styles.soundIconContainer, { backgroundColor: 'rgba(59,130,246,0.1)' }]}>
-                  <MaterialIcons name="explore" size={28} color="#3b82f6" />
-                </View>
-                <Text style={styles.soundText}>Start Surfing</Text>
-              </TouchableOpacity>
+      <ModalWrapper visible={isGamesSheetOpen} title="Games & Media" onClose={() => setIsGamesSheetOpen(false)}>
+        <View style={styles.soundboardGrid}>
+          <TouchableOpacity style={styles.soundBtn} onPress={() => { setIsGamesSheetOpen(false); setActiveGame('ludo'); }}>
+            <View style={[styles.soundIconContainer, { backgroundColor: 'rgba(239,68,68,0.1)' }]}>
+              <MaterialIcons name="casino" size={28} color="#ef4444" />
             </View>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+            <Text style={styles.soundText}>Start Ludo</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.soundBtn} onPress={() => { setIsGamesSheetOpen(false); setActiveMedia('surfing'); }}>
+            <View style={[styles.soundIconContainer, { backgroundColor: 'rgba(59,130,246,0.1)' }]}>
+              <MaterialIcons name="explore" size={28} color="#3b82f6" />
+            </View>
+            <Text style={styles.soundText}>Start Surfing</Text>
+          </TouchableOpacity>
+        </View>
+      </ModalWrapper>
 
       {/* Host Analytics Bottom Sheet */}
-      <Modal
-        visible={isAnalyticsOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsAnalyticsOpen(false)}
-      >
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setIsAnalyticsOpen(false)}>
-          <View style={styles.bottomSheet}>
-            <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Host Analytics</Text>
-            
-            <View style={{ backgroundColor: 'rgba(255,255,255,0.05)', padding: 16, borderRadius: 12 }}>
-              <Text style={{ color: '#94a3b8', fontSize: 14 }}>Peak Participants</Text>
-              <Text style={{ color: '#fff', fontSize: 24, fontWeight: 'bold', marginTop: 4 }}>
-                {peakParticipants.current}
-              </Text>
-            </View>
-
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setIsAnalyticsOpen(false)}>
-              <Text style={styles.cancelBtnText}>Close</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+      <ModalWrapper visible={isAnalyticsOpen} title="Host Analytics" onClose={() => setIsAnalyticsOpen(false)}>
+        <View style={{ backgroundColor: 'rgba(255,255,255,0.05)', padding: 16, borderRadius: 12, marginBottom: 20 }}>
+          <Text style={{ color: '#94a3b8', fontSize: 14 }}>Peak Participants</Text>
+          <Text style={{ color: '#fff', fontSize: 24, fontWeight: 'bold', marginTop: 4 }}>
+            {peakParticipants.current}
+          </Text>
+        </View>
+      </ModalWrapper>
 
       {/* Game / Media Overlays */}
       {activeGame === 'ludo' && (

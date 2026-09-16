@@ -13,6 +13,9 @@ import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS, getSocketServerUrl } from '../../../src/core/api/endpoints';
 import { RootState } from '../../../src/store';
 import Whiteboard from '../../../src/components/meetings/Whiteboard';
+import ModalWrapper from '../../../src/components/ui/ModalWrapper';
+import { useToast } from '../../../src/context/ToastContext';
+import { useAlert } from '../../../src/context/AlertContext';
 
 // ─── react-native-webrtc safe optional imports ──────────────────────────────
 let RTCView: any = null;
@@ -53,9 +56,11 @@ interface MeetingParticipant {
 }
 
 export default function MeetingRoomScreen() {
-  const { id } = useLocalSearchParams();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const authUser = useSelector((state: RootState) => state.auth.user);
+  const { showSuccess, showError, showInfo } = useToast();
+  const { showConfirm } = useAlert();
 
   // Pre-join Preview State
   const [hasJoined, setHasJoined] = useState(false);
@@ -76,11 +81,11 @@ export default function MeetingRoomScreen() {
   const [handRaised, setHandRaised] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
 
-  // Features Modals & Panels
-  const [showWhiteboard, setShowWhiteboard] = useState(false);
+  // In-Meeting Chat & Options State
   const [showChat, setShowChat] = useState(false);
-  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [chatMessages, setChatMessages] = useState<{ id: string; sender: string; text: string; time: string }[]>([]);
   const [chatInput, setChatInput] = useState('');
+  const [showWhiteboard, setShowWhiteboard] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
   const [showPolls, setShowPolls] = useState(false);
@@ -124,32 +129,22 @@ export default function MeetingRoomScreen() {
     PanResponder.create({
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: () => {
-        pan.setOffset({ x: lastOffset.current.x, y: lastOffset.current.y });
-        pan.setValue({ x: 0, y: 0 });
-      },
-      onPanResponderMove: (_, gestureState) => {
-        const currentX = lastOffset.current.x + gestureState.dx;
-        const currentY = lastOffset.current.y + gestureState.dy;
-        const clampedX = Math.max(0, Math.min(currentX, SCREEN_WIDTH - 150));
-        const clampedY = Math.max(0, Math.min(currentY, SCREEN_HEIGHT - 380));
-        pan.setValue({
-          x: clampedX - lastOffset.current.x,
-          y: clampedY - lastOffset.current.y,
-        });
-      },
-      onPanResponderRelease: () => {
-        pan.flattenOffset();
-        lastOffset.current = {
+        pan.setOffset({
           x: (pan.x as any)._value,
           y: (pan.y as any)._value,
-        };
+        });
+      },
+      onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
+      onPanResponderRelease: () => {
+        pan.flattenOffset();
       },
     })
   ).current;
 
+  // WebRTC Peer Connections map & Local stream ref
   const pcs = useRef<Record<string, any>>({});
   const localStreamRef = useRef<any>(null);
-  const joinedRef = useRef(false);
+  const joinedRef = useRef<boolean>(false);
 
   // ─── Avatar URL Helper ──────────────────────────────────────────────────────
   const resolveAvatar = (path?: string | null): string | undefined => {
@@ -177,19 +172,25 @@ export default function MeetingRoomScreen() {
   // ─── Create WebRTC PeerConnection ──────────────────────────────────────────
   const createPeerConnection = (targetUserId: string, stream: any) => {
     if (!RTCPeerConnection) return null;
-    const pc = new RTCPeerConnection(ICE_SERVERS);
+
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+      ],
+    });
+
     pcs.current[targetUserId] = pc;
 
     if (stream) {
       stream.getTracks().forEach((track: any) => {
-        try { pc.addTrack(track, stream); } catch (e) {}
+        pc.addTrack(track, stream);
       });
     }
 
     pc.ontrack = (event: any) => {
-      const remoteStream = event.streams?.[0];
-      if (remoteStream) {
-        setRemoteStreams(prev => ({ ...prev, [targetUserId]: remoteStream }));
+      if (event.streams && event.streams[0]) {
+        setRemoteStreams(prev => ({ ...prev, [targetUserId]: event.streams[0] }));
       }
     };
 
@@ -211,7 +212,7 @@ export default function MeetingRoomScreen() {
     const socket = socketClient.getSocket();
 
     if (!socket) {
-      Alert.alert('Error', 'Not connected to server. Please try again.');
+      showError('Not connected to server. Please try again.');
       setLoading(false);
       return;
     }
@@ -313,7 +314,7 @@ export default function MeetingRoomScreen() {
             if (authUser?._id !== data.mutedBy) {
               localStreamRef.current?.getAudioTracks().forEach((t: any) => { t.enabled = false; });
               setMuted(true);
-              Alert.alert('Muted by Host', 'The host muted all participants.');
+              showInfo('The host muted all participants.');
             }
           } else if (data.userId) {
             setParticipants(prev => prev.map(p => p.userId === data.userId ? { ...p, ...data.updates } : p));
@@ -321,25 +322,25 @@ export default function MeetingRoomScreen() {
               if (data.updates?.isMuted !== undefined) {
                 localStreamRef.current?.getAudioTracks().forEach((t: any) => { t.enabled = !data.updates.isMuted; });
                 setMuted(data.updates.isMuted);
-                if (data.updates.isMuted) Alert.alert('Notice', 'The host muted your microphone.');
+                if (data.updates.isMuted) showInfo('The host muted your microphone.');
               }
               if (data.updates?.isVideoOff !== undefined) {
                 localStreamRef.current?.getVideoTracks().forEach((t: any) => { t.enabled = !data.updates.isVideoOff; });
                 setVideoOff(data.updates.isVideoOff);
-                if (data.updates.isVideoOff) Alert.alert('Notice', 'The host turned off your camera.');
+                if (data.updates.isVideoOff) showInfo('The host turned off your camera.');
               }
             }
           }
         });
 
         socket.on('meeting:kicked', () => {
-          Alert.alert('Removed', 'You were removed from the meeting by the host.');
+          showInfo('You were removed from the meeting by the host.');
           router.back();
         });
 
         socket.on('meeting:lock-toggled', (data: any) => {
           setIsLocked(!!data.isLocked);
-          Alert.alert('Meeting Notice', data.isLocked ? 'The host locked the meeting.' : 'The host unlocked the meeting.');
+          showInfo(data.isLocked ? 'The host locked the meeting.' : 'The host unlocked the meeting.');
         });
 
         socket.on('webrtc:signal', async (data: { fromUserId: string; signal: any }) => {
@@ -372,12 +373,12 @@ export default function MeetingRoomScreen() {
         });
 
         socket.on('meeting:error', (err: any) => {
-          Alert.alert('Meeting Error', err.message || 'Something went wrong');
+          showError(err.message || 'Something went wrong');
           setLoading(false);
         });
 
         socket.on('meeting:ended', () => {
-          Alert.alert('Meeting Ended', 'The host has ended this meeting.');
+          showInfo('The host has ended this meeting.');
           router.back();
         });
 
@@ -475,7 +476,7 @@ export default function MeetingRoomScreen() {
   // Host Controls
   const handleHostMuteAll = () => {
     socketClient.getSocket()?.emit('meeting:mute-all', { meetingId: id });
-    Alert.alert('Host Control', 'Muted all participants.');
+    showInfo('Muted all participants.');
   };
 
   const handleHostKickParticipant = (targetUserId: string) => {
@@ -645,10 +646,10 @@ export default function MeetingRoomScreen() {
               data={chatMessages}
               keyExtractor={(_, i) => i.toString()}
               contentContainerStyle={{ padding: 16, gap: 8 }}
-              renderItem={({ item }) => (
+              renderItem={({ item }: { item: any }) => (
                 <View style={{ backgroundColor: '#1e293b', padding: 10, borderRadius: 12 }}>
-                  <Text style={{ color: '#94a3b8', fontSize: 11, marginBottom: 2 }}>{item.userName || 'User'}</Text>
-                  <Text style={{ color: '#fff', fontSize: 14 }}>{item.message || item.content}</Text>
+                  <Text style={{ color: '#94a3b8', fontSize: 11, marginBottom: 2 }}>{item.userName || item.sender || 'User'}</Text>
+                  <Text style={{ color: '#fff', fontSize: 14 }}>{item.text || item.message || item.content}</Text>
                 </View>
               )}
             />
@@ -804,243 +805,181 @@ export default function MeetingRoomScreen() {
       </View>
 
       {/* More Options Modal */}
-      <Modal visible={showMoreOptions} animationType="slide" transparent onRequestClose={() => setShowMoreOptions(false)}>
-        <TouchableOpacity style={s.modalBg} activeOpacity={1} onPress={() => setShowMoreOptions(false)}>
-          <TouchableOpacity activeOpacity={1} style={s.modalContent}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>More Options</Text>
-              <TouchableOpacity onPress={() => setShowMoreOptions(false)}>
-                <Feather name="x" size={24} color="#fff" />
-              </TouchableOpacity>
-            </View>
-            <View style={s.gridMenu}>
-              <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowParticipantsModal(true); }}>
-                <Feather name="users" size={28} color="#3b82f6" />
-                <Text style={s.gridItemText}>Participants</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowChat(!showChat); }}>
-                <MaterialIcons name="chat" size={28} color="#10b981" />
-                <Text style={s.gridItemText}>Chat</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowWhiteboard(!showWhiteboard); }}>
-                <MaterialIcons name="edit" size={28} color="#0ea5e9" />
-                <Text style={s.gridItemText}>Whiteboard</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowReactions(true); }}>
-                <Feather name="smile" size={28} color="#eab308" />
-                <Text style={s.gridItemText}>Reactions</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowPolls(true); }}>
-                <Feather name="bar-chart-2" size={28} color="#ec4899" />
-                <Text style={s.gridItemText}>Polls</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowQA(true); }}>
-                <Feather name="help-circle" size={28} color="#a855f7" />
-                <Text style={s.gridItemText}>Q&A</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowBreakoutRooms(true); }}>
-                <Feather name="grid" size={28} color="#f97316" />
-                <Text style={s.gridItemText}>Breakout</Text>
-              </TouchableOpacity>
-            </View>
+      <ModalWrapper visible={showMoreOptions} title="More Options" onClose={() => setShowMoreOptions(false)}>
+        <View style={s.gridMenu}>
+          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowParticipantsModal(true); }}>
+            <Feather name="users" size={28} color="#3b82f6" />
+            <Text style={s.gridItemText}>Participants</Text>
           </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowChat(!showChat); }}>
+            <MaterialIcons name="chat" size={28} color="#10b981" />
+            <Text style={s.gridItemText}>Chat</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowWhiteboard(!showWhiteboard); }}>
+            <MaterialIcons name="edit" size={28} color="#0ea5e9" />
+            <Text style={s.gridItemText}>Whiteboard</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowReactions(true); }}>
+            <Feather name="smile" size={28} color="#eab308" />
+            <Text style={s.gridItemText}>Reactions</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowPolls(true); }}>
+            <Feather name="bar-chart-2" size={28} color="#ec4899" />
+            <Text style={s.gridItemText}>Polls</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowQA(true); }}>
+            <Feather name="help-circle" size={28} color="#a855f7" />
+            <Text style={s.gridItemText}>Q&A</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowBreakoutRooms(true); }}>
+            <Feather name="grid" size={28} color="#f97316" />
+            <Text style={s.gridItemText}>Breakout</Text>
+          </TouchableOpacity>
+        </View>
+      </ModalWrapper>
 
       {/* Participants & Host Controls Modal */}
-      <Modal visible={showParticipantsModal} animationType="slide" transparent onRequestClose={() => setShowParticipantsModal(false)}>
-        <TouchableOpacity style={s.modalBg} activeOpacity={1} onPress={() => setShowParticipantsModal(false)}>
-          <TouchableOpacity activeOpacity={1} style={[s.modalContent, { height: '75%' }]}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Participants ({participants.length})</Text>
-              <TouchableOpacity onPress={() => setShowParticipantsModal(false)}>
-                <Feather name="x" size={24} color="#fff" />
+      <ModalWrapper visible={showParticipantsModal} title={`Participants (${participants.length})`} onClose={() => setShowParticipantsModal(false)} maxModalHeight="75%">
+        {/* Host Controls Panel */}
+        {isHost && (
+          <View style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 14, marginBottom: 16, gap: 10 }}>
+            <Text style={{ color: '#3b82f6', fontSize: 12, fontWeight: 'bold', textTransform: 'uppercase' }}>Host Controls</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <TouchableOpacity style={s.hostBtn} onPress={handleHostMuteAll}>
+                <MaterialIcons name="mic-off" size={16} color="#fff" />
+                <Text style={s.hostBtnText}>Mute All</Text>
               </TouchableOpacity>
-            </View>
-
-            {/* Host Controls Panel */}
-            {isHost && (
-              <View style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 14, marginBottom: 16, gap: 10 }}>
-                <Text style={{ color: '#3b82f6', fontSize: 12, fontWeight: 'bold', textTransform: 'uppercase' }}>Host Controls</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  <TouchableOpacity style={s.hostBtn} onPress={handleHostMuteAll}>
-                    <MaterialIcons name="mic-off" size={16} color="#fff" />
-                    <Text style={s.hostBtnText}>Mute All</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[s.hostBtn, isLocked && { backgroundColor: '#ef4444' }]} onPress={handleHostToggleLock}>
-                    <MaterialIcons name={isLocked ? 'lock' : 'lock-open'} size={16} color="#fff" />
-                    <Text style={s.hostBtnText}>{isLocked ? 'Unlock Meeting' : 'Lock Meeting'}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[s.hostBtn, { backgroundColor: '#ef4444' }]} onPress={handleHostEndMeeting}>
-                    <MaterialIcons name="call-end" size={16} color="#fff" />
-                    <Text style={s.hostBtnText}>End Meeting</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            <ScrollView style={{ flex: 1 }}>
-              {participants.map((p, i) => {
-                const avatar = resolveAvatar(p.avatarUrl || p.user?.avatar);
-                return (
-                  <View key={p.userId || i} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)' }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                      {avatar && p.showAvatar !== false ? (
-                        <Image source={{ uri: avatar }} style={{ width: 40, height: 40, borderRadius: 20, marginRight: 12 }} />
-                      ) : (
-                        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center', marginRight: 12 }}>
-                          <Text style={{ color: '#fff', fontWeight: 'bold' }}>{(p.displayName || 'U')[0].toUpperCase()}</Text>
-                        </View>
-                      )}
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
-                          {p.displayName || 'User'} {p.userId === authUser?._id ? '(You)' : ''}
-                        </Text>
-                        <Text style={{ color: '#94a3b8', fontSize: 12 }}>{p.role || 'Participant'}</Text>
-                      </View>
-                    </View>
-
-                    {/* Participant Host Action Buttons */}
-                    {isHost && p.userId !== authUser?._id && (
-                      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                        <TouchableOpacity
-                          style={{ padding: 6, backgroundColor: 'rgba(239,68,68,0.15)', borderRadius: 8 }}
-                          onPress={() => handleHostKickParticipant(p.userId)}
-                        >
-                          <Feather name="user-minus" size={18} color="#ef4444" />
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
-            </ScrollView>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
-
-      {/* Breakout Rooms Modal */}
-      <Modal visible={showBreakoutRooms} animationType="slide" transparent onRequestClose={() => setShowBreakoutRooms(false)}>
-        <TouchableOpacity style={s.modalBg} activeOpacity={1} onPress={() => setShowBreakoutRooms(false)}>
-          <TouchableOpacity activeOpacity={1} style={[s.modalContent, { height: '70%' }]}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Breakout Rooms ({breakoutRooms.length})</Text>
-              <TouchableOpacity onPress={() => setShowBreakoutRooms(false)}>
-                <Feather name="x" size={24} color="#fff" />
+              <TouchableOpacity style={[s.hostBtn, isLocked && { backgroundColor: '#ef4444' }]} onPress={handleHostToggleLock}>
+                <MaterialIcons name={isLocked ? 'lock' : 'lock-open'} size={16} color="#fff" />
+                <Text style={s.hostBtnText}>{isLocked ? 'Unlock Meeting' : 'Lock Meeting'}</Text>
               </TouchableOpacity>
-            </View>
-
-            {isHost && (
-              <View style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 14, marginBottom: 16 }}>
-                <Text style={{ color: '#fff', fontSize: 14, fontWeight: 'bold', marginBottom: 8 }}>Create Breakout Rooms</Text>
-                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-                  <TextInput
-                    style={{ flex: 1, backgroundColor: '#1e293b', color: '#fff', padding: 10, borderRadius: 8, fontSize: 14 }}
-                    value={breakoutCount}
-                    onChangeText={setBreakoutCount}
-                    keyboardType="number-pad"
-                    placeholder="Number of rooms (e.g. 2)"
-                    placeholderTextColor="#64748b"
-                  />
-                  <TouchableOpacity
-                    style={{ backgroundColor: '#3b82f6', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8 }}
-                    onPress={() => {
-                      const num = parseInt(breakoutCount) || 2;
-                      const rooms = Array.from({ length: num }, (_, idx) => ({ id: `room_${idx + 1}`, name: `Breakout Room ${idx + 1}` }));
-                      setBreakoutRooms(rooms);
-                    }}
-                  >
-                    <Text style={{ color: '#fff', fontWeight: 'bold' }}>Create</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            {breakoutRooms.length === 0 ? (
-              <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <MaterialIcons name="grid-view" size={44} color="#3b82f6" style={{ marginBottom: 12 }} />
-                <Text style={{ color: '#94a3b8', fontSize: 15 }}>No breakout rooms created yet</Text>
-              </View>
-            ) : (
-              <ScrollView style={{ flex: 1 }}>
-                {breakoutRooms.map((room, idx) => (
-                  <View key={room.id || idx} style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 12, marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <View>
-                      <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>{room.name || `Breakout Room ${idx + 1}`}</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={{ backgroundColor: '#3b82f6', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
-                      onPress={() => {
-                        setActiveBreakoutRoom(room.id);
-                        Alert.alert('Joined Room', `Joined ${room.name}`);
-                      }}
-                    >
-                      <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>Join Room</Text>
-                    </TouchableOpacity>
-                  </View>
-                ))}
-              </ScrollView>
-            )}
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
-
-      {/* Reactions Panel Modal */}
-      <Modal visible={showReactions} animationType="slide" transparent onRequestClose={() => setShowReactions(false)}>
-        <TouchableOpacity style={s.modalBg} activeOpacity={1} onPress={() => setShowReactions(false)}>
-          <View style={[s.modalContent, { height: 'auto', paddingBottom: 40 }]}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>React</Text>
-              <TouchableOpacity onPress={() => setShowReactions(false)}>
-                <Feather name="x" size={24} color="#fff" />
+              <TouchableOpacity style={[s.hostBtn, { backgroundColor: '#ef4444' }]} onPress={handleHostEndMeeting}>
+                <MaterialIcons name="call-end" size={16} color="#fff" />
+                <Text style={s.hostBtnText}>End Meeting</Text>
               </TouchableOpacity>
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-around', marginVertical: 20 }}>
-              {['👍', '❤️', '😂', '😮', '😢', '👏'].map(emoji => (
-                <TouchableOpacity key={emoji} onPress={() => sendReaction(emoji)}>
-                  <Text style={{ fontSize: 36 }}>{emoji}</Text>
-                </TouchableOpacity>
-              ))}
             </View>
           </View>
-        </TouchableOpacity>
-      </Modal>
+        )}
+
+        <ScrollView style={{ flex: 1 }}>
+          {participants.map((p, i) => {
+            const avatar = resolveAvatar(p.avatarUrl || p.user?.avatar);
+            return (
+              <View key={p.userId || i} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                  {avatar && p.showAvatar !== false ? (
+                    <Image source={{ uri: avatar }} style={{ width: 40, height: 40, borderRadius: 20, marginRight: 12 }} />
+                  ) : (
+                    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center', marginRight: 12 }}>
+                      <Text style={{ color: '#fff', fontWeight: 'bold' }}>{(p.displayName || 'U')[0].toUpperCase()}</Text>
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
+                      {p.displayName || 'User'} {p.userId === authUser?._id ? '(You)' : ''}
+                    </Text>
+                    <Text style={{ color: '#94a3b8', fontSize: 12 }}>{p.role || 'Participant'}</Text>
+                  </View>
+                </View>
+
+                {/* Participant Host Action Buttons */}
+                {isHost && p.userId !== authUser?._id && (
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    <TouchableOpacity
+                      style={{ padding: 6, backgroundColor: 'rgba(239,68,68,0.15)', borderRadius: 8 }}
+                      onPress={() => handleHostKickParticipant(p.userId)}
+                    >
+                      <Feather name="user-minus" size={18} color="#ef4444" />
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </ScrollView>
+      </ModalWrapper>
+
+      {/* Breakout Rooms Modal */}
+      <ModalWrapper visible={showBreakoutRooms} title={`Breakout Rooms (${breakoutRooms.length})`} onClose={() => setShowBreakoutRooms(false)} maxModalHeight="70%">
+        {isHost && (
+          <View style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 14, marginBottom: 16 }}>
+            <Text style={{ color: '#fff', fontSize: 14, fontWeight: 'bold', marginBottom: 8 }}>Create Breakout Rooms</Text>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <TextInput
+                style={{ flex: 1, backgroundColor: '#1e293b', color: '#fff', padding: 10, borderRadius: 8, fontSize: 14 }}
+                value={breakoutCount}
+                onChangeText={setBreakoutCount}
+                keyboardType="number-pad"
+                placeholder="Number of rooms (e.g. 2)"
+                placeholderTextColor="#64748b"
+              />
+              <TouchableOpacity
+                style={{ backgroundColor: '#3b82f6', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8 }}
+                onPress={() => {
+                  const num = parseInt(breakoutCount) || 2;
+                  const rooms = Array.from({ length: num }, (_, idx) => ({ id: `room_${idx + 1}`, name: `Breakout Room ${idx + 1}` }));
+                  setBreakoutRooms(rooms);
+                }}
+              >
+                <Text style={{ color: '#fff', fontWeight: 'bold' }}>Create</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {breakoutRooms.length === 0 ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+            <MaterialIcons name="grid-view" size={44} color="#3b82f6" style={{ marginBottom: 12 }} />
+            <Text style={{ color: '#94a3b8', fontSize: 15 }}>No breakout rooms created yet</Text>
+          </View>
+        ) : (
+          <ScrollView style={{ flex: 1 }}>
+            {breakoutRooms.map((room, idx) => (
+              <View key={room.id || idx} style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 12, marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View>
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>{room.name || `Breakout Room ${idx + 1}`}</Text>
+                </View>
+                <TouchableOpacity
+                  style={{ backgroundColor: '#3b82f6', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
+                  onPress={() => {
+                    setActiveBreakoutRoom(room.id);
+                    showSuccess(`Joined ${room.name}`);
+                  }}
+                >
+                  <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>Join Room</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </ScrollView>
+        )}
+      </ModalWrapper>
+
+      {/* Reactions Panel Modal */}
+      <ModalWrapper visible={showReactions} title="React" onClose={() => setShowReactions(false)}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-around', marginVertical: 20 }}>
+          {['👍', '❤️', '😂', '😮', '😢', '👏'].map(emoji => (
+            <TouchableOpacity key={emoji} onPress={() => sendReaction(emoji)}>
+              <Text style={{ fontSize: 36 }}>{emoji}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </ModalWrapper>
 
       {/* Polls Modal */}
-      <Modal visible={showPolls} animationType="slide" transparent onRequestClose={() => { setShowPolls(false); setShowCreatePoll(false); }}>
-        <TouchableOpacity style={s.modalBg} activeOpacity={1} onPress={() => { setShowPolls(false); setShowCreatePoll(false); }}>
-          <TouchableOpacity activeOpacity={1} style={[s.modalContent, { height: '75%' }]}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Polls</Text>
-              <TouchableOpacity onPress={() => { setShowPolls(false); setShowCreatePoll(false); }}>
-                <Feather name="x" size={24} color="#fff" />
-              </TouchableOpacity>
-            </View>
-            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-              <Feather name="bar-chart-2" size={48} color="#ec4899" style={{ marginBottom: 16 }} />
-              <Text style={{ color: '#94a3b8', fontSize: 16 }}>No active polls</Text>
-            </View>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+      <ModalWrapper visible={showPolls} title="Polls" onClose={() => { setShowPolls(false); setShowCreatePoll(false); }} maxModalHeight="75%">
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 30 }}>
+          <Feather name="bar-chart-2" size={48} color="#ec4899" style={{ marginBottom: 16 }} />
+          <Text style={{ color: '#94a3b8', fontSize: 16 }}>No active polls</Text>
+        </View>
+      </ModalWrapper>
 
       {/* Q&A Modal */}
-      <Modal visible={showQA} animationType="slide" transparent onRequestClose={() => setShowQA(false)}>
-        <TouchableOpacity style={s.modalBg} activeOpacity={1} onPress={() => setShowQA(false)}>
-          <TouchableOpacity activeOpacity={1} style={[s.modalContent, { height: '75%' }]}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Q&A</Text>
-              <TouchableOpacity onPress={() => setShowQA(false)}>
-                <Feather name="x" size={24} color="#fff" />
-              </TouchableOpacity>
-            </View>
-            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-              <Feather name="help-circle" size={48} color="#a855f7" style={{ marginBottom: 16 }} />
-              <Text style={{ color: '#94a3b8', fontSize: 16 }}>No questions yet</Text>
-            </View>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+      <ModalWrapper visible={showQA} title="Q&A" onClose={() => setShowQA(false)} maxModalHeight="75%">
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 30 }}>
+          <Feather name="help-circle" size={48} color="#a855f7" style={{ marginBottom: 16 }} />
+          <Text style={{ color: '#94a3b8', fontSize: 16 }}>No questions yet</Text>
+        </View>
+      </ModalWrapper>
 
     </SafeAreaView>
   );

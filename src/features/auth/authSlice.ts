@@ -16,7 +16,14 @@ export interface User {
   privacySettings?: {
     profileVisibility?: 'public' | 'private';
     showMessagePreview?: boolean;
+    showMessageTypePreview?: boolean;
+    messagePreviewMode?: 'full' | 'generic' | 'type_only';
   };
+  twoFactorAuth?: {
+    enabled?: boolean;
+    secret?: string;
+  };
+  isTwoFactorEnabled?: boolean;
 }
 
 interface AuthState {
@@ -58,7 +65,23 @@ export const authSlice = createSlice({
     },
     updateUser: (state, action: PayloadAction<Partial<User>>) => {
       if (state.user) {
-        state.user = { ...state.user, ...action.payload };
+        const existingPrivacy = state.user.privacySettings || {};
+        const incomingPrivacy = action.payload.privacySettings || {};
+        const existingNotifs = state.user.notificationSettings || {};
+        const incomingNotifs = action.payload.notificationSettings || {};
+
+        state.user = {
+          ...state.user,
+          ...action.payload,
+          privacySettings: {
+            ...existingPrivacy,
+            ...incomingPrivacy,
+          },
+          notificationSettings: {
+            ...existingNotifs,
+            ...incomingNotifs,
+          },
+        };
       }
     },
     setLoading: (state, action: PayloadAction<boolean>) => {

@@ -8,6 +8,7 @@ import { MaterialIcons, Ionicons, Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { useToast } from '../../src/context/ToastContext';
 
 // Native interactive overlays
 import InteractableElement from '../../src/components/stories/InteractableElement';
@@ -20,6 +21,8 @@ import LocationPickerModal from '../../src/components/stories/LocationPickerModa
 import GIFPickerModal from '../../src/components/stories/GIFPickerModal';
 import MentionPickerModal from '../../src/components/stories/MentionPickerModal';
 import StickerPickerModal from '../../src/components/stories/StickerPickerModal';
+
+import LocationTag from '../../src/components/stories/LocationTag';
 
 const { width, height } = Dimensions.get('window');
 
@@ -34,6 +37,7 @@ interface OverlayElement {
   color?: string;
   fontSize?: number;
   url?: string;
+  variant?: number;
 }
 
 const FILTERS = [
@@ -48,6 +52,7 @@ const CANVAS_COLORS = ['#ff7e5f', '#feb47b', '#8e4dff', '#00c6ff', '#0072ff', '#
 
 export default function CreateStoryScreen() {
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   
   // Modes: canvas (default solid color), camera (live view), image (selected photo)
@@ -100,7 +105,7 @@ export default function CreateStoryScreen() {
           setBgMode('image');
         }
       } catch (e: any) {
-        Alert.alert('Error', e.message);
+        showError(e.message);
       }
     }
   };
@@ -179,6 +184,7 @@ export default function CreateStoryScreen() {
       id: `loc_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       type: 'location',
       content: locName,
+      variant: 0,
       x: width / 2 - 80,
       y: height / 2,
       scale: 1,
@@ -187,7 +193,9 @@ export default function CreateStoryScreen() {
     setShowLocationModal(false);
   };
 
-  const addMusic = (songName: string, url?: string) => {
+  const addMusic = (track: any) => {
+    const songName = typeof track === 'string' ? track : (track.title || track.name || 'Song');
+    const url = typeof track === 'object' ? (track.audioUrl || track.url) : undefined;
     setOverlays(prev => [...prev, {
       id: `music_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       type: 'music',
@@ -271,11 +279,11 @@ export default function CreateStoryScreen() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       
-      Alert.alert('Success', 'Story posted!');
+      showSuccess('Story posted!');
       router.back();
     } catch (e: any) {
       console.error(e);
-      Alert.alert('Error', e.message || 'Failed to post story');
+      showError(e.message || 'Failed to post story');
     } finally {
       setIsPosting(false);
     }
@@ -355,6 +363,16 @@ export default function CreateStoryScreen() {
                 initialX={overlay.x}
                 initialY={overlay.y}
                 isDrawingMode={isDrawingMode}
+                isEditingText={overlay.type === 'text' && activeElementId === overlay.id}
+                onTap={(id) => {
+                  setActiveElementId(id);
+                  if (overlay.type === 'location') {
+                    // Cycle through location tag style variants (0 -> 1 -> 2 -> 3 -> 4 -> 0)
+                    updateOverlayData(id, { variant: ((overlay.variant || 0) + 1) % 5 });
+                  } else if (overlay.type === 'text') {
+                    setShowTextControls(true);
+                  }
+                }}
                 onUpdate={updateOverlayData}
                 onDelete={deleteOverlay}
               >
@@ -371,24 +389,19 @@ export default function CreateStoryScreen() {
                       onBlur={() => setActiveElementId(null)}
                     />
                   ) : (
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() => setActiveElementId(overlay.id)}
-                    >
-                      <Text style={[styles.overlayText, { color: overlay.color, fontSize: overlay.fontSize }]}>
-                        {overlay.content || '✏️ Tap to type'}
-                      </Text>
-                    </TouchableOpacity>
+                    <Text style={[styles.overlayText, { color: overlay.color, fontSize: overlay.fontSize }]}>
+                      {overlay.content || '✏️ Tap to type'}
+                    </Text>
                   )
                 )}
                 {overlay.type === 'sticker' && (
                   <Image source={{ uri: overlay.content }} style={{ width: 150, height: 150 }} resizeMode="contain" />
                 )}
                 {overlay.type === 'location' && (
-                  <View style={styles.tagLabel}>
-                    <MaterialIcons name="location-on" size={24} color="#0d59f2" />
-                    <Text style={[styles.tagText, { color: '#0d59f2' }]}>{overlay.content}</Text>
-                  </View>
+                  <LocationTag
+                    locationName={overlay.content}
+                    variant={overlay.variant || 0}
+                  />
                 )}
                 {overlay.type === 'music' && (
                   <View style={styles.tagLabel}>

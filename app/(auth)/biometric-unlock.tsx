@@ -8,9 +8,12 @@ import { theme } from '../../src/theme/tokens';
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
 
+import { useToast } from '../../src/context/ToastContext';
+
 export default function BiometricUnlockScreen() {
   const router = useRouter();
   const dispatch = useDispatch();
+  const { showError } = useToast();
 
   const handleBiometricAuth = async () => {
     try {
@@ -23,7 +26,7 @@ export default function BiometricUnlockScreen() {
       dispatch(setCredentials({ user, token }));
       router.replace('/(tabs)' as any);
     } catch (error: any) {
-      Alert.alert('Biometric Error', error.response?.data?.message || error.message);
+      showError(error.response?.data?.message || error.message || 'Biometric Error');
     }
   };
 

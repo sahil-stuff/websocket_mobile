@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView, Alert, FlatList,
-  StyleSheet, Platform, StatusBar, ActivityIndicator, Modal, TextInput, Switch,
+  View, Text, TouchableOpacity, ScrollView, FlatList,
+  StyleSheet, Platform, StatusBar, ActivityIndicator, TextInput, Switch,
   Dimensions
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -11,11 +11,22 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { socketClient } from '../../../src/core/socket/socketClient';
+import { useDispatch, useSelector } from 'react-redux';
+import { 
+  fetchVoiceChannelBookmarks, 
+  addVoiceChannelBookmark, 
+  removeVoiceChannelBookmark 
+} from '../../../src/features/voice/voiceSlice';
+import { useTheme } from '../../../src/hooks/useTheme';
+import { useToast } from '../../../src/context/ToastContext';
+import { ModalWrapper } from '../../../src/components/ui/ModalWrapper';
 
 const { width } = Dimensions.get('window');
 
 export default function VoiceChannelsScreen() {
   const router = useRouter();
+  const { isDark, colors } = useTheme();
+  const { showSuccess, showError } = useToast();
   const [rooms, setRooms] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -26,7 +37,7 @@ export default function VoiceChannelsScreen() {
     setLoading(true);
     axiosClient.get(ENDPOINTS.VOICE.LIST)
       .then((res) => { setRooms(res.data.data || res.data || []); })
-      .catch(() => { Alert.alert('Error', 'Could not fetch voice rooms'); setRooms([]); })
+      .catch(() => { showError('Could not fetch voice rooms'); setRooms([]); })
       .finally(() => setLoading(false));
   };
 
@@ -51,9 +62,24 @@ export default function VoiceChannelsScreen() {
       socket.off('voice-channel:user-left', onUserLeft);
     };
   }, []);
+const dispatch = useDispatch<any>();
+   const bookmarks = useSelector((state: any) => state.voice.bookmarks);
+
+   const toggleBookmark = async (roomId: string) => {
+     const isCurrentlyBookmarked = bookmarks.some(b => b.channelId === roomId);
+     try {
+       if (isCurrentlyBookmarked) {
+         await dispatch(removeVoiceChannelBookmark(roomId)).unwrap();
+       } else {
+         await dispatch(addVoiceChannelBookmark(roomId)).unwrap();
+       }
+     } catch (error) {
+       console.error('Failed to toggle bookmark', error);
+     }
+   };
 
   const handleCreateRoom = async () => {
-    if (!createForm.name.trim()) { Alert.alert('Error', 'Room name is required'); return; }
+    if (!createForm.name.trim()) { showError('Room name is required'); return; }
     setCreating(true);
     try {
       const res = await axiosClient.post(ENDPOINTS.VOICE.CREATE, {
@@ -72,7 +98,7 @@ export default function VoiceChannelsScreen() {
         router.push(`/voice-room/${newRoom._id}?roomName=${encodeURIComponent(newRoom.name)}` as any);
       }
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Could not create room');
+      showError(err.response?.data?.message || 'Could not create room');
     } finally {
       setCreating(false);
     }
@@ -88,21 +114,21 @@ export default function VoiceChannelsScreen() {
     : liveRooms;
 
   return (
-    <View style={s.root}>
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+    <View style={[s.root, { backgroundColor: colors.bg }]}>
+      <StatusBar barStyle={colors.statusBar} backgroundColor="transparent" translucent />
       
       {/* Immersive Background */}
-      <LinearGradient colors={['#0f172a', '#020617']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={isDark ? ['#0f172a', '#020617'] : ['#f8fafc', '#e2e8f0']} style={StyleSheet.absoluteFill} />
       <View style={s.blob1} />
       <View style={s.blob2} />
       
       {/* Header */}
       <View style={s.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
-            <Ionicons name="chevron-back" size={24} color="#f8fafc" />
+          <TouchableOpacity onPress={() => router.back()} style={[s.iconBtn, { backgroundColor: colors.iconBg, borderColor: colors.cardBorder }]} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+            <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Voice Rooms</Text>
+          <Text style={[s.headerTitle, { color: colors.textPrimary }]}>Voice Rooms</Text>
         </View>
         <TouchableOpacity onPress={() => setShowCreateModal(true)}>
           <LinearGradient colors={['#3b82f6', '#8b5cf6']} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={s.startBtn}>
@@ -125,12 +151,12 @@ export default function VoiceChannelsScreen() {
           keyExtractor={(item, index) => item._id || item.id || `live-${index}`}
           ListEmptyComponent={() => (
             rooms.length === 0 ? (
-              <View style={s.glassEmptyState}>
-                <View style={s.emptyIconWrapper}>
+              <View style={[s.glassEmptyState, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+                <View style={[s.emptyIconWrapper, { backgroundColor: colors.iconBg, borderColor: colors.cardBorder }]}>
                   <Ionicons name="mic-off-outline" size={48} color="#8b5cf6" />
                 </View>
-                <Text style={s.emptyStateTitle}>It's quiet in here...</Text>
-                <Text style={s.emptyStateSub}>Be the first to start a conversation and invite your friends!</Text>
+                <Text style={[s.emptyStateTitle, { color: colors.textPrimary }]}>It's quiet in here...</Text>
+                <Text style={[s.emptyStateSub, { color: colors.textSecondary }]}>Be the first to start a conversation and invite your friends!</Text>
                 <TouchableOpacity style={s.emptyActionBtn} onPress={() => setShowCreateModal(true)}>
                   <Ionicons name="add" size={16} color="#ffffff" />
                   <Text style={s.emptyActionText}>Create Room</Text>
@@ -139,39 +165,39 @@ export default function VoiceChannelsScreen() {
             ) : null
           )}
           renderItem={({ item: room, index: i }) => (
-            <View style={[s.liveCardWrapper, { marginBottom: 16 }]}>
-              <BlurView intensity={20} tint="dark" style={s.liveCard}>
+            <View style={[s.liveCardWrapper, { marginBottom: 16, borderColor: colors.cardBorder, backgroundColor: colors.cardBg }]}>
+              <BlurView intensity={20} tint={isDark ? "dark" : "light"} style={s.liveCard}>
                 <View style={s.cardTopRow}>
                   <View style={s.liveBadgeRow}>
                     <View style={s.liveDot} />
                     <Text style={s.liveBadgeText}>LIVE NOW</Text>
                   </View>
                   <View style={s.listenerBadge}>
-                    <Ionicons name="headset" size={14} color="#94a3b8" />
-                    <Text style={s.listenerText}>{room.listenersCount || room.participants?.length || 0}</Text>
+                    <Ionicons name="headset" size={14} color={colors.textMuted} />
+                    <Text style={[s.listenerText, { color: colors.textMuted }]}>{room.listenersCount || room.participants?.length || 0}</Text>
                   </View>
                 </View>
 
-                <Text style={s.roomTitle} numberOfLines={2}>{room.name || room.title}</Text>
-                {room.description ? <Text style={s.roomDesc} numberOfLines={1}>{room.description}</Text> : null}
+                <Text style={[s.roomTitle, { color: colors.textPrimary }]} numberOfLines={2}>{room.name || room.title}</Text>
+                {room.description ? <Text style={[s.roomDesc, { color: colors.textSecondary }]} numberOfLines={1}>{room.description}</Text> : null}
 
                 <View style={s.speakerRow}>
                   <View style={s.avatars}>
-                    <View style={[s.avatar, s.avatarHost, { zIndex: 3 }]}>
+                    <View style={[s.avatar, s.avatarHost, { zIndex: 3, borderColor: colors.cardBg }]}>
                       <Text style={s.avatarText}>{(room.host?.username || 'H').charAt(0).toUpperCase()}</Text>
                     </View>
                     {(room.participants || []).slice(0, 3).map((p: any, idx: number) => (
-                      <View key={idx} style={[s.avatar, s.avatarParticipant, { zIndex: 2 - idx, marginLeft: -12 }]}>
+                      <View key={idx} style={[s.avatar, s.avatarParticipant, { zIndex: 2 - idx, marginLeft: -12, borderColor: colors.cardBg }]}>
                         <Text style={s.avatarText}>U</Text>
                       </View>
                     ))}
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.speakerText} numberOfLines={1}>
-                      <Text style={{ fontWeight: 'bold', color: '#f8fafc' }}>{room.host?.username || 'Host'}</Text> 
+                    <Text style={[s.speakerText, { color: colors.textSecondary }]} numberOfLines={1}>
+                      <Text style={{ fontWeight: 'bold', color: colors.textPrimary }}>{room.host?.username || 'Host'}</Text> 
                       {room.participants?.length ? ` +${room.participants.length}` : ''}
                     </Text>
-                    <Text style={s.speakerSub}>Speaking right now</Text>
+                    <Text style={[s.speakerSub, { color: colors.textMuted }]}>Speaking right now</Text>
                   </View>
                 </View>
 
@@ -196,65 +222,59 @@ export default function VoiceChannelsScreen() {
       )}
 
       {/* Modern Create Room Modal */}
-      <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
-        <BlurView intensity={40} tint="dark" style={s.modalOverlay}>
-          <View style={s.modalContainer}>
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>New Voice Room</Text>
-              <TouchableOpacity onPress={() => setShowCreateModal(false)} style={s.modalCloseBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
-                <Ionicons name="close" size={24} color="#94a3b8" />
-              </TouchableOpacity>
-            </View>
-            
-            <View style={s.inputGroup}>
-              <Text style={s.inputLabel}>ROOM TOPIC</Text>
-              <TextInput
-                style={s.inputField}
-                placeholder="What do you want to talk about?"
-                placeholderTextColor="#64748b"
-                value={createForm.name}
-                onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
-                autoFocus
-              />
-            </View>
+      <ModalWrapper
+        visible={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        title="New Voice Room"
+        position="bottom"
+      >
+        <View style={s.inputGroup}>
+          <Text style={s.inputLabel}>ROOM TOPIC</Text>
+          <TextInput
+            style={s.inputField}
+            placeholder="What do you want to talk about?"
+            placeholderTextColor="#64748b"
+            value={createForm.name}
+            onChangeText={v => setCreateForm(f => ({ ...f, name: v }))}
+            autoFocus
+          />
+        </View>
 
-            <View style={s.inputGroup}>
-              <Text style={s.inputLabel}>DESCRIPTION (OPTIONAL)</Text>
-              <TextInput
-                style={s.inputField}
-                placeholder="Add some context for your guests..."
-                placeholderTextColor="#64748b"
-                value={createForm.description}
-                onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
-              />
-            </View>
+        <View style={s.inputGroup}>
+          <Text style={s.inputLabel}>DESCRIPTION (OPTIONAL)</Text>
+          <TextInput
+            style={s.inputField}
+            placeholder="Add some context for your guests..."
+            placeholderTextColor="#64748b"
+            value={createForm.description}
+            onChangeText={v => setCreateForm(f => ({ ...f, description: v }))}
+          />
+        </View>
 
-            <View style={s.switchRow}>
-              <View>
-                <Text style={s.switchTitle}>Public Room</Text>
-                <Text style={s.switchDesc}>Anyone can see and join</Text>
-              </View>
-              <Switch
-                value={createForm.isPublic}
-                onValueChange={v => setCreateForm(f => ({ ...f, isPublic: v }))}
-                trackColor={{ true: '#8b5cf6', false: '#334155' }}
-                thumbColor="#fff"
-              />
-            </View>
-
-            <TouchableOpacity disabled={creating} onPress={handleCreateRoom}>
-              <LinearGradient colors={['#3b82f6', '#8b5cf6']} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={[s.submitBtn, creating && { opacity: 0.7 }]}>
-                {creating ? <ActivityIndicator color="#fff" /> : (
-                  <>
-                    <Ionicons name="mic" size={20} color="#fff" />
-                    <Text style={s.submitBtnText}>Start Talking</Text>
-                  </>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
+        <View style={s.switchRow}>
+          <View>
+            <Text style={s.switchTitle}>Public Room</Text>
+            <Text style={s.switchDesc}>Anyone can see and join</Text>
           </View>
-        </BlurView>
-      </Modal>
+          <Switch
+            value={createForm.isPublic}
+            onValueChange={v => setCreateForm(f => ({ ...f, isPublic: v }))}
+            trackColor={{ true: '#8b5cf6', false: '#334155' }}
+            thumbColor="#fff"
+          />
+        </View>
+
+        <TouchableOpacity disabled={creating} onPress={handleCreateRoom}>
+          <LinearGradient colors={['#3b82f6', '#8b5cf6']} start={{x: 0, y: 0}} end={{x: 1, y: 1}} style={[s.submitBtn, creating && { opacity: 0.7 }]}>
+            {creating ? <ActivityIndicator color="#fff" /> : (
+              <>
+                <Ionicons name="mic" size={20} color="#fff" />
+                <Text style={s.submitBtnText}>Start Talking</Text>
+              </>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      </ModalWrapper>
     </View>
   );
 }

@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, FlatList, TextInput, ActivityIndicator, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-// Using a standard public/demo API key for Giphy if not set in env
-const GIPHY_API_KEY = process.env.EXPO_PUBLIC_GIPHY_API_KEY || 'YOUR_GIPHY_API_KEY_HERE';
+// Using Giphy API Key (with production fallback key)
+const GIPHY_API_KEY = process.env.EXPO_PUBLIC_GIPHY_API_KEY || 'TQGbppydAfYeuVCezvgXsuKcnYk45L5Z';
 const GIPHY_API_URL = 'https://api.giphy.com/v1/gifs';
 
 interface GIFPickerModalProps {
@@ -64,10 +64,10 @@ export default function GIFPickerModal({ visible, onClose, onSelect }: GIFPicker
             </TouchableOpacity>
           </View>
 
-          {GIPHY_API_KEY === 'YOUR_GIPHY_API_KEY_HERE' ? (
+          {!GIPHY_API_KEY ? (
             <View style={{ padding: 20 }}>
               <Text style={{ color: '#ff4444', textAlign: 'center' }}>
-                Giphy API Key is missing. Please set EXPO_PUBLIC_GIPHY_API_KEY in your .env
+                Giphy API Key is missing.
               </Text>
             </View>
           ) : (

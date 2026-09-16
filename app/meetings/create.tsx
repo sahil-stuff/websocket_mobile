@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, SafeAreaView, ScrollView } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, SafeAreaView, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { useToast } from '../../src/context/ToastContext';
 
 export default function CreateMeetingScreen() {
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
@@ -17,7 +19,7 @@ export default function CreateMeetingScreen() {
   const [mode, setMode] = useState<'create' | 'join'>('create');
 
   const handleCreate = async () => {
-    if (!name.trim()) return Alert.alert('Error', 'Meeting name is required');
+    if (!name.trim()) return showError('Meeting name is required');
     setLoading(true);
     try {
       const res = await axiosClient.post(ENDPOINTS.MEETINGS.CREATE, {
@@ -31,28 +33,28 @@ export default function CreateMeetingScreen() {
         const meetingId = res.data.data.meeting._id;
         router.replace(`/meetings/room/${meetingId}`);
       } else {
-        Alert.alert('Error', res.data.message || 'Failed to create meeting');
+        showError(res.data.message || 'Failed to create meeting');
       }
     } catch (err: any) {
       console.error(err);
-      Alert.alert('Error', err.response?.data?.message || 'Network error');
+      showError(err.response?.data?.message || 'Network error');
     } finally {
       setLoading(false);
     }
   };
 
   const handleJoinByCode = async () => {
-    if (!joinCode.trim()) return Alert.alert('Error', 'Please enter a meeting code');
+    if (!joinCode.trim()) return showError('Please enter a meeting code');
     setLoading(true);
     try {
       const res = await axiosClient.get(ENDPOINTS.MEETINGS.BY_CODE(joinCode.trim().toUpperCase()));
       if (res.data.success) {
         router.replace(`/meetings/room/${res.data.data.meeting._id}`);
       } else {
-        Alert.alert('Error', res.data.message || 'Meeting not found');
+        showError(res.data.message || 'Meeting not found');
       }
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Invalid code');
+      showError(err.response?.data?.message || 'Invalid code');
     } finally {
       setLoading(false);
     }

@@ -14,6 +14,43 @@ export const fetchVoiceRooms = createAsyncThunk(
   }
 );
 
+// Bookmark thunks
+export const fetchVoiceChannelBookmarks = createAsyncThunk(
+  'voice/fetchBookmarks',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await axiosClient.get(ENDPOINTS.VOICE.BOOKMARKS);
+      return response.data.data || response.data || [];
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to fetch bookmarks');
+    }
+  }
+);
+
+export const addVoiceChannelBookmark = createAsyncThunk(
+  'voice/addBookmark',
+  async (channelId: string, { rejectWithValue }) => {
+    try {
+      const response = await axiosClient.post(ENDPOINTS.VOICE.BOOKMARK(channelId));
+      return response.data.data || response.data;
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to add bookmark');
+    }
+  }
+);
+
+export const removeVoiceChannelBookmark = createAsyncThunk(
+  'voice/removeBookmark',
+  async (channelId: string, { rejectWithValue }) => {
+    try {
+      await axiosClient.delete(ENDPOINTS.VOICE.BOOKMARK(channelId));
+      return channelId;
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to remove bookmark');
+    }
+  }
+);
+
 interface VoiceState {
   rooms: any[];
   currentRoom: any | null;
@@ -24,6 +61,9 @@ interface VoiceState {
   isScreenSharing: boolean;
   isLoading: boolean;
   error: string | null;
+  bookmarks: any[];
+  bookmarksLoading: boolean;
+  bookmarksError: string | null;
 }
 
 const initialState: VoiceState = {
@@ -36,6 +76,9 @@ const initialState: VoiceState = {
   isScreenSharing: false,
   isLoading: false,
   error: null,
+  bookmarks: [],
+  bookmarksLoading: false,
+  bookmarksError: null,
 };
 
 export const voiceSlice = createSlice({
@@ -105,6 +148,7 @@ export const voiceSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      // Fetch voice rooms
       .addCase(fetchVoiceRooms.pending, (state) => {
         state.isLoading = true;
         state.error = null;
@@ -116,6 +160,32 @@ export const voiceSlice = createSlice({
       .addCase(fetchVoiceRooms.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.payload as string;
+      })
+      // Fetch bookmarks
+      .addCase(fetchVoiceChannelBookmarks.pending, (state) => {
+        state.bookmarksLoading = true;
+        state.bookmarksError = null;
+      })
+      .addCase(fetchVoiceChannelBookmarks.fulfilled, (state, action) => {
+        state.bookmarksLoading = false;
+        state.bookmarks = Array.isArray(action.payload) ? action.payload : [];
+      })
+      .addCase(fetchVoiceChannelBookmarks.rejected, (state, action) => {
+        state.bookmarksLoading = false;
+        state.bookmarksError = action.payload as string;
+      })
+      // Add bookmark
+      .addCase(addVoiceChannelBookmark.fulfilled, (state, action) => {
+        // Optionally, you can add the new bookmark to the list if needed
+        // state.bookmarks.unshift(action.payload);
+      })
+      // Remove bookmark
+      .addCase(removeVoiceChannelBookmark.fulfilled, (state, action) => {
+        state.bookmarks = state.bookmarks.filter(b => b.channelId !== action.payload);
+      })
+      .addCase(removeVoiceChannelBookmark.rejected, (state, action) => {
+        // Error handled in the thunk, but we can set state if needed
+        // state.bookmarksError = action.payload as string;
       });
   },
 });

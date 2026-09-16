@@ -5,24 +5,36 @@ import * as Notifications from 'expo-notifications';
 import { axiosClient } from '../core/api/axiosClient';
 import { ENDPOINTS } from '../core/api/endpoints';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+try {
+  if (Notifications && typeof Notifications.setNotificationHandler === 'function') {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      }),
+    });
+  }
+} catch (err) {
+  console.log('Notification handler init skipped:', err);
+}
 
 export function usePushNotifications() {
   useEffect(() => {
-    registerForPushNotificationsAsync().then((token) => {
-      if (token) {
-        axiosClient.post(ENDPOINTS.USERS.PUSH_TOKEN, { token })
-          .catch((error) => console.error('Failed to register push token:', error));
-      }
-    });
+    try {
+      registerForPushNotificationsAsync().then((token) => {
+        if (token) {
+          axiosClient.post(ENDPOINTS.USERS.PUSH_TOKEN, { token })
+            .catch((error) => console.error('Failed to register push token:', error));
+        }
+      }).catch((err) => console.log('Push notification error:', err));
+    } catch (err) {
+      console.log('Push notification hook error:', err);
+    }
   }, []);
 }
+
+export default usePushNotifications;
 
 async function registerForPushNotificationsAsync() {
   let token;

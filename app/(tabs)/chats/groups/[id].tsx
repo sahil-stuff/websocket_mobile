@@ -23,19 +23,28 @@ import { socketClient } from '../../../../src/core/socket/socketClient';
 import { axiosClient } from '../../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../../src/core/api/endpoints';
 import MessageActionMenu from '../../../../src/components/chat/MessageActionMenu';
+import { useToast } from '../../../../src/context/ToastContext';
+import { useAlert } from '../../../../src/context/AlertContext';
+
+const EMPTY_MESSAGES: any[] = [];
+const EMPTY_TYPING: any[] = [];
 
 export default function GroupChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
+  const { showSuccess, showError, showInfo } = useToast();
+  const { showConfirm } = useAlert();
   const flatListRef = useRef<FlatList>(null);
   const inputRef = useRef<TextInput>(null);
   const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentUser = useSelector((s: RootState) => s.auth.user);
   const group = useSelector((s: RootState) => s.groups.currentGroup);
-  const messages = useSelector((s: RootState) => s.groups.messages[id] || []);
-  const typingUsers = useSelector((s: RootState) => s.groups.typingUsers[id] || []);
+  const rawMessages = useSelector((s: RootState) => s.groups.messages[id]);
+  const messages = rawMessages || EMPTY_MESSAGES;
+  const rawTyping = useSelector((s: RootState) => s.groups.typingUsers[id]);
+  const typingUsers = rawTyping || EMPTY_TYPING;
 
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
@@ -107,7 +116,7 @@ export default function GroupChatScreen() {
     try {
       await dispatch(sendGroupMessage({ groupId: id, content: text, replyTo: replyToId })).unwrap();
     } catch (e: any) {
-      Alert.alert('Error', e || 'Failed to send message');
+      showError(e || 'Failed to send message');
       setInputText(text);
     } finally {
       setSending(false);
@@ -130,7 +139,7 @@ export default function GroupChatScreen() {
 
     if (action === 'copy') {
       await Clipboard.setStringAsync(msg.content || '');
-      Alert.alert('Copied', 'Message copied to clipboard');
+      showSuccess('Message copied to clipboard');
       return;
     }
 
@@ -141,7 +150,7 @@ export default function GroupChatScreen() {
         const reactions = res.data?.data?.reactions || res.data?.reactions || [];
         dispatch(groupMessageReaction({ groupId: id, messageId: msg._id, reactions }));
       } catch {
-        Alert.alert('Error', 'Failed to react to message');
+        showError('Failed to react to message');
       }
       return;
     }
@@ -151,7 +160,7 @@ export default function GroupChatScreen() {
         await axiosClient.delete(`${ENDPOINTS.GROUPS.DELETE_MESSAGE(id, msg._id)}?deleteFor=me`);
         dispatch(groupMessageDeleted({ groupId: id, messageId: msg._id }));
       } catch {
-        Alert.alert('Error', 'Failed to delete message');
+        showError('Failed to delete message');
       }
       return;
     }
@@ -161,20 +170,20 @@ export default function GroupChatScreen() {
         await axiosClient.delete(ENDPOINTS.GROUPS.DELETE_MESSAGE(id, msg._id));
         dispatch(groupMessageDeleted({ groupId: id, messageId: msg._id }));
       } catch {
-        Alert.alert('Error', 'Failed to delete message for everyone');
+        showError('Failed to delete message for everyone');
       }
       return;
     }
 
     if (action === 'forward') {
-      Alert.alert('Forward', 'Forwarding coming soon.');
+      showInfo('Forwarding coming soon.');
       return;
     }
 
     if (action === 'star') {
       try {
         await axiosClient.post(`/messages/${msg._id}/star`);
-        Alert.alert('Starred', 'Message starred.');
+        showSuccess('Message starred.');
       } catch {
         // ignore
       }
@@ -182,20 +191,21 @@ export default function GroupChatScreen() {
     }
 
     if (action === 'clear_chat') {
-      Alert.alert('Clear Chat', 'This will clear the chat for you only.', [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Clear', style: 'destructive',
-          onPress: async () => {
-            try {
-              await axiosClient.delete(`/groups/${id}/messages/clear`);
-              dispatch(fetchGroupMessages(id));
-            } catch {
-              Alert.alert('Error', 'Failed to clear chat');
-            }
-          },
+      showConfirm({
+        title: 'Clear Chat',
+        message: 'This will clear the chat for you only.',
+        confirmText: 'Clear',
+        isDestructive: true,
+        onConfirm: async () => {
+          try {
+            await axiosClient.delete(`/groups/${id}/messages/clear`);
+            dispatch(fetchGroupMessages(id));
+            showSuccess('Chat cleared successfully.');
+          } catch {
+            showError('Failed to clear chat');
+          }
         },
-      ]);
+      });
     }
   };
 

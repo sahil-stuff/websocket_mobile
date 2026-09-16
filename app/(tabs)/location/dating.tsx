@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, Animated, Easing, Switch, Alert, TouchableOpacity,
+  View, Text, StyleSheet, Animated, Easing, Switch, TouchableOpacity,
   FlatList, ActivityIndicator, Modal, TextInput, ScrollView
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { datingApi } from '../../../src/services/datingApi';
 import { socketClient } from '../../../src/core/socket/socketClient';
+import ModalWrapper from '../../../src/components/ui/ModalWrapper';
+import { useToast } from '../../../src/context/ToastContext';
 
 interface DatingProfile {
   _id: string;
@@ -21,8 +23,9 @@ interface DatingProfile {
   location?: { coordinates: [number, number] };
 }
 
-export default function DatingSubServiceScreen() {
+export default function DatingRadarScreen() {
   const router = useRouter();
+  const { showSuccess, showError, showInfo } = useToast();
   const [incognito, setIncognito] = useState(false);
   const [profiles, setProfiles] = useState<DatingProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,7 +58,7 @@ export default function DatingSubServiceScreen() {
     loadOwnProfile();
 
     const handleMatch = (data: any) => {
-      Alert.alert("It's a Match! 🎉", "You have a new connection!");
+      showSuccess("It's a Match! 🎉 You have a new connection!");
     };
     socketClient.getSocket()?.on('dating:match', handleMatch);
 
@@ -99,7 +102,7 @@ export default function DatingSubServiceScreen() {
 
   const handleSaveProfile = async () => {
     if (!profileForm.displayName.trim()) {
-      Alert.alert('Validation Error', 'Please enter your Display Name.');
+      showError('Please enter your Display Name.');
       return;
     }
     setSavingProfile(true);
@@ -119,12 +122,12 @@ export default function DatingSubServiceScreen() {
         await datingApi.createProfile(payload);
       }
 
-      Alert.alert('Success 🎉', 'Your Dating Profile is updated!');
+      showSuccess('Your Dating Profile is updated! 🎉');
       setShowProfileModal(false);
       loadDiscoveryFeed();
     } catch (err: any) {
       console.error(err);
-      Alert.alert('Error', err?.response?.data?.message || 'Failed to save profile');
+      showError(err?.response?.data?.message || 'Failed to save profile');
     } finally {
       setSavingProfile(false);
     }
@@ -136,7 +139,7 @@ export default function DatingSubServiceScreen() {
       await datingApi.updatePrivacy({ incognitoMode: val });
     } catch (error) {
       console.error('Failed to update privacy:', error);
-      Alert.alert('Error', 'Failed to update privacy mode');
+      showError('Failed to update privacy mode');
       setIncognito(!val);
     }
   };
@@ -144,11 +147,11 @@ export default function DatingSubServiceScreen() {
   const handleLike = async (profileId: string) => {
     try {
       const res = await datingApi.swipe(profileId, 'like');
-      if (res.matched) Alert.alert("It's a Match! 🎉", "You have a new connection!");
+      if (res.matched) showSuccess("It's a Match! 🎉 You have a new connection!");
       setProfiles(prev => prev.filter(p => p._id !== profileId));
     } catch (error) {
       console.error('Failed to like:', error);
-      Alert.alert('Error', 'Failed to like profile');
+      showError('Failed to like profile');
     }
   };
 
@@ -164,10 +167,11 @@ export default function DatingSubServiceScreen() {
   const handleSuperLike = async (profileId: string) => {
     try {
       const res = await datingApi.swipe(profileId, 'superlike');
-      if (res.matched) Alert.alert("It's a Match! 🎉", "Super Like matched!");
+      if (res.matched) showSuccess("It's a Match! 🎉 Super Like matched!");
       setProfiles(prev => prev.filter(p => p._id !== profileId));
     } catch (error) {
       console.error('Failed to super like:', error);
+      showError('Failed to super like profile');
     }
   };
 
@@ -280,89 +284,78 @@ export default function DatingSubServiceScreen() {
       )}
 
       {/* Dating Profile Setup Modal */}
-      <Modal visible={showProfileModal} animationType="slide" transparent onRequestClose={() => setShowProfileModal(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>💕 My Dating Profile</Text>
-              <TouchableOpacity onPress={() => setShowProfileModal(false)}>
-                <MaterialIcons name="close" size={24} color="#94a3b8" />
-              </TouchableOpacity>
+      <ModalWrapper visible={showProfileModal} title="💕 My Dating Profile" onClose={() => setShowProfileModal(false)} maxModalHeight="85%">
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <Text style={styles.fieldLabel}>Display Name *</Text>
+          <TextInput
+            value={profileForm.displayName}
+            onChangeText={v => setProfileForm({ ...profileForm, displayName: v })}
+            placeholder="e.g. Alex"
+            placeholderTextColor="#475569"
+            style={styles.input}
+          />
+
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>Age *</Text>
+              <TextInput
+                value={profileForm.age}
+                onChangeText={v => setProfileForm({ ...profileForm, age: v })}
+                placeholder="25"
+                keyboardType="number-pad"
+                placeholderTextColor="#475569"
+                style={styles.input}
+              />
             </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.fieldLabel}>Display Name *</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>Gender</Text>
               <TextInput
-                value={profileForm.displayName}
-                onChangeText={v => setProfileForm({ ...profileForm, displayName: v })}
-                placeholder="e.g. Alex"
+                value={profileForm.gender}
+                onChangeText={v => setProfileForm({ ...profileForm, gender: v })}
+                placeholder="male/female/other"
                 placeholderTextColor="#475569"
                 style={styles.input}
               />
-
-              <View style={{ flexDirection: 'row', gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Age *</Text>
-                  <TextInput
-                    value={profileForm.age}
-                    onChangeText={v => setProfileForm({ ...profileForm, age: v })}
-                    placeholder="25"
-                    keyboardType="number-pad"
-                    placeholderTextColor="#475569"
-                    style={styles.input}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Gender</Text>
-                  <TextInput
-                    value={profileForm.gender}
-                    onChangeText={v => setProfileForm({ ...profileForm, gender: v })}
-                    placeholder="male/female/other"
-                    placeholderTextColor="#475569"
-                    style={styles.input}
-                  />
-                </View>
-              </View>
-
-              <Text style={styles.fieldLabel}>Profession</Text>
-              <TextInput
-                value={profileForm.profession}
-                onChangeText={v => setProfileForm({ ...profileForm, profession: v })}
-                placeholder="e.g. Software Engineer"
-                placeholderTextColor="#475569"
-                style={styles.input}
-              />
-
-              <Text style={styles.fieldLabel}>Bio</Text>
-              <TextInput
-                value={profileForm.bio}
-                onChangeText={v => setProfileForm({ ...profileForm, bio: v })}
-                placeholder="Tell potential matches about yourself..."
-                placeholderTextColor="#475569"
-                style={[styles.input, { height: 80, textAlignVertical: 'top' }]}
-                multiline
-              />
-
-              <Text style={styles.fieldLabel}>Interests (comma separated)</Text>
-              <TextInput
-                value={profileForm.interests}
-                onChangeText={v => setProfileForm({ ...profileForm, interests: v })}
-                placeholder="e.g. Music, Travel, Fitness, Movies"
-                placeholderTextColor="#475569"
-                style={styles.input}
-              />
-
-              <TouchableOpacity style={styles.saveProfileBtn} onPress={handleSaveProfile} disabled={savingProfile}>
-                {savingProfile ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={styles.saveProfileBtnText}>Save Profile & Discover Matches</Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
+            </View>
           </View>
-        </View>
-      </Modal>
+
+          <Text style={styles.fieldLabel}>Profession</Text>
+          <TextInput
+            value={profileForm.profession}
+            onChangeText={v => setProfileForm({ ...profileForm, profession: v })}
+            placeholder="e.g. Software Engineer"
+            placeholderTextColor="#475569"
+            style={styles.input}
+          />
+
+          <Text style={styles.fieldLabel}>Bio</Text>
+          <TextInput
+            value={profileForm.bio}
+            onChangeText={v => setProfileForm({ ...profileForm, bio: v })}
+            placeholder="Tell potential matches about yourself..."
+            placeholderTextColor="#475569"
+            style={[styles.input, { height: 80, textAlignVertical: 'top' }]}
+            multiline
+          />
+
+          <Text style={styles.fieldLabel}>Interests (comma separated)</Text>
+          <TextInput
+            value={profileForm.interests}
+            onChangeText={v => setProfileForm({ ...profileForm, interests: v })}
+            placeholder="e.g. Music, Travel, Fitness, Movies"
+            placeholderTextColor="#475569"
+            style={styles.input}
+          />
+
+          <TouchableOpacity style={styles.saveProfileBtn} onPress={handleSaveProfile} disabled={savingProfile}>
+            {savingProfile ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Text style={styles.saveProfileBtnText}>Save Profile & Discover Matches</Text>
+            )}
+          </TouchableOpacity>
+        </ScrollView>
+      </ModalWrapper>
     </View>
   );
 }

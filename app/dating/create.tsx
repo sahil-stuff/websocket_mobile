@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { theme } from '../../src/theme/tokens';
 import { datingApi } from '../../src/services/datingApi';
+import { useToast } from '../../src/context/ToastContext';
 
 export default function DatingProfileCreateScreen() {
   const router = useRouter();
+  const { showInfo, showError } = useToast();
 
   const [step, setStep] = useState(1);
   const [displayName, setDisplayName] = useState('Shahid Beka');
@@ -57,7 +59,7 @@ export default function DatingProfileCreateScreen() {
           <Text style={styles.cardSubtitle}>Tell us about yourself</Text>
 
           {/* Import Main Profile Button */}
-          <TouchableOpacity style={styles.importBtn} onPress={() => Alert.alert('Imported', 'Profile data synced')}>
+          <TouchableOpacity style={styles.importBtn} onPress={() => showInfo('Profile data synced')}>
             <Text style={styles.importBtnText}>📥 Import from Main Profile</Text>
           </TouchableOpacity>
 
@@ -118,7 +120,7 @@ export default function DatingProfileCreateScreen() {
                 router.push('/(tabs)/location/dating' as any);
               } catch(e: any) {
                 console.warn(e);
-                Alert.alert('Error', e.response?.data?.message || e.message || 'Failed to create profile');
+                showError(e.response?.data?.message || e.message || 'Failed to create profile');
               }
             }}
             style={styles.primaryBtn}

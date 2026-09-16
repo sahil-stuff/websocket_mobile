@@ -8,8 +8,11 @@ import { ENDPOINTS } from '../../src/core/api/endpoints';
 const MEETING_TYPES = ['meeting', 'webinar', 'class', 'event'] as const;
 type MeetingType = typeof MEETING_TYPES[number];
 
+import { useToast } from '../../src/context/ToastContext';
+
 export default function ScheduleMeetingScreen() {
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -21,8 +24,8 @@ export default function ScheduleMeetingScreen() {
   const [time, setTime] = useState('');
 
   const handleSchedule = async () => {
-    if (!name.trim()) return Alert.alert('Error', 'Meeting name is required');
-    if (!date.trim() || !time.trim()) return Alert.alert('Error', 'Please enter date and time');
+    if (!name.trim()) return showError('Meeting name is required');
+    if (!date.trim() || !time.trim()) return showError('Please enter date and time');
     setLoading(true);
     try {
       const scheduledAt = new Date(`${date}T${time}`).toISOString();
@@ -35,14 +38,13 @@ export default function ScheduleMeetingScreen() {
         scheduledAt,
       });
       if (res.data.success) {
-        Alert.alert('Scheduled!', `"${name}" is scheduled for ${date} at ${time}.`, [
-          { text: 'OK', onPress: () => router.back() }
-        ]);
+        showSuccess(`"${name}" scheduled for ${date} at ${time}.`);
+        router.back();
       } else {
-        Alert.alert('Error', res.data.message || 'Failed to schedule');
+        showError(res.data.message || 'Failed to schedule');
       }
     } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.message || 'Network error');
+      showError(err.response?.data?.message || 'Network error');
     } finally {
       setLoading(false);
     }

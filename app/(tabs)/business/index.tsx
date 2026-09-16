@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView, Image, Alert,
+  View, Text, TextInput, TouchableOpacity, ScrollView, Image,
   StyleSheet, Platform, StatusBar, ActivityIndicator
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { businessesApi } from '../../../src/services/locationApi';
+import { useToast } from '../../../src/context/ToastContext';
 
 export default function BusinessDiscoverScreen() {
   const router = useRouter();
+  const { showSuccess, showError, showInfo } = useToast();
   const [businesses, setBusinesses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -19,7 +21,7 @@ export default function BusinessDiscoverScreen() {
       })
       .catch((err) => {
         console.error('Error fetching businesses', err);
-        Alert.alert('Error', 'Could not fetch businesses');
+        showError('Could not fetch businesses');
         setBusinesses([]);
       })
       .finally(() => setLoading(false));
@@ -37,7 +39,7 @@ export default function BusinessDiscoverScreen() {
           </TouchableOpacity>
           <Text style={s.headerTitle}>Business</Text>
         </View>
-        <TouchableOpacity style={s.iconBtn} onPress={() => Alert.alert('Coming Soon', 'Business features coming soon')}>
+        <TouchableOpacity style={s.iconBtn} onPress={() => showInfo('Business features coming soon')}>
           <MaterialIcons name="add-business" size={20} color="#0ea5e9" />
         </TouchableOpacity>
       </View>
@@ -85,7 +87,7 @@ export default function BusinessDiscoverScreen() {
           <View style={s.featuredBadge}>
             <Text style={s.featuredText}>FEATURED</Text>
           </View>
-          <TouchableOpacity style={s.favBtn} onPress={() => Alert.alert('Saved', 'Added to saved businesses')}>
+          <TouchableOpacity style={s.favBtn} onPress={() => showSuccess('Added to saved businesses')}>
             <MaterialIcons name="favorite-border" size={16} color="#ffffff" />
           </TouchableOpacity>
           
