@@ -13,12 +13,7 @@ import LocationTag from '../../src/components/stories/LocationTag';
 const { width, height } = Dimensions.get('window');
 const STORY_DURATION = 5000;
 
-const getMediaUrl = (url: string) => {
-  if (!url) return '';
-  if (url.startsWith('http')) return url;
-  if (url.startsWith('/')) return `${SOCKET_SERVER_URL}${url}`;
-  return `${SOCKET_SERVER_URL}/${url}`;
-};
+import { getMediaUrl } from '../../src/utils/mediaUtils';
 
 export default function StoryViewerScreen() {
   const router = useRouter();

@@ -13,6 +13,59 @@ export function registerIncomingCallListener(
 }
 
 /**
+  * Binds all call, chat, presence, and notification socket listeners to a socket instance
+  */
+export function bindSocketListeners(socket: any, store?: Store): void {
+  if (!socket) return;
+
+  // Re-bind call listeners to ensure incoming calls trigger UI modals
+  socket.off('call:incoming');
+  socket.off('call:ring');
+  socket.off('call:ended');
+  socket.off('call:rejected');
+  socket.off('group:call:incoming');
+
+  socket.on('call:incoming', (data: any) => {
+    console.log('[SocketEventBus] call:incoming received:', data);
+    if (incomingCallListener) incomingCallListener(data);
+    if (store) store.dispatch({ type: 'calls/incomingCall', payload: data });
+  });
+
+  socket.on('call:ring', (data: any) => {
+    console.log('[SocketEventBus] call:ring received:', data);
+    if (incomingCallListener) incomingCallListener(data);
+    if (store) store.dispatch({ type: 'calls/callRing', payload: data });
+  });
+
+  socket.on('call:rejected', (data: any) => {
+    if (callEndedListener) callEndedListener();
+    if (store) store.dispatch({ type: 'calls/callRejected', payload: data });
+  });
+
+  socket.on('call:ended', (data: any) => {
+    if (callEndedListener) callEndedListener();
+    if (store) store.dispatch({ type: 'calls/callEnded', payload: data });
+  });
+
+  socket.on('group:call:incoming', (data: any) => {
+    console.log('[SocketEventBus] group:call:incoming received:', data);
+    if (incomingCallListener) {
+      incomingCallListener({
+        callId: data.callId,
+        callerId: data.callerId,
+        callerName: data.callerName,
+        callerAvatar: data.callerAvatar,
+        callType: data.callType || 'audio',
+        groupId: data.groupId,
+        groupName: data.groupName || 'Group Call',
+        isGroup: true,
+      });
+    }
+    if (store) store.dispatch({ type: 'groups/callIncoming', payload: data });
+  });
+}
+
+/**
  * Maps raw Socket.io events to Redux Store dispatch actions
  */
 export function registerSocketEventBus(store: Store): void {
@@ -21,6 +74,7 @@ export function registerSocketEventBus(store: Store): void {
     console.warn('[SocketEventBus] Socket instance unavailable for event registration.');
     return;
   }
+  bindSocketListeners(socket, store);
 
   // Register event bus handlers without wiping custom component listeners
 

@@ -231,8 +231,7 @@ export default function ProfileScreen() {
       if (!result.canceled && result.assets && result.assets.length > 0) {
         setIsUploadingAvatar(true);
         const uri = result.assets[0].uri;
-        const response = await uploadMedia(uri);
-        const fileUrl = response.fileUrl || response.url || response.filePath || response; 
+        const fileUrl = response?.data?.url || response?.fileUrl || response?.url || response?.filePath || (typeof response === 'string' ? response : ''); 
         setEditAvatarUrl(fileUrl);
       }
     } catch (error) {

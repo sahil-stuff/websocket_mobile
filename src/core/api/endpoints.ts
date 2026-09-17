@@ -32,6 +32,12 @@ const RENDER_API_URL = 'https://websocket-chat-app-x7xr.onrender.com/api';
 const RENDER_SOCKET_URL = 'https://websocket-chat-app-x7xr.onrender.com';
 
 export const getApiBaseUrl = (): string => {
+  // 1. Explicit environment variable override
+  const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+  if (envUrl) {
+    return envUrl;
+  }
+
   // Only check window.location when running on Web platform
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location) {
     const { hostname } = window.location;
@@ -42,46 +48,24 @@ export const getApiBaseUrl = (): string => {
   }
 
   const devIp = getDevServerIp();
-
-  // 1. Explicit environment variable override
-  const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
-  if (envUrl) {
-    if (Platform.OS === 'android' && (envUrl.includes('localhost') || envUrl.includes('127.0.0.1') || envUrl.includes('10.0.2.2'))) {
-      if (devIp) {
-        return envUrl.replace(/localhost|127\.0\.0\.1|10\.0\.2\.2/, devIp);
-      }
-      return 'http://10.0.2.2:4000/api';
-    }
-    return envUrl;
+  if (devIp) {
+    return `http://${devIp}:4000/api`;
   }
 
-  // 2. In development mode:
-  if (__DEV__) {
-    if (devIp) {
-      return `http://${devIp}:4000/api`;
-    }
-    if (Platform.OS === 'android') {
-      return 'http://10.0.2.2:4000/api';
-    }
-    return 'http://localhost:4000/api';
-  }
-
-  // 3. Fallback for standalone production build
-  const configExtraUrl = extra.apiBaseUrl;
-  if (configExtraUrl) {
-    if (Platform.OS === 'android' && (configExtraUrl.includes('localhost') || configExtraUrl.includes('127.0.0.1') || configExtraUrl.includes('10.0.2.2'))) {
-      if (devIp) {
-        return configExtraUrl.replace(/localhost|127\.0\.0\.1|10\.0\.2\.2/, devIp);
-      }
-      return 'http://10.0.2.2:4000/api';
-    }
-    return configExtraUrl;
+  // Android (physical via adb reverse or emulator 10.0.2.2) default to local dev server port 4000
+  if (Platform.OS === 'android') {
+    return isAndroidEmulator ? 'http://10.0.2.2:4000/api' : 'http://localhost:4000/api';
   }
 
   return RENDER_API_URL;
 };
 
 export const getSocketServerUrl = (): string => {
+  const envUrl = process.env.EXPO_PUBLIC_SOCKET_SERVER_URL;
+  if (envUrl) {
+    return envUrl;
+  }
+
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location) {
     const { hostname } = window.location;
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
@@ -91,37 +75,12 @@ export const getSocketServerUrl = (): string => {
   }
 
   const devIp = getDevServerIp();
-
-  const envUrl = process.env.EXPO_PUBLIC_SOCKET_SERVER_URL;
-  if (envUrl) {
-    if (Platform.OS === 'android' && (envUrl.includes('localhost') || envUrl.includes('127.0.0.1') || envUrl.includes('10.0.2.2'))) {
-      if (devIp) {
-        return envUrl.replace(/localhost|127\.0\.0\.1|10\.0\.2\.2/, devIp);
-      }
-      return 'http://10.0.2.2:4000';
-    }
-    return envUrl;
+  if (devIp) {
+    return `http://${devIp}:4000`;
   }
 
-  if (__DEV__) {
-    if (devIp) {
-      return `http://${devIp}:4000`;
-    }
-    if (Platform.OS === 'android') {
-      return 'http://10.0.2.2:4000';
-    }
-    return 'http://localhost:4000';
-  }
-
-  const configExtraUrl = extra.socketServerUrl;
-  if (configExtraUrl) {
-    if (Platform.OS === 'android' && (configExtraUrl.includes('localhost') || configExtraUrl.includes('127.0.0.1') || configExtraUrl.includes('10.0.2.2'))) {
-      if (devIp) {
-        return configExtraUrl.replace(/localhost|127\.0\.0\.1|10\.0\.2\.2/, devIp);
-      }
-      return 'http://10.0.2.2:4000';
-    }
-    return configExtraUrl;
+  if (Platform.OS === 'android') {
+    return isAndroidEmulator ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
   }
 
   return RENDER_SOCKET_URL;

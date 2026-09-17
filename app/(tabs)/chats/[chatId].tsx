@@ -13,7 +13,7 @@ import { axiosClient } from '../../../src/core/api/axiosClient';
 import { socketClient } from '../../../src/core/socket/socketClient';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
-import { uploadMedia } from '../../../src/core/api/uploadMedia';
+import { getMediaUrl } from '../../../src/utils/mediaUtils';
 import { useTheme } from '../../../src/hooks/useTheme';
 import { useToast } from '../../../src/context/ToastContext';
 
@@ -85,9 +85,7 @@ export default function DirectChatWindowScreen() {
   };
 
   const getFullAvatarUrl = (path: string) => {
-    if (!path) return null;
-    if (path.startsWith('http')) return path;
-    return `${SOCKET_SERVER_URL}/${path}`;
+    return getMediaUrl(path);
   };
 
   const messages = messagesByChat[chatId as string] || [];
@@ -196,7 +194,7 @@ export default function DirectChatWindowScreen() {
         const response = await uploadMedia(uri);
         
         // Handle varying backend response structures
-        const fileUrl = response.fileUrl || response.url || response.filePath || response; 
+        const fileUrl = response?.data?.url || response?.fileUrl || response?.url || response?.filePath || (typeof response === 'string' ? response : ''); 
         
         dispatch(sendMessage({ 
           chatId: chatId as string, 

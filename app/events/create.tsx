@@ -42,18 +42,27 @@ export default function CreateEventScreen() {
     }
     try {
       setLoading(true);
+      const startIso = new Date(`${date}T${time || '00:00'}`).toISOString();
+      const endIso = new Date(new Date(startIso).getTime() + (parseInt(duration) || 120) * 60 * 1000).toISOString();
       await eventsApi.create({
         title,
         description,
-        category,
-        date: new Date(`${date}T${time || '00:00'}`).toISOString(),
-        duration: parseInt(duration) || 0,
+        category: category ? category.toLowerCase() : 'social',
+        startDate: startIso,
+        endDate: endIso,
+        date: startIso,
+        duration: parseInt(duration) || 120,
+        venue: venue || address,
+        address: address,
         location: {
           name: venue,
           address: address,
+          latitude: 28.6139,
+          longitude: 77.2090,
         },
-        capacity: parseInt(capacity) || null,
-        price: isFree ? 0 : parseFloat(price) || 0,
+        capacity: parseInt(capacity) || undefined,
+        isFree,
+        ticketPrice: isFree ? 0 : parseFloat(price) || 0,
       });
       showSuccess('Event created successfully!');
       router.back();

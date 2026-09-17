@@ -3,11 +3,11 @@ import { View, Text, StyleSheet, FlatList, ActivityIndicator, Image, TouchableOp
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchFeed } from '../../features/post/postSlice';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
-import { SOCKET_SERVER_URL } from '../../core/api/endpoints';
-import CreatePostModal from './CreatePostModal';
-import CommentsModal from '../post/CommentsModal';
-
+import { Video, ResizeMode } from 'expo-av';
+import { getMediaUrl } from '../../utils/mediaUtils';
 import { useTheme } from '../../hooks/useTheme';
+import CreatePostModal from './CreatePostModal';
+import CommentsModal from './CommentsModal';
 
 const { width } = Dimensions.get('window');
 
@@ -35,51 +35,79 @@ export default function PostsScreen() {
     setRefreshing(false);
   };
 
-  const getFullUrl = (path: string) => {
-    if (!path) return '';
-    if (path.startsWith('http')) return path;
-    return `${SOCKET_SERVER_URL}/${path}`;
-  };
+  const renderPost = ({ item }: { item: any }) => {
+    const avatarUri = getMediaUrl(item.author?.avatar?.url || item.author?.avatar) || 'https://api.dicebear.com/7.x/avataaars/svg?seed=fallback';
+    const mediaList = item.media && item.media.length > 0 
+      ? item.media 
+      : (item.mediaUrl ? [{ url: item.mediaUrl, type: item.mediaType || (item.mediaUrl.match(/\.(mp4|mov|webm|avi)$/i) ? 'video' : 'image') }] : []);
 
-  const renderPost = ({ item }: { item: any }) => (
-    <View style={[styles.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-      <View style={styles.postHeader}>
-        <View style={styles.userInfo}>
-          <Image 
-            source={{ uri: getFullUrl(item.author?.avatar) || 'https://api.dicebear.com/7.x/avataaars/svg?seed=fallback' }} 
-            style={[styles.avatar, { backgroundColor: colors.subCardBg }]} 
-          />
-          <View>
-            <Text style={[styles.userName, { color: colors.textPrimary }]}>{item.author?.name || 'Unknown'}</Text>
-            <Text style={[styles.timeAgo, { color: colors.textMuted }]}>{new Date(item.createdAt).toLocaleDateString()}</Text>
+    return (
+      <View style={[styles.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+        <View style={styles.postHeader}>
+          <View style={styles.userInfo}>
+            <Image 
+              source={{ uri: avatarUri }} 
+              style={[styles.avatar, { backgroundColor: colors.subCardBg }]} 
+            />
+            <View>
+              <Text style={[styles.userName, { color: colors.textPrimary }]}>{item.author?.name || 'Unknown'}</Text>
+              <Text style={[styles.timeAgo, { color: colors.textMuted }]}>{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</Text>
+            </View>
           </View>
+          <TouchableOpacity>
+            <Feather name="more-horizontal" size={20} color={colors.textMuted} />
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity>
-          <Feather name="more-horizontal" size={20} color={colors.textMuted} />
-        </TouchableOpacity>
-      </View>
-      
-      {item.content ? <Text style={[styles.content, { color: colors.textSecondary }]}>{item.content}</Text> : null}
-      
-      {item.mediaUrl && (
-        <Image source={{ uri: getFullUrl(item.mediaUrl) }} style={styles.mediaImage} />
-      )}
+        
+        {item.content ? <Text style={[styles.content, { color: colors.textSecondary }]}>{item.content}</Text> : null}
+        
+        {mediaList.length > 0 && (
+          <View style={{ marginBottom: 12, borderRadius: 12, overflow: 'hidden', gap: 8 }}>
+            {mediaList.map((m: any, idx: number) => {
+              const src = getMediaUrl(m.url || m);
+              const isVideo = m.type === 'video' || (typeof m.url === 'string' && m.url.match(/\.(mp4|mov|webm|avi|mkv)$/i));
 
-      <View style={[styles.actions, { borderTopColor: colors.rowBorder }]}>
-        <TouchableOpacity style={styles.actionBtn}>
-          <Feather name="heart" size={20} color={colors.textMuted} />
-          <Text style={[styles.actionText, { color: colors.textSecondary }]}>{item.likes?.length || 0}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.actionBtn} onPress={() => openComments(item._id || item.id)}>
-          <Feather name="message-circle" size={20} color={colors.textMuted} />
-          <Text style={[styles.actionText, { color: colors.textSecondary }]}>{item.comments?.length || 0}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.actionBtn}>
-          <Feather name="share-2" size={20} color={colors.textMuted} />
-        </TouchableOpacity>
+              if (isVideo) {
+                return (
+                  <View key={idx} style={{ width: width - 64, height: 250, backgroundColor: '#000', borderRadius: 12, overflow: 'hidden' }}>
+                    <Video
+                      source={{ uri: src }}
+                      style={{ width: '100%', height: '100%' }}
+                      useNativeControls
+                      resizeMode={ResizeMode.CONTAIN}
+                      isLooping
+                    />
+                  </View>
+                );
+              } else {
+                return (
+                  <Image 
+                    key={idx} 
+                    source={{ uri: src }} 
+                    style={styles.mediaImage} 
+                  />
+                );
+              }
+            })}
+          </View>
+        )}
+
+        <View style={[styles.actions, { borderTopColor: colors.rowBorder }]}>
+          <TouchableOpacity style={styles.actionBtn}>
+            <Feather name="heart" size={20} color={colors.textMuted} />
+            <Text style={[styles.actionText, { color: colors.textSecondary }]}>{item.likes?.length || 0}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.actionBtn} onPress={() => openComments(item._id || item.id)}>
+            <Feather name="message-circle" size={20} color={colors.textMuted} />
+            <Text style={[styles.actionText, { color: colors.textSecondary }]}>{item.comments?.length || 0}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.actionBtn}>
+            <Feather name="share-2" size={20} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>

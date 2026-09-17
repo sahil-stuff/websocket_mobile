@@ -21,20 +21,8 @@ import { useTheme } from '../../src/hooks/useTheme';
 import { useToast } from '../../src/context/ToastContext';
 import { ModalWrapper } from '../../src/components/ui/ModalWrapper';
 
-const getMediaUrl = (url: string) => {
-  if (!url) return '';
-  let resolved = url;
-  if (!resolved.startsWith('http')) {
-    resolved = `${SOCKET_SERVER_URL}${resolved.startsWith('/') ? '' : '/'}${resolved}`;
-  }
-  if (Platform.OS === 'android' && (resolved.includes('10.0.2.2') || resolved.includes('localhost'))) {
-    const serverUrl = SOCKET_SERVER_URL.replace(/\/$/, '');
-    if (serverUrl && !serverUrl.includes('10.0.2.2') && !serverUrl.includes('localhost')) {
-      resolved = resolved.replace(/http:\/\/(10\.0\.2\.2|localhost):4000/, serverUrl);
-    }
-  }
-  return resolved;
-};
+import { Video, ResizeMode } from 'expo-av';
+import { getMediaUrl } from '../../src/utils/mediaUtils';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -94,7 +82,7 @@ export default function HomeScreen() {
       
       if (postMediaUri) {
         const response = await uploadMedia(postMediaUri);
-        mediaUrl = response.fileUrl || response.url || response.filePath || response;
+        mediaUrl = response?.data?.url || response?.fileUrl || response?.url || response?.filePath || response;
         mediaType = postMediaUri.toLowerCase().endsWith('.mp4') || postMediaUri.toLowerCase().endsWith('.mov') ? 'video' : 'image';
       }
 
@@ -520,7 +508,48 @@ export default function HomeScreen() {
                   </View>
                   <Feather name="more-horizontal" size={18} color={colors.textMuted} />
                 </View>
-                <Text style={[s.postBody, { color: colors.textSecondary }]}>{post.content || ''}</Text>
+                {post.content ? <Text style={[s.postBody, { color: colors.textSecondary }]}>{post.content}</Text> : null}
+                
+                {/* Media rendering (Photos & Videos) */}
+                {(() => {
+                  const mediaList = post.media && post.media.length > 0 
+                    ? post.media 
+                    : (post.mediaUrl ? [{ url: post.mediaUrl, type: post.mediaType || (post.mediaUrl.match(/\.(mp4|mov|webm|avi)$/i) ? 'video' : 'image') }] : []);
+                  
+                  if (mediaList.length === 0) return null;
+
+                  return (
+                    <View style={{ marginTop: 8, borderRadius: 12, overflow: 'hidden', gap: 8 }}>
+                      {mediaList.map((mItem: any, idx: number) => {
+                        const mediaSrc = getMediaUrl(mItem.url || mItem);
+                        const isVideo = mItem.type === 'video' || (typeof mItem.url === 'string' && mItem.url.match(/\.(mp4|mov|webm|avi|mkv)$/i));
+                        
+                        if (isVideo) {
+                          return (
+                            <View key={idx} style={{ width: '100%', height: 240, backgroundColor: '#000', borderRadius: 12, overflow: 'hidden' }}>
+                              <Video
+                                source={{ uri: mediaSrc }}
+                                style={{ width: '100%', height: '100%' }}
+                                useNativeControls
+                                resizeMode={ResizeMode.CONTAIN}
+                                isLooping
+                              />
+                            </View>
+                          );
+                        } else {
+                          return (
+                            <Image
+                              key={idx}
+                              source={{ uri: mediaSrc }}
+                              style={{ width: '100%', height: 240, borderRadius: 12, resizeMode: 'cover' }}
+                            />
+                          );
+                        }
+                      })}
+                    </View>
+                  );
+                })()}
+
                 <View style={s.postActions}>
                   <TouchableOpacity 
                     style={s.postActionBtn}

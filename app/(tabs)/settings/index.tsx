@@ -17,6 +17,7 @@ import {
 } from '../../../src/components/settings/SettingsModals';
 import { TwoFactorModal } from '../../../src/components/settings/TwoFactorModal';
 import AboutModal from '../../../src/components/settings/AboutModal';
+import { StorageBackupModal } from '../../../src/components/settings/StorageBackupModal';
 
 import { removeSecureItem } from '../../../src/core/storage/secureStore';
 
@@ -49,6 +50,7 @@ export default function SettingsScreen() {
   const [showBlockedModal, setShowBlockedModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [showStorageModal, setShowStorageModal] = useState(false);
 
   // Dynamic Theme Colors
   const bg = darkMode ? '#090d16' : '#f8fafc';
@@ -252,6 +254,14 @@ export default function SettingsScreen() {
           />
           <SettingRow icon="block" title="Blocked Users" subtitle="Manage blocked accounts" onPress={() => setShowBlockedModal(true)} />
 
+          <SectionHeader title="Storage & Cloud Backup" />
+          <SettingRow 
+            icon="cloud-upload" 
+            title="Storage & Cloud Backup" 
+            subtitle="Google Drive, Auto-backup, Local Cache" 
+            onPress={() => setShowStorageModal(true)} 
+          />
+
           <SectionHeader title="Appearance" />
           <SettingRow icon="dark-mode" title="Dark Mode" value={darkMode} onToggle={(v: boolean) => updateSetting('theme', 'theme', v, setDarkMode)} />
 
@@ -269,6 +279,11 @@ export default function SettingsScreen() {
       </ScrollView>
 
       {/* Render Modals */}
+      <StorageBackupModal 
+        visible={showStorageModal} 
+        onClose={() => setShowStorageModal(false)} 
+        darkMode={darkMode}
+      />
       <MessagePreviewModal 
         visible={showPreviewModal} 
         onClose={() => setShowPreviewModal(false)} 

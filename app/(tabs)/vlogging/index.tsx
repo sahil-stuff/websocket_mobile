@@ -69,8 +69,9 @@ export default function VloggingScreen() {
             console.log('Video taken:', video.uri);
             const uploadRes = await uploadMedia(video.uri);
             // Extract the URL string from the upload response — uploadRes is an object
-            const videoUrl = uploadRes?.fileUrl || uploadRes?.url || uploadRes?.filePath || String(uploadRes);
+            const videoUrl = uploadRes?.data?.url || uploadRes?.fileUrl || uploadRes?.url || uploadRes?.filePath || String(uploadRes);
             await axiosClient.post(ENDPOINTS.VLOGS.CREATE, {
+              title: 'My New Vlog',
               videoUrl,
               description: 'My new vlog!'
             });

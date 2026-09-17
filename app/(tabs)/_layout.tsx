@@ -53,10 +53,10 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="social/index"
+        name="communities/index"
         options={{
-          title: 'Social',
-          tabBarIcon: ({ color }) => <MaterialIcons name="dynamic-feed" size={24} color={color} />,
+          title: 'Communities',
+          tabBarIcon: ({ color }) => <MaterialIcons name="groups" size={24} color={color} />,
         }}
       />
       {/* Location Hub is the PRIMARY parent hub containing Dating, Events, Geofences, Business sub-services */}
@@ -77,9 +77,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="profile/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
 
       {/* --- HIDDEN TABS --- */}
-      {/* Dating is NOT a main tab - it is a SUB-SERVICE of Location, accessible only from within Location hub */}
+      <Tabs.Screen name="social/index" options={{ href: null }} />
       <Tabs.Screen name="dating" options={{ href: null, tabBarStyle: { display: 'none' } }} />
-      <Tabs.Screen name="communities/index" options={{ href: null }} />
       <Tabs.Screen name="settings/index" options={{ href: null }} />
       <Tabs.Screen name="vlogging/index" options={{ href: null }} />
       <Tabs.Screen name="meetings/index" options={{ href: null }} />

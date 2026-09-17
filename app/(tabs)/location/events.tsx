@@ -33,7 +33,8 @@ export default function EventsSubServiceScreen() {
       setLoading(true);
       const categoryParam = activeCategory === 'all' ? '' : activeCategory;
       const res = await eventsApi.getNearby({ radius: 10000, category: categoryParam });
-      setEvents(res.data || res || []);
+      const eventsList = res.data?.events || res.events || (Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : []));
+      setEvents(eventsList);
     } catch (error) {
       console.error('Failed to fetch events:', error);
     } finally {

@@ -243,29 +243,17 @@ export default function CreateStoryScreen() {
     setIsPosting(true);
     
     try {
-      const formData = new FormData();
-
       let uploadedMediaUrl = '';
       if (bgMode === 'image' && photoUri) {
         const uploadRes = await uploadMedia(photoUri);
-        uploadedMediaUrl = uploadRes.fileUrl || uploadRes.url || uploadRes.filePath || '';
-        formData.append('mediaUrl', uploadedMediaUrl);
+        uploadedMediaUrl = uploadRes?.data?.url || uploadRes?.fileUrl || uploadRes?.url || uploadRes?.filePath || '';
       }
 
       const mainTextObj = overlays.find(o => o.type === 'text');
       const mainText = mainTextObj ? mainTextObj.content : '';
 
-      formData.append('caption', mainText);
-      formData.append('content', mainText);
-      formData.append('backgroundColor', bgMode === 'canvas' ? CANVAS_COLORS[canvasColorIndex] : '#000000');
-      formData.append('textColor', mainTextObj?.color || '#FFFFFF');
-      formData.append('privacy', privacy);
-      formData.append('type', bgMode === 'canvas' ? 'text' : 'image');
-
       const musicOverlay = overlays.find(o => o.type === 'music');
-      if (musicOverlay) {
-        formData.append('music', JSON.stringify({ title: musicOverlay.content, url: musicOverlay.url }));
-      }
+      const musicData = musicOverlay ? { title: musicOverlay.content, url: musicOverlay.url } : undefined;
 
       const payload = {
         overlays,
@@ -273,17 +261,26 @@ export default function CreateStoryScreen() {
         filter: bgMode === 'image' ? FILTERS[activeFilterIndex].name : 'None',
         canvasColor: bgMode === 'canvas' ? CANVAS_COLORS[canvasColorIndex] : null
       };
-      formData.append('overlays', JSON.stringify(payload));
 
-      await axiosClient.post(ENDPOINTS.STORIES?.CREATE || '/stories', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const storyPayload = {
+        mediaUrl: uploadedMediaUrl,
+        caption: mainText,
+        content: mainText,
+        backgroundColor: bgMode === 'canvas' ? CANVAS_COLORS[canvasColorIndex] : '#000000',
+        textColor: mainTextObj?.color || '#FFFFFF',
+        privacy: privacy,
+        type: bgMode === 'canvas' ? 'text' : (photoUri?.toLowerCase().match(/\.(mp4|mov)$/) ? 'video' : 'image'),
+        music: musicData,
+        overlays: payload
+      };
+
+      await axiosClient.post(ENDPOINTS.STORIES?.CREATE || '/stories', storyPayload);
       
       showSuccess('Story posted!');
       router.back();
     } catch (e: any) {
       console.error(e);
-      showError(e.message || 'Failed to post story');
+      showError(e?.response?.data?.message || e.message || 'Failed to post story');
     } finally {
       setIsPosting(false);
     }

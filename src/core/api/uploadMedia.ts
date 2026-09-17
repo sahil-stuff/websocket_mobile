@@ -1,19 +1,22 @@
-import { axiosClient } from './axiosClient';
-import { ENDPOINTS } from './endpoints';
+import { processAndRouteMedia } from '../../utils/mediaManager';
 
+/**
+ * Enhanced uploadMedia function:
+ * Delegates to processAndRouteMedia, directing uploads to the User's Personal Google Drive
+ * (or free fallback) while returning a standard response object for seamless backwards compatibility.
+ */
 export const uploadMedia = async (uri: string) => {
-  const formData = new FormData();
-  formData.append('file', {
-    uri,
-    name: 'photo.jpg',
-    type: 'image/jpeg',
-  } as any);
-
-  const response = await axiosClient.post(ENDPOINTS.UPLOAD, formData, {
-    headers: {
-      'Content-Type': 'multipart/form-data',
+  const result = await processAndRouteMedia(uri);
+  return {
+    success: true,
+    data: {
+      url: result.url,
+      provider: result.provider,
+      providerFileId: result.providerFileId,
+      type: result.type,
     },
-  });
-
-  return response.data;
+    url: result.url,
+    fileUrl: result.url,
+    filePath: result.url,
+  };
 };

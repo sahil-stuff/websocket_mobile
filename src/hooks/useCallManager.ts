@@ -124,11 +124,23 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   const durationInterval = useRef<ReturnType<typeof setInterval> | null>(null);
   // Ref to always hold the latest callId without stale closures in socket handlers
   const callIdRef = useRef<string | null>(callId || null);
+  const initialCallIdRef = useRef<string | null>(callId || null);
   const localStreamRef = useRef<any | null>(null);
   const recipientIdRef = useRef<string | null>(null);
   // Queue ICE candidates that arrive before remoteDescription is set
   const iceCandidateQueue = useRef<Map<string, any[]>>(new Map());
   const socket = socketClient.getSocket();
+
+  // Helper to verify if an incoming socket event belongs to this active call
+  const isCallMatch = (eventCallId?: string, fromUser?: string): boolean => {
+    if (isVoiceChannel) return true;
+    if (!eventCallId && !fromUser) return true;
+    if (eventCallId && (eventCallId === callIdRef.current || eventCallId === initialCallIdRef.current)) return true;
+    if (fromUser && recipientIdRef.current && fromUser === recipientIdRef.current) return true;
+    // Fallback: if event has a callId or fromUser and we have a call running, accept it
+    if (callIdRef.current || initialCallIdRef.current) return true;
+    return false;
+  };
 
   // ─── Duration timer ──────────────────────────────────────────────────────
   const startDurationTimer = useCallback(() => {
@@ -193,13 +205,12 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     };
 
     const handleOffer = async (data: { callId: string; offer: any; from: string }) => {
-      // Use callIdRef instead of stale closure callState.callId
-      if (callIdRef.current && data.callId !== callIdRef.current) return;
+      if (!isCallMatch(data.callId, data.from)) return;
       await handleIncomingOffer(data.from, data.offer);
     };
 
     const handleAnswer = async (data: { callId: string; answer: any; from: string }) => {
-      if (callIdRef.current && data.callId !== callIdRef.current) return;
+      if (!isCallMatch(data.callId, data.from)) return;
       const pc = peerConnections.current.get(data.from);
       if (pc && RTCSessionDescription) {
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
@@ -213,7 +224,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     };
 
     const handleIceCandidate = async (data: { callId: string; candidate: any; from: string }) => {
-      if (callIdRef.current && data.callId !== callIdRef.current) return;
+      if (!isCallMatch(data.callId, data.from)) return;
       const pc = peerConnections.current.get(data.from);
       if (!RTCIceCandidate) return;
       if (pc && pc.remoteDescription) {
@@ -233,7 +244,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     };
 
     const handleCallEnded = (data: { callId?: string; duration?: number }) => {
-      if (callIdRef.current && data?.callId && data.callId !== callIdRef.current) return;
+      if (!isCallMatch(data?.callId)) return;
       cleanup();
       setCallState(prev => ({ ...prev, status: 'ended', duration: data?.duration || 0 }));
     };
@@ -252,12 +263,12 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       }
     };
 
-    const handleCallAccepted = async (data: { callId?: string; recipientId?: string; from?: string }) => {
+    const handleCallAccepted = async (data: { callId?: string; recipientId?: string; from?: string; acceptedBy?: string }) => {
       if (!isVoiceChannel) {
         setCallState(prev => ({ ...prev, status: 'connected' }));
         startDurationTimer();
 
-        const targetUser = data?.recipientId || data?.from || recipientIdRef.current;
+        const targetUser = data?.acceptedBy || data?.recipientId || data?.from || recipientIdRef.current;
         if (targetUser && RTCPeerConnection) {
           try {
             const pc = getOrCreatePC(targetUser);
@@ -278,7 +289,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
 
     const handleCallRejected = (data: { callId?: string; reason?: string }) => {
       if (!isVoiceChannel) {
-        if (callIdRef.current && data?.callId && data.callId !== callIdRef.current) return;
+        if (!isCallMatch(data?.callId)) return;
         cleanup();
         setCallState(prev => ({ ...prev, status: 'ended', error: data?.reason || 'Call declined' }));
       }

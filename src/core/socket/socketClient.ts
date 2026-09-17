@@ -29,7 +29,7 @@ class SocketClient {
 
     this.socket = io(socketUrl, {
       auth: { token },
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
@@ -37,6 +37,14 @@ class SocketClient {
 
     this.socket.on('connect', () => {
       console.log('[SocketClient] Connected successfully. ID:', this.socket?.id);
+      if (this.socket) {
+        try {
+          const { bindSocketListeners } = require('./socketEventBus');
+          bindSocketListeners(this.socket);
+        } catch (e) {
+          console.warn('[SocketClient] Could not bind socket listeners on connect:', e);
+        }
+      }
       this.startHeartbeat();
       this.processQueue();
     });

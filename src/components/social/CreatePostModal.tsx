@@ -28,7 +28,7 @@ export default function CreatePostModal({ visible, onClose }: CreatePostModalPro
     }
 
     let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ImagePicker.MediaTypeOptions.All,
       quality: 0.8,
     });
 
@@ -46,14 +46,18 @@ export default function CreatePostModal({ visible, onClose }: CreatePostModalPro
     setIsPosting(true);
     try {
       let uploadedMediaUrl = null;
+      let mediaType = undefined;
+
       if (mediaUri) {
         const response = await uploadMedia(mediaUri);
-        uploadedMediaUrl = response.fileUrl || response.url || response.filePath || response;
+        uploadedMediaUrl = response?.data?.url || response?.fileUrl || response?.url || response?.filePath || response;
+        mediaType = mediaUri.toLowerCase().endsWith('.mp4') || mediaUri.toLowerCase().endsWith('.mov') ? 'video' : 'image';
       }
 
       await dispatch(createPost({
         content: content.trim(),
-        mediaUrl: uploadedMediaUrl
+        mediaUrl: uploadedMediaUrl,
+        mediaType
       })).unwrap();
 
       showSuccess('Post created successfully!');
