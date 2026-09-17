@@ -100,6 +100,8 @@ export default function TabsLayout() {
       <Tabs.Screen name="communities/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
 
       {/* Suppress auto-discovered routes that must not appear in the tab bar */}
+      <Tabs.Screen name="bookmarks/index" options={{ href: null }} />
+      <Tabs.Screen name="bookmarks" options={{ href: null }} />
       <Tabs.Screen name="hub/index" options={{ href: null }} />
       <Tabs.Screen name="chats/groups/index" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="chats/groups/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />

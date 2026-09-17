@@ -256,7 +256,7 @@ export default function SettingsScreen() {
           <SettingRow icon="dark-mode" title="Dark Mode" value={darkMode} onToggle={(v: boolean) => updateSetting('theme', 'theme', v, setDarkMode)} />
 
           <SectionHeader title="Information" />
-          <SettingRow icon="info" title="About WebSocket SuperApp" subtitle="Version, features, stack & legal info" onPress={() => setShowAboutModal(true)} />
+          <SettingRow icon="info" title="About WebSocket SuperApp" subtitle="Version, features, stack & legal info" onPress={() => router.push('/settings/about' as any)} />
 
           <SectionHeader title="Danger Zone" />
           <SettingRow icon="logout" title="Sign Out" isDestructive={true} onPress={handleLogout} />

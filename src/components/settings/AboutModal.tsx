@@ -38,7 +38,7 @@ export default function AboutModal({ visible, onClose }: AboutModalProps) {
   };
 
   return (
-    <ModalWrapper visible={visible} title="About App" onClose={onClose} maxModalHeight="85%">
+    <ModalWrapper visible={visible} title="About App" onClose={onClose} maxModalHeight="100%">
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scrollContent}>
             {/* Hero App Brand Card */}
