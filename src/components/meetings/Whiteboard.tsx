@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, Modal, ScrollView, Platform } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, Modal, ScrollView, Platform, Image } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Feather } from '@expo/vector-icons';
 import { socketClient } from '../../core/socket/socketClient';
@@ -8,6 +8,14 @@ import { RootState } from '../../store';
 import * as ImagePicker from 'expo-image-picker';
 import { getFabricWhiteboardHtml } from './WhiteboardFabricHtml';
 import { useToast } from '../../context/ToastContext';
+import { getSocketServerUrl } from '../../core/api/endpoints';
+
+const resolveAvatar = (path?: string | null): string | undefined => {
+  if (!path) return undefined;
+  if (path.startsWith('http')) return path;
+  const serverUrl = getSocketServerUrl();
+  return `${serverUrl}/${path.startsWith('/') ? path.slice(1) : path}`;
+};
 
 interface StrokePoint {
   x: number;
@@ -30,15 +38,18 @@ interface WhiteboardStroke {
 export default function Whiteboard({ 
   meetingId, 
   participants = [],
+  isHost = false,
   onSessionEnded 
 }: { 
   meetingId: string, 
   participants?: any[],
+  isHost?: boolean,
   onSessionEnded?: () => void
 }) {
   const webviewRef = useRef<WebView>(null);
   const { showSuccess, showInfo } = useToast();
   const [showInvite, setShowInvite] = useState(false);
+  const [showPermissionsModal, setShowPermissionsModal] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [currentColor, setCurrentColor] = useState('#000000');
   const [currentColorName, setCurrentColorName] = useState('Black');
@@ -49,8 +60,20 @@ export default function Whiteboard({
   const [myColor, setMyColor] = useState<string | null>(null);
   const [myColorName, setMyColorName] = useState<string | null>(null);
   const [myEmoji, setMyEmoji] = useState<string | null>(null);
+
+  // Permission settings
+  const [globalMode, setGlobalMode] = useState<'all' | 'restricted'>('all');
+  const [restrictedUserIds, setRestrictedUserIds] = useState<string[]>([]);
+  const [allowedUserIds, setAllowedUserIds] = useState<string[]>([]);
+
   const userIdRef = useRef<string>(`${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
   const authUser = useSelector((state: RootState) => state.auth.user);
+
+  // Computed permission status for current user
+  const currentUserId = authUser?._id || userIdRef.current;
+  const isUserRestricted = restrictedUserIds.includes(currentUserId);
+  const isUserAllowed = allowedUserIds.includes(currentUserId);
+  const myCanDraw = isHost || (globalMode === 'all' ? !isUserRestricted : isUserAllowed);
 
   // Available colors for the palette (fallback if server doesn't assign)
   const colors = [
@@ -80,20 +103,30 @@ export default function Whiteboard({
 
     // Join whiteboard room with userName
     const userName = authUser?.name || authUser?.handle || 'User';
-    socket.emit('whiteboard:join', { meetingId, userId: userIdRef.current, userName });
+    socket.emit('whiteboard:join', { meetingId, userId: currentUserId, userName });
+
+    const handleWhiteboardJoined = (data: any) => {
+      if (data.assignedColor) {
+        setMyColor(data.assignedColor.color);
+        setMyColorName(data.assignedColor.colorName);
+        setMyEmoji(data.assignedColor.emoji);
+        setCurrentColor(data.assignedColor.color);
+        setCurrentColorName(data.assignedColor.colorName);
+      }
+      if (data.permissions) {
+        setGlobalMode(data.permissions.globalMode || 'all');
+        setRestrictedUserIds(data.permissions.restrictedUserIds || []);
+        setAllowedUserIds(data.permissions.allowedUserIds || []);
+      }
+    };
 
     const handleUserJoined = (data: { userId: string; userName: string; color: string; colorName: string; emoji: string }) => {
-      if (data.userId === userIdRef.current) {
+      if (data.userId === currentUserId) {
         setMyColor(data.color);
         setMyColorName(data.colorName);
         setMyEmoji(data.emoji);
         setCurrentColor(data.color);
         setCurrentColorName(data.colorName);
-        webviewRef.current?.postMessage(JSON.stringify({
-          type: 'SET_TOOL',
-          tool: currentTool,
-          color: data.color,
-        }));
         return;
       }
       console.log('[Whiteboard] User joined:', data);
@@ -104,7 +137,7 @@ export default function Whiteboard({
     };
 
     const handleRemoteDraw = (data: { userId: string; action: string; data: any; timestamp: string }) => {
-      if (data.userId === userIdRef.current) return;
+      if (data.userId === currentUserId) return;
       console.log('[Whiteboard] Received remote draw:', data);
       webviewRef.current?.postMessage(JSON.stringify({ type: 'REMOTE_DRAW', action: data.action, data: data.data }));
     };
@@ -122,31 +155,60 @@ export default function Whiteboard({
       }
     };
 
+    const handleRemoteTicTacToeWin = (data: { winner: string; winType: string; gridId?: string }) => {
+      console.log('[Whiteboard] Remote Tic-Tac-Toe win:', data);
+      showSuccess(`🏆 Tic-Tac-Toe Winner: ${data.winner} (${data.winType})!`);
+    };
+
+    const handlePermissionsUpdated = (data: { globalMode: 'all' | 'restricted'; restrictedUserIds: string[]; allowedUserIds: string[] }) => {
+      console.log('[Whiteboard] Permissions updated:', data);
+      setGlobalMode(data.globalMode || 'all');
+      setRestrictedUserIds(data.restrictedUserIds || []);
+      setAllowedUserIds(data.allowedUserIds || []);
+      if (!isHost) {
+        if (data.globalMode === 'restricted') {
+          showInfo('Whiteboard drawing mode set to Restricted by host.');
+        } else {
+          showInfo('Whiteboard drawing open to all members.');
+        }
+      }
+    };
+
     const handleConnect = () => setIsConnected(true);
     const handleDisconnect = () => setIsConnected(false);
 
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
+    socket.on('whiteboard:joined', handleWhiteboardJoined);
     socket.on('whiteboard:user-joined', handleUserJoined);
     socket.on('whiteboard:user-left', handleUserLeft);
     socket.on('whiteboard:remote-draw', handleRemoteDraw);
     socket.on('whiteboard:remote-clear', handleRemoteClear);
     socket.on('whiteboard:session-ended', handleSessionEnded);
+    socket.on('whiteboard:permissions-updated', handlePermissionsUpdated);
+    socket.on('whiteboard:remote-tictactoe-win', handleRemoteTicTacToeWin);
+    socket.on('tictactoe:winner-announced', handleRemoteTicTacToeWin);
 
     if (socket.connected) {
       setIsConnected(true);
     }
 
     return () => {
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('whiteboard:joined', handleWhiteboardJoined);
       socket.off('whiteboard:user-joined', handleUserJoined);
       socket.off('whiteboard:user-left', handleUserLeft);
       socket.off('whiteboard:remote-draw', handleRemoteDraw);
       socket.off('whiteboard:remote-clear', handleRemoteClear);
       socket.off('whiteboard:session-ended', handleSessionEnded);
-      socket.emit('whiteboard:leave', { meetingId, userId: userIdRef.current, userName });
+      socket.off('whiteboard:permissions-updated', handlePermissionsUpdated);
+      socket.off('whiteboard:remote-tictactoe-win', handleRemoteTicTacToeWin);
+      socket.off('tictactoe:winner-announced', handleRemoteTicTacToeWin);
+      socket.emit('whiteboard:leave', { meetingId, userId: currentUserId, userName });
       setIsConnected(false);
     };
-  }, [meetingId, authUser, currentTool, onSessionEnded]);
+  }, [meetingId, authUser, isHost, currentUserId, onSessionEnded]);
 
   const handleWebViewMessage = useCallback((event: any) => {
     try {
@@ -162,14 +224,25 @@ export default function Whiteboard({
           socket.emit('whiteboard:modify', { meetingId, objectId: data.objectId, changes: data.changes });
         }
       } else if (data.type === 'TICTACTOE_WIN') {
-        showInfo('🎉 Tic-Tac-Toe Winner! ' + data.winner + ' won via ' + data.winType);
+        showSuccess(`🏆 Tic-Tac-Toe Winner! ${data.winner} won via ${data.winType}`);
+        socket.emit('tictactoe:broadcast-winner', {
+          meetingId,
+          winner: data.winner,
+          winType: data.winType,
+          gridId: 'gridless-game'
+        });
+        socket.emit('whiteboard:tictactoe-win', {
+          meetingId,
+          winner: data.winner,
+          winType: data.winType,
+        });
       }
     } catch (e) {
       console.error('[Whiteboard] Error parsing WebView message:', e);
     }
   }, [meetingId]);
 
-  // Send current tool/color to WebView when changed
+  // Send current tool/color/read-only status to WebView when changed
   useEffect(() => {
     const colorToUse = myColor || currentColor;
     const brushSizeMap = { small: 2, medium: 5, large: 12 };
@@ -179,10 +252,64 @@ export default function Whiteboard({
       color: colorToUse,
       brushWidth: brushSizeMap[brushSize],
     }));
-  }, [currentTool, currentColor, myColor, brushSize]);
+    webviewRef.current?.postMessage(JSON.stringify({
+      type: 'SET_READ_ONLY',
+      isReadOnly: !myCanDraw,
+    }));
+  }, [currentTool, currentColor, myColor, brushSize, myCanDraw]);
+
+  // Host permission toggle logic
+  const handleToggleGlobalMode = (mode: 'all' | 'restricted') => {
+    setGlobalMode(mode);
+    const socket = socketClient.getSocket();
+    if (socket && socket.connected) {
+      socket.emit('whiteboard:permissions-update', {
+        meetingId,
+        globalMode: mode,
+        restrictedUserIds,
+        allowedUserIds
+      });
+    }
+  };
+
+  const handleToggleUserPermission = (targetUserId: string) => {
+    let newRestricted = [...restrictedUserIds];
+    let newAllowed = [...allowedUserIds];
+
+    if (globalMode === 'all') {
+      if (newRestricted.includes(targetUserId)) {
+        newRestricted = newRestricted.filter(id => id !== targetUserId);
+      } else {
+        newRestricted.push(targetUserId);
+      }
+    } else {
+      if (newAllowed.includes(targetUserId)) {
+        newAllowed = newAllowed.filter(id => id !== targetUserId);
+      } else {
+        newAllowed.push(targetUserId);
+      }
+    }
+
+    setRestrictedUserIds(newRestricted);
+    setAllowedUserIds(newAllowed);
+
+    const socket = socketClient.getSocket();
+    if (socket && socket.connected) {
+      socket.emit('whiteboard:permissions-update', {
+        meetingId,
+        globalMode,
+        restrictedUserIds: newRestricted,
+        allowedUserIds: newAllowed
+      });
+    }
+  };
 
   // Clear the whiteboard
   const handleClear = useCallback(() => {
+    if (!myCanDraw) {
+      showInfo('Drawing is restricted by the host.');
+      return;
+    }
     setStrokes([]);
     webviewRef.current?.postMessage(JSON.stringify({ type: 'CLEAR' }));
 
@@ -190,7 +317,7 @@ export default function Whiteboard({
     if (socket && socket.connected) {
       socket.emit('whiteboard:clear', { meetingId });
     }
-  }, [meetingId]);
+  }, [meetingId, myCanDraw]);
 
   // Send invites (uses voice channel handler API)
   const handleSendInvites = useCallback(() => {
@@ -218,6 +345,10 @@ export default function Whiteboard({
 
   // Image Picker
   const pickImage = async () => {
+    if (!myCanDraw) {
+      showInfo('Drawing is restricted by the host.');
+      return;
+    }
     let result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
@@ -253,6 +384,14 @@ export default function Whiteboard({
         </View>
       )}
 
+      {/* View-Only Mode Banner */}
+      {!myCanDraw && (
+        <View style={[s.readOnlyBanner, { top: Platform.OS === 'ios' ? 90 : 60, left: 16 }]}>
+          <Feather name="eye" size={14} color="#f59e0b" />
+          <Text style={s.readOnlyText}>View-Only (Drawing Restricted)</Text>
+        </View>
+      )}
+
       <View style={s.canvasContainer}>
         <WebView
           ref={webviewRef}
@@ -277,27 +416,29 @@ export default function Whiteboard({
       {/* Bottom Toolbar */}
       <View style={s.toolbar}>
         {/* Color row */}
-        <View style={s.colorRow}>
-          {colors.map((color, index) => (
-            <TouchableOpacity
-              key={color.value}
-              style={[
-                s.colorBtn,
-                (myColor ? myColor === color.value : currentColor === color.value) && s.colorBtnActive
-              ]}
-              onPress={() => {
-                setCurrentColor(color.value);
-                setCurrentColorName(color.name);
-                setCurrentTool('pen');
-              }}
-            >
-              <View style={[s.colorIndicator, { backgroundColor: color.value }]} />
-            </TouchableOpacity>
-          ))}
-        </View>
+        {myCanDraw && (
+          <View style={s.colorRow}>
+            {colors.map((color, index) => (
+              <TouchableOpacity
+                key={color.value}
+                style={[
+                  s.colorBtn,
+                  (myColor ? myColor === color.value : currentColor === color.value) && s.colorBtnActive
+                ]}
+                onPress={() => {
+                  setCurrentColor(color.value);
+                  setCurrentColorName(color.name);
+                  setCurrentTool('pen');
+                }}
+              >
+                <View style={[s.colorIndicator, { backgroundColor: color.value }]} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
 
         {/* Brush size row — only when pen active */}
-        {currentTool === 'pen' && (
+        {myCanDraw && currentTool === 'pen' && (
           <View style={s.brushRow}>
             <Text style={s.brushLabel}>Size:</Text>
             {(['small', 'medium', 'large'] as const).map(sz => (
@@ -311,24 +452,31 @@ export default function Whiteboard({
         {/* Tool buttons — scrollable */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.toolRow}>
           <TouchableOpacity
-            style={[s.toolBtn, currentTool === 'pen' && s.toolBtnActive]}
-            onPress={() => setCurrentTool('pen')}
+            style={[s.toolBtn, currentTool === 'pen' && s.toolBtnActive, !myCanDraw && s.toolBtnDisabled]}
+            onPress={() => {
+              if (!myCanDraw) { showInfo('Drawing is restricted by host.'); return; }
+              setCurrentTool('pen');
+            }}
           >
             <Feather name="pen-tool" size={18} color="#fff" />
             <Text style={s.toolBtnText}>Pen</Text>
           </TouchableOpacity>
           
           <TouchableOpacity
-            style={[s.toolBtn, currentTool === 'eraser' && s.toolBtnActive]}
-            onPress={() => setCurrentTool('eraser')}
+            style={[s.toolBtn, currentTool === 'eraser' && s.toolBtnActive, !myCanDraw && s.toolBtnDisabled]}
+            onPress={() => {
+              if (!myCanDraw) { showInfo('Drawing is restricted by host.'); return; }
+              setCurrentTool('eraser');
+            }}
           >
             <Feather name="scissors" size={18} color="#fff" />
             <Text style={s.toolBtnText}>Erase</Text>
           </TouchableOpacity>
           
           <TouchableOpacity
-            style={s.toolBtn}
+            style={[s.toolBtn, !myCanDraw && s.toolBtnDisabled]}
             onPress={() => {
+              if (!myCanDraw) { showInfo('Drawing is restricted by host.'); return; }
               setCurrentTool('text');
               webviewRef.current?.postMessage(JSON.stringify({ type: 'ADD_TEXT' }));
             }}
@@ -338,8 +486,9 @@ export default function Whiteboard({
           </TouchableOpacity>
           
           <TouchableOpacity
-            style={s.toolBtn}
+            style={[s.toolBtn, !myCanDraw && s.toolBtnDisabled]}
             onPress={() => {
+              if (!myCanDraw) { showInfo('Drawing is restricted by host.'); return; }
               setCurrentTool('shape');
               webviewRef.current?.postMessage(JSON.stringify({ type: 'ADD_SHAPE' }));
             }}
@@ -349,8 +498,9 @@ export default function Whiteboard({
           </TouchableOpacity>
           
           <TouchableOpacity
-            style={s.toolBtn}
+            style={[s.toolBtn, !myCanDraw && s.toolBtnDisabled]}
             onPress={() => {
+              if (!myCanDraw) { showInfo('Drawing is restricted by host.'); return; }
               setCurrentTool('sticky');
               webviewRef.current?.postMessage(JSON.stringify({ type: 'ADD_STICKY_NOTE' }));
             }}
@@ -368,70 +518,227 @@ export default function Whiteboard({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={s.toolBtn}
+            style={[s.toolBtn, !myCanDraw && s.toolBtnDisabled]}
             onPress={pickImage}
           >
             <Feather name="image" size={18} color="#fff" />
             <Text style={s.toolBtnText}>Image</Text>
           </TouchableOpacity>
           
-          <TouchableOpacity style={[s.toolBtn, s.clearBtn]} onPress={handleClear}>
+          <TouchableOpacity style={[s.toolBtn, s.clearBtn, !myCanDraw && s.toolBtnDisabled]} onPress={handleClear}>
             <Feather name="trash-2" size={18} color="#fff" />
             <Text style={s.toolBtnText}>Clear</Text>
           </TouchableOpacity>
           
+          {isHost && (
+            <TouchableOpacity style={[s.toolBtn, s.permBtn]} onPress={() => setShowPermissionsModal(true)}>
+              <Feather name="shield" size={18} color="#fff" />
+              <Text style={s.toolBtnText}>Access</Text>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity style={[s.toolBtn, s.inviteBtn]} onPress={() => setShowInvite(true)}>
             <Feather name="user-plus" size={18} color="#fff" />
             <Text style={s.toolBtnText}>Invite</Text>
           </TouchableOpacity>
           
-          <TouchableOpacity style={[s.toolBtn, s.endSessionBtn]} onPress={handleEndSession}>
-            <Feather name="x-circle" size={18} color="#fff" />
-            <Text style={s.toolBtnText}>End</Text>
-          </TouchableOpacity>
+          {isHost && (
+            <TouchableOpacity style={[s.toolBtn, s.endSessionBtn]} onPress={handleEndSession}>
+              <Feather name="x-circle" size={18} color="#fff" />
+              <Text style={s.toolBtnText}>End</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       </View>
+
+      {/* Host Permissions Modal */}
+      <Modal visible={showPermissionsModal} animationType="slide" transparent>
+        <TouchableOpacity style={s.modalBg} onPress={() => setShowPermissionsModal(false)} activeOpacity={1}>
+          <TouchableOpacity style={s.modalContent} activeOpacity={1}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Whiteboard Permissions</Text>
+              <TouchableOpacity onPress={() => setShowPermissionsModal(false)}>
+                <Feather name="x" size={24} color="#fff" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={{ color: '#94a3b8', fontSize: 13, marginBottom: 12 }}>
+              Choose who can draw on the canvas. Restricted users can view all events live but cannot draw.
+            </Text>
+
+            {/* Mode selection buttons */}
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16 }}>
+              <TouchableOpacity
+                style={[s.modeBtn, globalMode === 'all' && s.modeBtnActive]}
+                onPress={() => handleToggleGlobalMode('all')}
+              >
+                <Feather name="edit-3" size={16} color={globalMode === 'all' ? '#fff' : '#94a3b8'} />
+                <Text style={[s.modeBtnText, globalMode === 'all' && { color: '#fff' }]}>Collaborative</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[s.modeBtn, globalMode === 'restricted' && s.modeBtnActiveRestricted]}
+                onPress={() => handleToggleGlobalMode('restricted')}
+              >
+                <Feather name="lock" size={16} color={globalMode === 'restricted' ? '#fff' : '#94a3b8'} />
+                <Text style={[s.modeBtnText, globalMode === 'restricted' && { color: '#fff' }]}>Restricted</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Individual member list */}
+            <Text style={{ color: '#94a3b8', fontSize: 13, fontWeight: 'bold', marginBottom: 8 }}>
+              Manage Individual Access:
+            </Text>
+
+            <ScrollView style={{ flex: 1 }}>
+              {(participants || []).filter(p => {
+                const pId = p.userId || p._id || p.id || p.user?._id;
+                return pId && pId !== authUser?._id;
+              }).map((p, i) => {
+                const pId = p.userId || p._id || p.id || p.user?._id;
+                const pName = p.displayName || p.name || p.userName || p.user?.name || 'Participant';
+                const avatar = resolveAvatar(p.avatarUrl || p.user?.avatar);
+
+                const canDrawThisUser = globalMode === 'all'
+                  ? !restrictedUserIds.includes(pId)
+                  : allowedUserIds.includes(pId);
+
+                return (
+                  <View key={pId || i} style={s.userRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                      {avatar ? (
+                        <Image source={{ uri: avatar }} style={{ width: 36, height: 36, borderRadius: 18 }} />
+                      ) : (
+                        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
+                          <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>
+                            {(pName[0] || 'P').toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                      <Text style={s.userName}>{pName}</Text>
+                    </View>
+
+                    <TouchableOpacity
+                      style={[
+                        s.accessBadge,
+                        canDrawThisUser ? s.accessBadgeAllowed : s.accessBadgeRestricted
+                      ]}
+                      onPress={() => handleToggleUserPermission(pId)}
+                    >
+                      <Feather name={canDrawThisUser ? 'check-circle' : 'slash'} size={14} color="#fff" />
+                      <Text style={s.accessBadgeText}>
+                        {canDrawThisUser ? 'Can Draw' : 'Restricted'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </ScrollView>
+
+            <TouchableOpacity 
+              style={[s.sendBtn, { backgroundColor: '#3b82f6' }]}
+              onPress={() => setShowPermissionsModal(false)}
+            >
+              <Text style={s.sendBtnText}>Done</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Invite Modal */}
       <Modal visible={showInvite} animationType="slide" transparent>
         <TouchableOpacity style={s.modalBg} onPress={() => { setShowInvite(false); setSelectedUsers([]); }} activeOpacity={1}>
-          <View style={s.modalContent}>
+          <TouchableOpacity style={s.modalContent} activeOpacity={1}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Invite to Whiteboard</Text>
               <TouchableOpacity onPress={() => { setShowInvite(false); setSelectedUsers([]); }}>
                 <Feather name="x" size={24} color="#fff" />
               </TouchableOpacity>
             </View>
-            <ScrollView style={{ flex: 1, marginTop: 10 }}>
-              {participants.length === 0 ? (
-                <Text style={{ color: '#94a3b8', textAlign: 'center', marginTop: 20 }}>No other participants to invite.</Text>
-              ) : (
-                participants.map((p, i) => (
-                  <TouchableOpacity 
-                    key={p.userId || i}
-                    style={[s.userRow, selectedUsers.includes(p.userId) && s.userRowSelected]}
-                    onPress={() => {
-                      if (selectedUsers.includes(p.userId)) {
-                        setSelectedUsers(prev => prev.filter(id => id !== p.userId));
-                      } else {
-                        setSelectedUsers(prev => [...prev, p.userId]);
-                      }
-                    }}
-                  >
-                    <Text style={s.userName}>{p.displayName || p.name || p.user?.name || 'Participant'}</Text>
-                    {selectedUsers.includes(p.userId) && <Feather name="check-circle" size={20} color="#10b981" />}
-                  </TouchableOpacity>
-                ))
-              )}
-            </ScrollView>
+
+            {(() => {
+              const inviteableParticipants = (participants || []).filter((p) => {
+                const pId = p.userId || p._id || p.id || p.user?._id;
+                return pId && pId !== authUser?._id;
+              });
+
+              return (
+                <>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 8 }}>
+                    <Text style={{ color: '#94a3b8', fontSize: 13 }}>Meeting members ({inviteableParticipants.length}):</Text>
+                    {inviteableParticipants.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          if (selectedUsers.length === inviteableParticipants.length) {
+                            setSelectedUsers([]);
+                          } else {
+                            const allIds = inviteableParticipants.map(p => p.userId || p._id || p.id || p.user?._id);
+                            setSelectedUsers(allIds);
+                          }
+                        }}
+                      >
+                        <Text style={{ color: '#3b82f6', fontSize: 13, fontWeight: 'bold' }}>
+                          {selectedUsers.length === inviteableParticipants.length ? 'Deselect All' : 'Select All'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <ScrollView style={{ flex: 1, marginTop: 4 }}>
+                    {inviteableParticipants.length === 0 ? (
+                      <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 30, gap: 8 }}>
+                        <Feather name="users" size={36} color="#64748b" />
+                        <Text style={{ color: '#94a3b8', textAlign: 'center', fontSize: 14 }}>No other participants in meeting to invite.</Text>
+                      </View>
+                    ) : (
+                      inviteableParticipants.map((p, i) => {
+                        const pId = p.userId || p._id || p.id || p.user?._id;
+                        const pName = p.displayName || p.name || p.userName || p.user?.name || p.user?.handle || 'Participant';
+                        const avatar = resolveAvatar(p.avatarUrl || p.user?.avatar);
+                        const isSelected = selectedUsers.includes(pId);
+
+                        return (
+                          <TouchableOpacity 
+                            key={pId || i}
+                            style={[s.userRow, isSelected && s.userRowSelected]}
+                            onPress={() => {
+                              if (isSelected) {
+                                setSelectedUsers(prev => prev.filter(id => id !== pId));
+                              } else {
+                                setSelectedUsers(prev => [...prev, pId]);
+                              }
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                              {avatar ? (
+                                <Image source={{ uri: avatar }} style={{ width: 36, height: 36, borderRadius: 18 }} />
+                              ) : (
+                                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
+                                  <Text style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>
+                                    {(pName[0] || 'P').toUpperCase()}
+                                  </Text>
+                                </View>
+                              )}
+                              <Text style={s.userName}>{pName}</Text>
+                            </View>
+                            {isSelected && <Feather name="check-circle" size={20} color="#10b981" />}
+                          </TouchableOpacity>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </>
+              );
+            })()}
+
             <TouchableOpacity 
               style={[s.sendBtn, selectedUsers.length === 0 && { opacity: 0.5 }]}
               disabled={selectedUsers.length === 0}
               onPress={handleSendInvites}
             >
-              <Text style={s.sendBtnText}>Send Invites</Text>
+              <Text style={s.sendBtnText}>Send Invites ({selectedUsers.length})</Text>
             </TouchableOpacity>
-          </View>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </View>
@@ -514,6 +821,24 @@ const s = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
+  readOnlyBanner: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.4)',
+    zIndex: 10,
+  },
+  readOnlyText: {
+    color: '#f59e0b',
+    fontSize: 11,
+    fontWeight: '600',
+  },
   
   // Bottom toolbar - compact
   toolbar: {
@@ -581,8 +906,14 @@ const s = StyleSheet.create({
   toolBtnActive: {
     backgroundColor: '#3b82f6',
   },
+  toolBtnDisabled: {
+    opacity: 0.4,
+  },
   clearBtn: {
     backgroundColor: 'rgba(239, 68, 68, 0.15)',
+  },
+  permBtn: {
+    backgroundColor: 'rgba(168, 85, 247, 0.2)',
   },
   inviteBtn: {
     backgroundColor: 'rgba(59, 130, 246, 0.15)',
@@ -631,7 +962,8 @@ const s = StyleSheet.create({
   },
   modalContent: {
     backgroundColor: '#0f172a',
-    maxHeight: '70%',
+    height: 440,
+    minHeight: 380,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20
@@ -646,6 +978,32 @@ const s = StyleSheet.create({
     color: '#fff',
     fontSize: 18,
     fontWeight: 'bold'
+  },
+  modeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: '#1e293b',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  modeBtnActive: {
+    backgroundColor: '#10b981',
+    borderColor: '#10b981',
+  },
+  modeBtnActiveRestricted: {
+    backgroundColor: '#ef4444',
+    borderColor: '#ef4444',
+  },
+  modeBtnText: {
+    color: '#94a3b8',
+    fontSize: 13,
+    fontWeight: 'bold',
   },
   userRow: {
     flexDirection: 'row',
@@ -664,6 +1022,29 @@ const s = StyleSheet.create({
   userName: {
     color: '#fff',
     fontSize: 15,
+  },
+  accessBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+  },
+  accessBadgeAllowed: {
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    borderWidth: 1,
+    borderColor: '#10b981',
+  },
+  accessBadgeRestricted: {
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderWidth: 1,
+    borderColor: '#ef4444',
+  },
+  accessBadgeText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
   },
   sendBtn: {
     backgroundColor: '#10b981',

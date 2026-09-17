@@ -168,7 +168,7 @@ export default function MeetingsLandingScreen() {
       }
       const res = await axiosClient.post(ENDPOINTS.MEETINGS.CREATE, payload);
       // backend returns { success, data: { meeting: {...} } }
-      const newMeeting: Meeting = res.data?.data?.meeting || res.data?.data || res.data;
+      const newMeeting: Meeting = res.data?.data?.meeting || res.data?.data || res.data?.meeting || res.data;
       setShowCreateModal(false);
       setCreateForm({ name: '', description: '', isPublic: true, maxParticipants: '100', scheduleStart: '', type: 'meeting', showOnMap: false, breakoutRooms: '0' });
       if (newMeeting?._id) {
@@ -185,7 +185,9 @@ export default function MeetingsLandingScreen() {
         showSuccess('Your meeting was created successfully');
       }
     } catch (err: any) {
-      showError(err.response?.data?.message || 'Could not create meeting');
+      console.error('[MeetingCreateError]', err);
+      const msg = err.response?.data?.message || err.message || 'Could not create meeting';
+      showError(msg);
     } finally {
       setCreating(false);
     }

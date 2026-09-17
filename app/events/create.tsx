@@ -35,6 +35,37 @@ export default function CreateEventScreen() {
     else router.back();
   };
 
+  const parseDateTime = (dStr: string, tStr: string) => {
+    try {
+      let cleanDate = dStr.trim();
+      let cleanTime = tStr.trim();
+
+      // Default time to 12:00 if empty
+      if (!cleanTime) cleanTime = '12:00';
+
+      // Simple 12-hour format parser (e.g., "6 PM", "6:30 pm")
+      const pmMatch = cleanTime.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+      if (pmMatch) {
+        let hrs = parseInt(pmMatch[1], 10);
+        const mins = pmMatch[2] ? parseInt(pmMatch[2], 10) : 0;
+        const period = pmMatch[3].toLowerCase();
+        if (period === 'pm' && hrs < 12) hrs += 12;
+        if (period === 'am' && hrs === 12) hrs = 0;
+        cleanTime = `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
+      }
+
+      const candidate = new Date(`${cleanDate}T${cleanTime}`);
+      if (!isNaN(candidate.getTime())) {
+        return candidate;
+      }
+      const dateOnly = new Date(cleanDate);
+      if (!isNaN(dateOnly.getTime())) {
+        return dateOnly;
+      }
+    } catch (_) {}
+    return new Date(Date.now() + 24 * 60 * 60 * 1000); // Fallback: 24h from now
+  };
+
   const handleSubmit = async () => {
     if (!title || !date || !address) {
       showError('Please fill all required fields');
@@ -42,8 +73,11 @@ export default function CreateEventScreen() {
     }
     try {
       setLoading(true);
-      const startIso = new Date(`${date}T${time || '00:00'}`).toISOString();
-      const endIso = new Date(new Date(startIso).getTime() + (parseInt(duration) || 120) * 60 * 1000).toISOString();
+      const startDateObj = parseDateTime(date, time);
+      const startIso = startDateObj.toISOString();
+      const durationMins = parseInt(duration) || 120;
+      const endIso = new Date(startDateObj.getTime() + durationMins * 60 * 1000).toISOString();
+
       await eventsApi.create({
         title,
         description,
@@ -51,11 +85,11 @@ export default function CreateEventScreen() {
         startDate: startIso,
         endDate: endIso,
         date: startIso,
-        duration: parseInt(duration) || 120,
+        duration: durationMins,
         venue: venue || address,
         address: address,
         location: {
-          name: venue,
+          name: venue || address,
           address: address,
           latitude: 28.6139,
           longitude: 77.2090,

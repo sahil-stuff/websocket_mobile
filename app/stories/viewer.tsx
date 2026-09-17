@@ -9,6 +9,7 @@ import { ENDPOINTS, SOCKET_SERVER_URL } from '../../src/core/api/endpoints';
 import { useAlert } from '../../src/context/AlertContext';
 import { useToast } from '../../src/context/ToastContext';
 import LocationTag from '../../src/components/stories/LocationTag';
+import StoryViewersModal from '../../src/components/stories/StoryViewersModal';
 
 const { width, height } = Dimensions.get('window');
 const STORY_DURATION = 5000;
@@ -29,6 +30,7 @@ export default function StoryViewerScreen() {
   const [likedStories, setLikedStories] = useState<Set<string>>(new Set());
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [replyText, setReplyText] = useState('');
+  const [showViewersModal, setShowViewersModal] = useState(false);
 
   const progressAnim = useRef(new Animated.Value(0)).current;
   const isPausedRef = useRef(false);
@@ -447,9 +449,23 @@ export default function StoryViewerScreen() {
       {/* Footer Overlay */}
       <View style={s.footerOverlay}>
         {isOwn ? (
-          <TouchableOpacity style={s.viewsBtn}>
+          <TouchableOpacity 
+            style={s.viewsBtn} 
+            onPress={() => {
+              isPausedRef.current = true;
+              progressAnim.stopAnimation();
+              setShowViewersModal(true);
+            }}
+            activeOpacity={0.7}
+          >
             <MaterialIcons name="visibility" size={20} color="#fff" />
-            <Text style={s.viewsText}>{currentStory.viewedBy?.length || 0} views</Text>
+            <Text style={s.viewsText}>
+              {typeof currentStory?.viewsCount === 'number'
+                ? currentStory.viewsCount
+                : (Array.isArray(currentStory?.views)
+                  ? currentStory.views.length
+                  : (Array.isArray(currentStory?.viewedBy) ? currentStory.viewedBy.length : 0))} views
+            </Text>
           </TouchableOpacity>
         ) : (
           <View style={s.replyRow}>
@@ -480,6 +496,17 @@ export default function StoryViewerScreen() {
           </View>
         )}
       </View>
+
+      {/* Story Viewers Bottom Sheet Modal */}
+      <StoryViewersModal
+        visible={showViewersModal}
+        storyId={currentStory?._id}
+        onClose={() => {
+          setShowViewersModal(false);
+          isPausedRef.current = false;
+          handlePressOut();
+        }}
+      />
 
     </View>
   );

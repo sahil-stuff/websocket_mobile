@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
   containerStacked: {
     flexDirection: 'column',
     alignItems: 'center',
-    justify: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderRadius: 20,

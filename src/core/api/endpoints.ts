@@ -24,21 +24,51 @@ const getDevServerIp = (): string | null => {
       return ip;
     }
   }
-  return null;
+  return '10.74.174.249';
 };
 
-// On a real physical device, never use localhost/10.0.2.2
 const RENDER_API_URL = 'https://websocket-chat-app-x7xr.onrender.com/api';
 const RENDER_SOCKET_URL = 'https://websocket-chat-app-x7xr.onrender.com';
 
+const activeDevIp = getDevServerIp() || '10.74.174.249';
+
+export const CANDIDATE_API_URLS = [
+  'http://localhost:4000/api',
+  `http://${activeDevIp}:4000/api`,
+  'http://10.74.174.249:4000/api',
+  'http://10.38.64.120:4000/api',
+  'http://10.0.2.2:4000/api',
+  RENDER_API_URL,
+];
+
+const CANDIDATE_SOCKET_URLS = [
+  'http://localhost:4000',
+  `http://${activeDevIp}:4000`,
+  'http://10.74.174.249:4000',
+  'http://10.38.64.120:4000',
+  'http://10.0.2.2:4000',
+  RENDER_SOCKET_URL,
+];
+
+let activeCandidateIndex = 0;
+
+export let API_BASE_URL = CANDIDATE_API_URLS[0];
+export let SOCKET_SERVER_URL = CANDIDATE_SOCKET_URLS[0];
+
+export const rotateToNextCandidateUrl = (): string => {
+  activeCandidateIndex = (activeCandidateIndex + 1) % CANDIDATE_API_URLS.length;
+  API_BASE_URL = CANDIDATE_API_URLS[activeCandidateIndex];
+  SOCKET_SERVER_URL = CANDIDATE_SOCKET_URLS[activeCandidateIndex];
+  console.log(`[NetworkFailover] Switched active API base URL to candidate ${activeCandidateIndex}: ${API_BASE_URL}`);
+  return API_BASE_URL;
+};
+
 export const getApiBaseUrl = (): string => {
-  // 1. Explicit environment variable override
   const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
   if (envUrl) {
     return envUrl;
   }
 
-  // Only check window.location when running on Web platform
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location) {
     const { hostname } = window.location;
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
@@ -47,17 +77,7 @@ export const getApiBaseUrl = (): string => {
     return '/api';
   }
 
-  const devIp = getDevServerIp();
-  if (devIp) {
-    return `http://${devIp}:4000/api`;
-  }
-
-  // Android (physical via adb reverse or emulator 10.0.2.2) default to local dev server port 4000
-  if (Platform.OS === 'android') {
-    return isAndroidEmulator ? 'http://10.0.2.2:4000/api' : 'http://localhost:4000/api';
-  }
-
-  return RENDER_API_URL;
+  return CANDIDATE_API_URLS[activeCandidateIndex] || CANDIDATE_API_URLS[0];
 };
 
 export const getSocketServerUrl = (): string => {
@@ -74,20 +94,59 @@ export const getSocketServerUrl = (): string => {
     return '';
   }
 
-  const devIp = getDevServerIp();
-  if (devIp) {
-    return `http://${devIp}:4000`;
-  }
-
-  if (Platform.OS === 'android') {
-    return isAndroidEmulator ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
-  }
-
-  return RENDER_SOCKET_URL;
+  return CANDIDATE_SOCKET_URLS[activeCandidateIndex] || CANDIDATE_SOCKET_URLS[0];
 };
 
-export const API_BASE_URL = getApiBaseUrl();
-export const SOCKET_SERVER_URL = getSocketServerUrl();
+API_BASE_URL = getApiBaseUrl();
+SOCKET_SERVER_URL = getSocketServerUrl();
+
+let probePromise: Promise<string> | null = null;
+
+export const probeAndSelectActiveEndpoint = async (): Promise<string> => {
+  if (probePromise) return probePromise;
+
+  probePromise = (async () => {
+    try {
+      const probeResults = await Promise.all(
+        CANDIDATE_API_URLS.map(async (url, index) => {
+          try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 2000);
+            await fetch(`${url}/auth/me`, {
+              method: 'GET',
+              headers: { Accept: 'application/json' },
+              signal: controller.signal,
+            });
+            clearTimeout(timeoutId);
+            return { index, url, ok: true };
+          } catch {
+            return { index, url, ok: false };
+          }
+        })
+      );
+
+      const working = probeResults.find((r) => r.ok);
+      if (working) {
+        activeCandidateIndex = working.index;
+        API_BASE_URL = CANDIDATE_API_URLS[activeCandidateIndex];
+        SOCKET_SERVER_URL = CANDIDATE_SOCKET_URLS[activeCandidateIndex];
+        console.log(`[FastEndpointProbe] Locked onto reachable candidate ${working.index}: ${working.url}`);
+      }
+    } catch (e) {
+      console.warn('[FastEndpointProbe] Error during probing:', e);
+    } finally {
+      probePromise = null;
+    }
+    return API_BASE_URL;
+  })();
+
+  return probePromise;
+};
+
+// Trigger instant background probe on module load
+if (Platform.OS !== 'web') {
+  probeAndSelectActiveEndpoint();
+}
 
 console.log(`[API Config] Active API Base URL: ${API_BASE_URL}`);
 console.log(`[API Config] Active Socket URL: ${SOCKET_SERVER_URL}`);
@@ -199,6 +258,10 @@ export const ENDPOINTS = {
     FEED: '/posts/feed',
     CREATE: '/posts',
     LIKE: (id: string) => `/posts/${id}/like`,
+    DELETE: (id: string) => `/posts/${id}`,
+    ARCHIVE: (id: string) => `/posts/${id}/archive`,
+    HIDE: (id: string) => `/posts/${id}/hide`,
+    REPORT: (id: string) => `/posts/${id}/report`,
     COMMENTS: (postId: string) => `/posts/${postId}/comments`,
     COMMENT_LIKE: (postId: string, commentId: string) => `/posts/${postId}/comments/${commentId}/like`,
     COMMENT_REPLY: (postId: string, commentId: string) => `/posts/${postId}/comments/${commentId}/reply`,

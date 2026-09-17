@@ -55,6 +55,148 @@ interface MeetingParticipant {
   user?: { _id?: string; name?: string; handle?: string; avatar?: string };
 }
 
+// ─── Draggable Participant Card Component ─────────────────────────────────────
+function DraggableParticipantCard({
+  participant,
+  isMe,
+  defaultPos,
+  cardWidth,
+  cardHeight,
+  stream,
+  hasVideo,
+  RTCView,
+  resolveAvatar,
+}: {
+  participant: MeetingParticipant;
+  isMe: boolean;
+  defaultPos: { x: number; y: number };
+  cardWidth: number;
+  cardHeight: number;
+  stream: any;
+  hasVideo: boolean;
+  RTCView: any;
+  resolveAvatar: (url?: string | null) => string | undefined;
+}) {
+  const pan = useRef(new Animated.ValueXY({ x: defaultPos.x, y: defaultPos.y })).current;
+
+  useEffect(() => {
+    pan.setValue({ x: defaultPos.x, y: defaultPos.y });
+  }, [defaultPos.x, defaultPos.y]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        pan.setOffset({
+          x: (pan.x as any)._value,
+          y: (pan.y as any)._value,
+        });
+        pan.setValue({ x: 0, y: 0 });
+      },
+      onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
+      onPanResponderRelease: () => {
+        pan.flattenOffset();
+      },
+    })
+  ).current;
+
+  const avatarResolved = resolveAvatar(participant.avatarUrl || participant.user?.avatar);
+
+  return (
+    <Animated.View
+      style={{
+        transform: pan.getTranslateTransform(),
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: cardWidth,
+        height: cardHeight,
+        borderRadius: 16,
+        overflow: 'hidden',
+        zIndex: isMe ? 99 : 10,
+        elevation: 8,
+        backgroundColor: '#1e293b',
+        borderWidth: isMe ? 2 : 1,
+        borderColor: isMe ? '#3b82f6' : 'rgba(255,255,255,0.15)',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.4,
+        shadowRadius: 6,
+      }}
+      {...panResponder.panHandlers}
+    >
+      {hasVideo && stream ? (
+        <RTCView
+          streamURL={stream.toURL()}
+          style={{ width: '100%', height: '100%' }}
+          objectFit="cover"
+          mirror={isMe}
+        />
+      ) : (
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1e293b' }}>
+          {participant.showAvatar !== false && avatarResolved ? (
+            <Image
+              source={{ uri: avatarResolved }}
+              style={{
+                width: Math.min(64, Math.floor(cardHeight * 0.45)),
+                height: Math.min(64, Math.floor(cardHeight * 0.45)),
+                borderRadius: Math.min(32, Math.floor(cardHeight * 0.225)),
+              }}
+            />
+          ) : (
+            <View
+              style={{
+                width: Math.min(64, Math.floor(cardHeight * 0.45)),
+                height: Math.min(64, Math.floor(cardHeight * 0.45)),
+                borderRadius: Math.min(32, Math.floor(cardHeight * 0.225)),
+                backgroundColor: isMe ? '#3b82f6' : '#6366f1',
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
+            >
+              <Text style={{ color: '#fff', fontSize: Math.min(24, Math.floor(cardHeight * 0.22)), fontWeight: 'bold' }}>
+                {(participant.displayName || 'U')[0].toUpperCase()}
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Invisible Audio Stream Receiver for remote streams */}
+      {!isMe && stream && !hasVideo && RTCView && (
+        <View style={{ width: 0, height: 0, overflow: 'hidden' }}>
+          <RTCView streamURL={stream.toURL()} style={{ width: 1, height: 1 }} />
+        </View>
+      )}
+
+      {/* Name and audio badge */}
+      <View
+        style={{
+          position: 'absolute',
+          bottom: 6,
+          left: 6,
+          right: 6,
+          backgroundColor: 'rgba(0,0,0,0.65)',
+          borderRadius: 8,
+          paddingHorizontal: 8,
+          paddingVertical: 4,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Text style={{ color: '#fff', fontSize: 11, fontWeight: '600', flex: 1 }} numberOfLines={1}>
+          {participant.displayName} {isMe ? '(You)' : ''}
+        </Text>
+        {participant.isMuted && (
+          <MaterialIcons name="mic-off" size={13} color="#ef4444" style={{ marginLeft: 4 }} />
+        )}
+      </View>
+    </Animated.View>
+  );
+}
+
 export default function MeetingRoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -73,6 +215,8 @@ export default function MeetingRoomScreen() {
   const [meetingData, setMeetingData] = useState<any>(null);
   const [participants, setParticipants] = useState<MeetingParticipant[]>([]);
   const [loading, setLoading] = useState(false);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [showLeaveConfirmModal, setShowLeaveConfirmModal] = useState(false);
 
   // Audio / Speaker / Camera Toggles
   const [muted, setMuted] = useState(false);
@@ -112,13 +256,13 @@ export default function MeetingRoomScreen() {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const isHost =
-    meetingData?.creator?._id === authUser?._id ||
-    meetingData?.creator === authUser?._id ||
-    meetingData?.host?._id === authUser?._id ||
-    meetingData?.host === authUser?._id ||
-    participants.some(p => (p.userId === authUser?._id || p.user?._id === authUser?._id) && (p.role === 'host' || p.role === 'owner')) ||
-    true;
+  const isHost = Boolean(
+    (meetingData?.creator?._id && authUser?._id && meetingData.creator._id === authUser._id) ||
+    (meetingData?.creator && authUser?._id && meetingData.creator === authUser._id) ||
+    (meetingData?.host?._id && authUser?._id && meetingData.host._id === authUser._id) ||
+    (meetingData?.host && authUser?._id && meetingData.host === authUser._id) ||
+    participants.some(p => (p.userId === authUser?._id || p.user?._id === authUser?._id) && (p.role === 'host' || p.role === 'owner'))
+  );
 
   // Draggable PIP Coordinates
   const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -183,15 +327,38 @@ export default function MeetingRoomScreen() {
     pcs.current[targetUserId] = pc;
 
     if (stream) {
+      const senders = typeof pc.getSenders === 'function' ? pc.getSenders() : [];
       stream.getTracks().forEach((track: any) => {
-        pc.addTrack(track, stream);
+        const alreadyAdded = senders.some((s: any) => s.track && s.track.id === track.id);
+        if (!alreadyAdded) {
+          if (typeof pc.addTrack === 'function') {
+            pc.addTrack(track, stream);
+          }
+        }
       });
     }
 
     pc.ontrack = (event: any) => {
-      if (event.streams && event.streams[0]) {
-        setRemoteStreams(prev => ({ ...prev, [targetUserId]: event.streams[0] }));
-      }
+      const incomingStream = (event.streams && event.streams[0]) ? event.streams[0] : null;
+      const incomingTrack = event.track;
+
+      setRemoteStreams(prev => {
+        let currentStream = prev[targetUserId] || incomingStream;
+        if (!currentStream && incomingTrack) {
+          try {
+            const MediaStream = require('react-native-webrtc').MediaStream;
+            currentStream = new MediaStream([incomingTrack]);
+          } catch (e) {}
+        } else if (currentStream && incomingTrack && typeof currentStream.addTrack === 'function') {
+          try {
+            const existingTracks = typeof currentStream.getTracks === 'function' ? currentStream.getTracks() : [];
+            if (!existingTracks.some((t: any) => t.id === incomingTrack.id)) {
+              currentStream.addTrack(incomingTrack);
+            }
+          } catch (e) {}
+        }
+        return { ...prev, [targetUserId]: currentStream || incomingStream };
+      });
     };
 
     pc.onicecandidate = (event: any) => {
@@ -199,6 +366,7 @@ export default function MeetingRoomScreen() {
         socketClient.getSocket()?.emit('webrtc:signal', {
           targetUserId,
           signal: { type: 'candidate', candidate: event.candidate },
+          channelId: id,
         });
       }
     };
@@ -276,7 +444,7 @@ export default function MeetingRoomScreen() {
             if (pc) {
               pc.createOffer().then((offer: any) => {
                 pc.setLocalDescription(offer);
-                socket.emit('webrtc:signal', { targetUserId: p.userId, signal: offer });
+                socket.emit('webrtc:signal', { targetUserId: p.userId, signal: offer, channelId: id });
               }).catch(() => {});
             }
           });
@@ -343,16 +511,17 @@ export default function MeetingRoomScreen() {
           showInfo(data.isLocked ? 'The host locked the meeting.' : 'The host unlocked the meeting.');
         });
 
-        socket.on('webrtc:signal', async (data: { fromUserId: string; signal: any }) => {
-          if (!stream) return;
-          let pc = pcs.current[data.fromUserId];
-          if (!pc) pc = createPeerConnection(data.fromUserId, stream);
+        socket.on('webrtc:signal', async (data: { fromUserId?: string; userId?: string; signal: any }) => {
+          const senderId = data.fromUserId || data.userId;
+          if (!stream || !senderId) return;
+          let pc = pcs.current[senderId];
+          if (!pc) pc = createPeerConnection(senderId, stream);
 
           if (data.signal.type === 'offer') {
             await pc.setRemoteDescription(new RTCSessionDescription(data.signal));
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
-            socket.emit('webrtc:signal', { targetUserId: data.fromUserId, signal: answer });
+            socket.emit('webrtc:signal', { targetUserId: senderId, signal: answer, channelId: id });
           } else if (data.signal.type === 'answer') {
             await pc.setRemoteDescription(new RTCSessionDescription(data.signal));
           } else if (data.signal.type === 'candidate') {
@@ -362,6 +531,15 @@ export default function MeetingRoomScreen() {
 
         socket.on('meeting:chat-message', (msg: any) => {
           setChatMessages(prev => [...prev, msg]);
+        });
+
+        socket.on('whiteboard:invited', (data: any) => {
+          showInfo(`${data.invitedBy?.name || 'A meeting member'} invited you to join the Whiteboard!`);
+          setShowWhiteboard(true);
+        });
+
+        socket.on('tictactoe:winner-announced', (data: { winner: string; winType: string }) => {
+          showSuccess(`🏆 Tic-Tac-Toe Winner: ${data.winner} (${data.winType})!`);
         });
 
         socket.on('meeting:reaction', (data: { userId: string; emoji: string }) => {
@@ -455,9 +633,51 @@ export default function MeetingRoomScreen() {
     socketClient.getSocket()?.emit('meeting:participant-update', { meetingId: id, updates: { isMuted: newMuted } });
   };
 
-  const toggleVideo = () => {
+  const toggleVideo = async () => {
     const newVideoOff = !videoOff;
-    localStreamRef.current?.getVideoTracks().forEach((t: any) => { t.enabled = !newVideoOff; });
+
+    if (localStreamRef.current) {
+      let videoTracks = typeof localStreamRef.current.getVideoTracks === 'function'
+        ? localStreamRef.current.getVideoTracks()
+        : [];
+
+      // If turning video ON and no video track exists yet, acquire camera track dynamically
+      if (!newVideoOff && videoTracks.length === 0 && mediaDevices) {
+        try {
+          const camStream = await mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user' } as any });
+          const newTrack = camStream.getVideoTracks()[0];
+          if (newTrack) {
+            localStreamRef.current.addTrack(newTrack);
+            videoTracks = [newTrack];
+          }
+        } catch (e) {
+          console.warn('[MeetingRoom] Failed dynamically acquiring camera track:', e);
+        }
+      }
+
+      videoTracks.forEach((t: any) => {
+        t.enabled = !newVideoOff;
+      });
+
+      // Ensure video tracks are attached to all active peer connections & trigger renegotiation
+      Object.entries(pcs.current).forEach(([targetUserId, pc]: [string, any]) => {
+        if (!pc) return;
+        const senders = typeof pc.getSenders === 'function' ? pc.getSenders() : [];
+        videoTracks.forEach((vt: any) => {
+          const alreadyAdded = senders.some((s: any) => s.track && s.track.id === vt.id);
+          if (!alreadyAdded && typeof pc.addTrack === 'function') {
+            try { pc.addTrack(vt, localStreamRef.current); } catch (e) {}
+          }
+        });
+        if (!newVideoOff && typeof pc.createOffer === 'function') {
+          pc.createOffer().then((offer: any) => {
+            pc.setLocalDescription(offer);
+            socketClient.getSocket()?.emit('webrtc:signal', { targetUserId, signal: offer, channelId: id });
+          }).catch(() => {});
+        }
+      });
+    }
+
     setVideoOff(newVideoOff);
     socketClient.getSocket()?.emit('meeting:participant-update', { meetingId: id, updates: { isVideoOff: newVideoOff } });
   };
@@ -598,8 +818,42 @@ export default function MeetingRoomScreen() {
     );
   }
 
-  // Active Remote Participants list (excluding local user)
-  const remoteParticipantsList = participants.filter(p => p.userId !== authUser?._id);
+  // Grid layout calculations for up to 8 members per page screen
+  const containerWidth = SCREEN_WIDTH;
+  const containerHeight = SCREEN_HEIGHT - 160;
+  const cardWidth = Math.floor((containerWidth - 36) / 2);
+  const cardHeight = Math.min(170, Math.floor((containerHeight - 50) / 4));
+
+  const localParticipant: MeetingParticipant = {
+    userId: authUser?._id || 'local_me',
+    displayName: displayNameInput || authUser?.name || 'You',
+    avatarUrl: authUser?.avatar || null,
+    showAvatar: showAvatarToggle,
+    role: isHost ? 'host' : 'participant',
+    isMuted: muted,
+    isVideoOff: videoOff,
+  };
+
+  const remoteParticipants = participants.filter(p => p.userId !== authUser?._id);
+  const allMeetingParticipants = [localParticipant, ...remoteParticipants];
+  const totalPages = Math.max(1, Math.ceil(allMeetingParticipants.length / 8));
+  const pageParticipants = allMeetingParticipants.slice(currentPage * 8, (currentPage + 1) * 8);
+
+  const handleLeavePress = () => {
+    if (isHost) {
+      setShowLeaveConfirmModal(true);
+    } else {
+      showConfirm({
+        title: 'Leave Meeting',
+        message: 'Are you sure you want to leave this meeting?',
+        onConfirm: () => {
+          socketClient.getSocket()?.emit('meeting:leave', { meetingId: id });
+          axiosClient.post(ENDPOINTS.MEETINGS.LEAVE(id as string)).catch(() => {});
+          router.back();
+        },
+      });
+    }
+  };
 
   return (
     <SafeAreaView style={s.root}>
@@ -638,6 +892,7 @@ export default function MeetingRoomScreen() {
           <Whiteboard
             meetingId={id as string}
             participants={participants}
+            isHost={isHost}
             onSessionEnded={() => setShowWhiteboard(false)}
           />
         ) : showChat ? (
@@ -669,101 +924,56 @@ export default function MeetingRoomScreen() {
             </View>
           </View>
         ) : (
-          <View style={{ flex: 1, width: '100%' }}>
-            <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={s.videoGrid}>
-              {remoteParticipantsList.length === 0 ? (
-                <View style={{ flex: 1, width: '100%', justifyContent: 'center', alignItems: 'center', gap: 12, paddingVertical: 60 }}>
-                  <MaterialIcons name="groups" size={64} color="#334155" />
-                  <Text style={{ color: '#94a3b8', fontSize: 16, fontWeight: 'bold' }}>Waiting for others to join...</Text>
-                </View>
-              ) : (
-                remoteParticipantsList.map((p) => {
-                  const stream = remoteStreams[p.userId];
-                  const hasVideo = stream && !p.isVideoOff && RTCView;
-                  const avatarResolved = resolveAvatar(p.avatarUrl || p.user?.avatar);
-
-                  return (
-                    <View key={p.userId} style={s.videoWrap}>
-                      {hasVideo ? (
-                        <RTCView streamURL={stream.toURL()} style={s.video} objectFit="cover" />
-                      ) : (
-                        <View style={s.noVideo}>
-                          {p.showAvatar !== false && avatarResolved ? (
-                            <Image source={{ uri: avatarResolved }} style={{ width: 72, height: 72, borderRadius: 36 }} />
-                          ) : (
-                            <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
-                              <Text style={{ color: '#fff', fontSize: 28, fontWeight: 'bold' }}>
-                                {(p.displayName || p.user?.name || 'U')[0].toUpperCase()}
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                      )}
-
-                      {/* Invisible Audio Stream Receiver */}
-                      {stream && !hasVideo && RTCView && (
-                        <View style={{ width: 0, height: 0, overflow: 'hidden' }}>
-                          <RTCView streamURL={stream.toURL()} style={{ width: 1, height: 1 }} />
-                        </View>
-                      )}
-
-                      <View style={s.videoLabel}>
-                        <Text style={{ color: '#fff', fontSize: 11, fontWeight: '600' }} numberOfLines={1}>
-                          {p.displayName || p.user?.name || 'Participant'} {p.isMuted ? '🔇' : ''}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })
-              )}
-            </ScrollView>
-
-            {/* Draggable PIP Self Camera View */}
-            <Animated.View
-              style={[
-                {
-                  transform: pan.getTranslateTransform(),
-                  position: 'absolute',
-                  top: 80,
-                  left: 20,
-                  width: 120,
-                  height: 160,
-                  borderRadius: 16,
-                  overflow: 'hidden',
-                  zIndex: 9999,
-                  elevation: 20,
-                  backgroundColor: '#1e293b',
-                  borderWidth: 2,
-                  borderColor: 'rgba(255,255,255,0.3)',
-                  shadowColor: '#000',
-                  shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.5,
-                  shadowRadius: 8,
-                },
-              ]}
-              {...panResponder.panHandlers}
-            >
-              {localStream && !videoOff && RTCView ? (
-                <RTCView streamURL={localStream.toURL()} style={s.video} objectFit="cover" mirror />
-              ) : (
-                <View style={s.noVideo}>
-                  {showAvatarToggle && authUser?.avatar ? (
-                    <Image source={{ uri: resolveAvatar(authUser.avatar) }} style={{ width: 48, height: 48, borderRadius: 24 }} />
-                  ) : (
-                    <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
-                      <Text style={{ color: '#fff', fontSize: 20, fontWeight: 'bold' }}>
-                        {(displayNameInput[0] || 'Y').toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              )}
-              <View style={s.videoLabel}>
-                <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }} numberOfLines={1}>
-                  {displayNameInput} (You) {muted ? '🔇' : ''}
+          <View style={{ flex: 1, width: '100%', position: 'relative' }}>
+            {/* Pagination Controls if > 8 participants */}
+            {totalPages > 1 && (
+              <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 16, paddingVertical: 6, backgroundColor: 'rgba(0,0,0,0.3)', zIndex: 10000 }}>
+                <TouchableOpacity
+                  disabled={currentPage === 0}
+                  onPress={() => setCurrentPage(p => Math.max(0, p - 1))}
+                  style={{ opacity: currentPage === 0 ? 0.3 : 1, padding: 4 }}
+                >
+                  <Feather name="chevron-left" size={20} color="#fff" />
+                </TouchableOpacity>
+                <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: 'bold' }}>
+                  Page {currentPage + 1} of {totalPages}
                 </Text>
+                <TouchableOpacity
+                  disabled={currentPage >= totalPages - 1}
+                  onPress={() => setCurrentPage(p => Math.min(totalPages - 1, p + 1))}
+                  style={{ opacity: currentPage >= totalPages - 1 ? 0.3 : 1, padding: 4 }}
+                >
+                  <Feather name="chevron-right" size={20} color="#fff" />
+                </TouchableOpacity>
               </View>
-            </Animated.View>
+            )}
+
+            {pageParticipants.map((p, idx) => {
+              const col = idx % 2;
+              const row = Math.floor(idx / 2);
+              const defaultX = col === 0 ? 12 : Math.floor(containerWidth / 2) + 6;
+              const defaultY = 12 + row * (cardHeight + 12);
+              const isMe = p.userId === authUser?._id || p.userId === 'local_me';
+              const stream = isMe ? localStream : remoteStreams[p.userId];
+              const videoTracks = stream && typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : [];
+              const hasActiveTrack = videoTracks.length > 0 && videoTracks.some((t: any) => t.enabled && t.readyState !== 'ended');
+              const hasVideo = stream && (isMe ? !videoOff : !p.isVideoOff) && hasActiveTrack && RTCView;
+
+              return (
+                <DraggableParticipantCard
+                  key={`${p.userId}_page${currentPage}_${idx}`}
+                  participant={p}
+                  isMe={isMe}
+                  defaultPos={{ x: defaultX, y: defaultY }}
+                  cardWidth={cardWidth}
+                  cardHeight={cardHeight}
+                  stream={stream}
+                  hasVideo={!!hasVideo}
+                  RTCView={RTCView}
+                  resolveAvatar={resolveAvatar}
+                />
+              );
+            })}
           </View>
         )}
 
@@ -799,7 +1009,7 @@ export default function MeetingRoomScreen() {
         <TouchableOpacity style={s.ctrlBtn} onPress={() => setShowMoreOptions(true)}>
           <Feather name="more-horizontal" size={22} color="#fff" />
         </TouchableOpacity>
-        <TouchableOpacity style={s.leaveBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={s.leaveBtn} onPress={handleLeavePress}>
           <Feather name="phone-off" size={24} color="#fff" />
         </TouchableOpacity>
       </View>
@@ -978,6 +1188,68 @@ export default function MeetingRoomScreen() {
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 30 }}>
           <Feather name="help-circle" size={48} color="#a855f7" style={{ marginBottom: 16 }} />
           <Text style={{ color: '#94a3b8', fontSize: 16 }}>No questions yet</Text>
+        </View>
+      </ModalWrapper>
+
+      {/* Host Leave / End Modal */}
+      <ModalWrapper
+        visible={showLeaveConfirmModal}
+        title="Leave or End Meeting"
+        onClose={() => setShowLeaveConfirmModal(false)}
+      >
+        <View style={{ paddingVertical: 10, gap: 14 }}>
+          <Text style={{ color: '#94a3b8', fontSize: 14, textAlign: 'center', marginBottom: 4 }}>
+            You are the host of this meeting. What would you like to do?
+          </Text>
+
+          <TouchableOpacity
+            style={{
+              backgroundColor: '#3b82f6',
+              paddingVertical: 14,
+              borderRadius: 12,
+              alignItems: 'center',
+            }}
+            onPress={() => {
+              setShowLeaveConfirmModal(false);
+              socketClient.getSocket()?.emit('meeting:leave', { meetingId: id });
+              axiosClient.post(ENDPOINTS.MEETINGS.LEAVE(id as string)).catch(() => {});
+              router.back();
+            }}
+          >
+            <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>
+              Leave Meeting (Individually)
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={{
+              backgroundColor: '#ef4444',
+              paddingVertical: 14,
+              borderRadius: 12,
+              alignItems: 'center',
+            }}
+            onPress={() => {
+              setShowLeaveConfirmModal(false);
+              handleHostEndMeeting();
+            }}
+          >
+            <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>
+              End Meeting for All
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={{
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              paddingVertical: 12,
+              borderRadius: 12,
+              alignItems: 'center',
+              marginTop: 4,
+            }}
+            onPress={() => setShowLeaveConfirmModal(false)}
+          >
+            <Text style={{ color: '#94a3b8', fontSize: 14, fontWeight: '600' }}>Cancel</Text>
+          </TouchableOpacity>
         </View>
       </ModalWrapper>
 

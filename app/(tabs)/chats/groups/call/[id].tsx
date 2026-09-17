@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, StatusBar,
-  ActivityIndicator, Alert, Dimensions, Image
+  ActivityIndicator, Dimensions, Image
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -12,31 +12,18 @@ import { callEnded } from '../../../../../src/features/groups/groupSlice';
 import { socketClient } from '../../../../../src/core/socket/socketClient';
 import { getSocketServerUrl } from '../../../../../src/core/api/endpoints';
 import { useToast } from '../../../../../src/context/ToastContext';
-
-// ─── react-native-webrtc safe optional imports ──────────────────────────────
-let mediaDevices: any = null;
-let RTCPeerConnection: any = null;
-let RTCSessionDescription: any = null;
-let RTCIceCandidate: any = null;
-let RTCView: any = null;
-
-try {
-  const webrtc = require('react-native-webrtc');
-  mediaDevices = webrtc.mediaDevices;
-  RTCPeerConnection = webrtc.RTCPeerConnection;
-  RTCSessionDescription = webrtc.RTCSessionDescription;
-  RTCIceCandidate = webrtc.RTCIceCandidate;
-  RTCView = webrtc.RTCView;
-} catch (e) {
-  console.warn('[GroupCallScreen] react-native-webrtc not available');
-}
-
-const ICE_SERVERS = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ],
-};
+import {
+  mediaDevices,
+  RTCPeerConnection,
+  RTCSessionDescription,
+  RTCIceCandidate,
+  RTCView,
+  ICE_SERVERS,
+  configureAudioMode,
+  getLocalMediaStream,
+  attachLocalTracks,
+  drainIceCandidateQueue,
+} from '../../../../../src/utils/webrtcHelper';
 
 interface RemoteParticipant {
   userId: string;
@@ -86,26 +73,6 @@ export default function GroupCallScreen() {
     return `${serverUrl}/${path.startsWith('/') ? path.slice(1) : path}`;
   };
 
-  // ─── Attach Local Tracks Helper ─────────────────────────────────────────────
-  const attachLocalTracks = (pc: any, stream: any) => {
-    if (!pc || !stream) return;
-    try {
-      const senders = typeof pc.getSenders === 'function' ? pc.getSenders() : [];
-      stream.getTracks().forEach((track: any) => {
-        const alreadyAdded = senders.some((s: any) => s.track && s.track.id === track.id);
-        if (!alreadyAdded) {
-          if (typeof pc.addTrack === 'function') {
-            pc.addTrack(track, stream);
-          } else if (typeof pc.addStream === 'function') {
-            pc.addStream(stream);
-          }
-        }
-      });
-    } catch (e) {
-      console.warn('[GroupCall] attachLocalTracks error:', e);
-    }
-  };
-
   // ─── Get or Create PeerConnection Helper ────────────────────────────────────
   const getOrCreatePC = useCallback((remoteUserId: string) => {
     if (!RTCPeerConnection) return null;
@@ -127,6 +94,7 @@ export default function GroupCallScreen() {
       pc.ontrack = (event: any) => {
         const incomingStream = (event.streams && event.streams[0]) ? event.streams[0] : null;
         const incomingTrack = event.track;
+
         setRemoteParticipants(prev => {
           const map = new Map(prev);
           const existing = map.get(remoteUserId) || { userId: remoteUserId };
@@ -164,32 +132,6 @@ export default function GroupCallScreen() {
     return pc;
   }, [id]);
 
-  // ─── Get Local Media Stream ────────────────────────────────────────────────
-  const getLocalMedia = async () => {
-    if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') return null;
-    try {
-      const stream = await mediaDevices.getUserMedia({
-        audio: true,
-        video: callType === 'video' ? { facingMode: 'user' } : false,
-      });
-      localStreamRef.current = stream;
-      setLocalStream(stream);
-      return stream;
-    } catch (err) {
-      console.warn('[GroupCall] getUserMedia camera error:', err);
-      try {
-        const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
-        localStreamRef.current = stream;
-        setLocalStream(stream);
-        setIsCameraOff(true);
-        return stream;
-      } catch (err2) {
-        console.error('[GroupCall] getUserMedia audio fallback failed:', err2);
-        return null;
-      }
-    }
-  };
-
   // ─── Navigation Helper ─────────────────────────────────────────────────────
   const safeGoBack = useCallback(() => {
     if (router.canGoBack()) {
@@ -212,6 +154,7 @@ export default function GroupCallScreen() {
 
     peerConnections.current.forEach(pc => { try { pc.close(); } catch {} });
     peerConnections.current.clear();
+    iceCandidateQueue.current.clear();
   }, []);
 
   // ─── Lifecycle & Socket Event Subscriptions ────────────────────────────────
@@ -222,6 +165,8 @@ export default function GroupCallScreen() {
       safeGoBack();
       return;
     }
+
+    let isMounted = true;
 
     // 1. Group Call Initiated (Received by caller)
     const onInitiated = (data: any) => {
@@ -239,7 +184,6 @@ export default function GroupCallScreen() {
     // 2. Participants Roster (Received when joiner enters call)
     const onParticipants = async (data: any) => {
       if (callTimeout.current) clearTimeout(callTimeout.current);
-      setStatus('connected');
 
       const roster = data.participants || [];
       setRemoteParticipants(prev => {
@@ -258,7 +202,9 @@ export default function GroupCallScreen() {
         try {
           const pc = getOrCreatePC(p.userId);
           if (pc) {
-            attachLocalTracks(pc, localStreamRef.current);
+            if (localStreamRef.current) {
+              attachLocalTracks(pc, localStreamRef.current);
+            }
             const offer = await pc.createOffer();
             await pc.setLocalDescription(offer);
             socket.emit('group:call:offer', { groupId: id, offer, to: p.userId });
@@ -286,7 +232,6 @@ export default function GroupCallScreen() {
         }
         return map;
       });
-      setStatus('connected');
       getOrCreatePC(remoteUserId);
     };
 
@@ -297,15 +242,15 @@ export default function GroupCallScreen() {
       try {
         const pc = getOrCreatePC(from);
         if (pc && RTCSessionDescription) {
-          attachLocalTracks(pc, localStreamRef.current);
+          if (localStreamRef.current) {
+            attachLocalTracks(pc, localStreamRef.current);
+          }
           await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
 
           // Drain queued ICE candidates
           const queued = iceCandidateQueue.current.get(from) || [];
           iceCandidateQueue.current.set(from, []);
-          for (const c of queued) {
-            try { if (RTCIceCandidate) await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
-          }
+          await drainIceCandidateQueue(pc, queued);
 
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
@@ -329,9 +274,8 @@ export default function GroupCallScreen() {
           // Drain queued ICE candidates
           const queued = iceCandidateQueue.current.get(from) || [];
           iceCandidateQueue.current.set(from, []);
-          for (const c of queued) {
-            try { if (RTCIceCandidate) await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
-          }
+          await drainIceCandidateQueue(pc, queued);
+
           setStatus('connected');
         }
       } catch (e) {
@@ -346,6 +290,11 @@ export default function GroupCallScreen() {
       const pc = peerConnections.current.get(from);
       if (pc && pc.remoteDescription) {
         try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch {}
+        const queued = iceCandidateQueue.current.get(from) || [];
+        if (queued.length > 0) {
+          iceCandidateQueue.current.set(from, []);
+          await drainIceCandidateQueue(pc, queued);
+        }
       } else {
         const queue = iceCandidateQueue.current.get(from) || [];
         queue.push(data.candidate);
@@ -412,9 +361,24 @@ export default function GroupCallScreen() {
     socket.on('group:call:ended', onCallEnded);
     socket.on('group:call:ring-cancelled', onCallEnded);
 
-    // Initialize local media and join/initiate
+    // GUARANTEED SEQUENCED INITIALIZATION:
+    // 1. Setup Audio Mode
+    // 2. Acquire Local Media
+    // 3. Emit Join/Initiate to Server
     (async () => {
-      await getLocalMedia();
+      await configureAudioMode(true);
+      const { stream, isVideoOff: camOff } = await getLocalMediaStream(callType);
+
+      if (!isMounted) return;
+
+      if (stream) {
+        localStreamRef.current = stream;
+        setLocalStream(stream);
+        setIsCameraOff(camOff);
+
+        // Attach tracks to any PCs that might have been initialized
+        peerConnections.current.forEach(pc => attachLocalTracks(pc, stream));
+      }
 
       if (mode === 'accept' || params.callId) {
         // Acceptor joining an existing call
@@ -435,6 +399,7 @@ export default function GroupCallScreen() {
     })();
 
     return () => {
+      isMounted = false;
       cleanup();
       socket.off('group:call:initiated', onInitiated);
       socket.off('group:call:participants', onParticipants);
@@ -479,7 +444,10 @@ export default function GroupCallScreen() {
   const toggleMute = () => {
     if (localStreamRef.current) {
       try {
-        const track = localStreamRef.current.getAudioTracks()[0];
+        const tracks = typeof localStreamRef.current.getAudioTracks === 'function'
+          ? localStreamRef.current.getAudioTracks()
+          : [];
+        const track = tracks[0];
         if (track) {
           track.enabled = !track.enabled;
           const muted = !track.enabled;
@@ -493,7 +461,10 @@ export default function GroupCallScreen() {
   const toggleCamera = () => {
     if (localStreamRef.current) {
       try {
-        const track = localStreamRef.current.getVideoTracks()[0];
+        const tracks = typeof localStreamRef.current.getVideoTracks === 'function'
+          ? localStreamRef.current.getVideoTracks()
+          : [];
+        const track = tracks[0];
         if (track) {
           track.enabled = !track.enabled;
           const off = !track.enabled;
@@ -504,10 +475,18 @@ export default function GroupCallScreen() {
     }
   };
 
+  const toggleSpeaker = async () => {
+    const newSpeaker = !isSpeaker;
+    setIsSpeaker(newSpeaker);
+    await configureAudioMode(newSpeaker);
+  };
+
   const switchCamera = () => {
     if (localStreamRef.current && mediaDevices) {
       try {
-        const tracks = localStreamRef.current.getVideoTracks();
+        const tracks = typeof localStreamRef.current.getVideoTracks === 'function'
+          ? localStreamRef.current.getVideoTracks()
+          : [];
         if (tracks[0] && typeof tracks[0]._switchCamera === 'function') {
           tracks[0]._switchCamera();
         }
@@ -644,6 +623,11 @@ export default function GroupCallScreen() {
           >
             <MaterialIcons name={isMuted ? 'mic-off' : 'mic'} size={24} color={isMuted ? '#ef4444' : '#f1f5f9'} />
             <Text style={s.controlLabel}>{isMuted ? 'Unmute' : 'Mute'}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={s.controlBtn} onPress={toggleSpeaker}>
+            <MaterialIcons name={isSpeaker ? 'volume-up' : 'volume-off'} size={24} color="#f1f5f9" />
+            <Text style={s.controlLabel}>{isSpeaker ? 'Speaker' : 'Earpiece'}</Text>
           </TouchableOpacity>
 
           {callType === 'video' && (

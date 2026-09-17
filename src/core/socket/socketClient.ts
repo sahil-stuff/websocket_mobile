@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { SOCKET_SERVER_URL, getSocketServerUrl } from '../api/endpoints';
+import { SOCKET_SERVER_URL, getSocketServerUrl, rotateToNextCandidateUrl, probeAndSelectActiveEndpoint } from '../api/endpoints';
 
 interface QueuedMessage {
   event: string;
@@ -13,6 +13,7 @@ class SocketClient {
   private heartbeatInterval: NodeJS.Timeout | null = null;
   private messageQueue: QueuedMessage[] = [];
   private readonly QUEUE_TIMEOUT_MS = 5000;
+  private reconnectTimer: NodeJS.Timeout | null = null;
 
   public connect(token: string): Socket {
     if (this.socket && this.token === token && this.socket.connected) {
@@ -33,6 +34,7 @@ class SocketClient {
       reconnection: true,
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
+      timeout: 4000,
     });
 
     this.socket.on('connect', () => {
@@ -56,6 +58,19 @@ class SocketClient {
 
     this.socket.on('connect_error', (error) => {
       console.error('[SocketClient] Connection error:', error.message);
+      if (this.token && (!this.socket || !this.socket.connected)) {
+        if (!this.reconnectTimer) {
+          this.reconnectTimer = setTimeout(async () => {
+            this.reconnectTimer = null;
+            if (this.token && (!this.socket || !this.socket.connected)) {
+              await probeAndSelectActiveEndpoint();
+              const nextUrl = rotateToNextCandidateUrl();
+              console.log('[SocketClient] Reconnecting socket to candidate URL:', nextUrl);
+              this.connect(this.token!);
+            }
+          }, 1500);
+        }
+      }
     });
 
     return this.socket;

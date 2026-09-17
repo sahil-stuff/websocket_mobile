@@ -7,7 +7,7 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
-import { fetchFeed, toggleLike } from '../../src/features/post/postSlice';
+import { fetchFeed, toggleLike, postRemoved } from '../../src/features/post/postSlice';
 import { logout } from '../../src/features/auth/authSlice';
 import { removeSecureItem } from '../../src/core/storage/secureStore';
 import { socketClient } from '../../src/core/socket/socketClient';
@@ -15,6 +15,8 @@ import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS, SOCKET_SERVER_URL } from '../../src/core/api/endpoints';
 import { usePresence } from '../../src/hooks/usePresence';
 import CommentsModal from '../../src/components/post/CommentsModal';
+import PostOptionsModal from '../../src/components/post/PostOptionsModal';
+import ReportPostModal from '../../src/components/post/ReportPostModal';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadMedia } from '../../src/core/api/uploadMedia';
 import { useTheme } from '../../src/hooks/useTheme';
@@ -39,6 +41,8 @@ export default function HomeScreen() {
   const [showActiveUsersModal, setShowActiveUsersModal] = useState(false);
   const [showCreatePostModal, setShowCreatePostModal] = useState(false);
   const [selectedPostForComments, setSelectedPostForComments] = useState<any>(null);
+  const [selectedPostForOptions, setSelectedPostForOptions] = useState<any>(null);
+  const [reportPostId, setReportPostId] = useState<string | null>(null);
   const [selectedAvatarModalUrl, setSelectedAvatarModalUrl] = useState<string | null>(null);
   const [postContent, setPostContent] = useState('');
   const [postMediaUri, setPostMediaUri] = useState<string | null>(null);
@@ -204,13 +208,25 @@ export default function HomeScreen() {
     const socket = socketClient.getSocket();
     if (socket) {
       const onPresenceUpdate = () => { loadActiveUsers(); };
+      const onPostDeleted = (data: { postId: string }) => {
+        if (data?.postId) dispatch(postRemoved(data.postId));
+      };
+      const onPostArchived = (data: { postId: string }) => {
+        if (data?.postId) dispatch(postRemoved(data.postId));
+      };
+
       socket.on('presence:update', onPresenceUpdate);
       socket.on('presence:friend-online', onPresenceUpdate);
       socket.on('presence:friend-offline', onPresenceUpdate);
+      socket.on('post:deleted', onPostDeleted);
+      socket.on('post:archived', onPostArchived);
+
       return () => {
         socket.off('presence:update', onPresenceUpdate);
         socket.off('presence:friend-online', onPresenceUpdate);
         socket.off('presence:friend-offline', onPresenceUpdate);
+        socket.off('post:deleted', onPostDeleted);
+        socket.off('post:archived', onPostArchived);
       };
     }
   }, [dispatch, authUser?._id, JSON.stringify(onlineUsersMap)]);
@@ -506,7 +522,13 @@ export default function HomeScreen() {
                       <Text style={[s.postTime, { color: colors.textMuted }]}>{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</Text>
                     </TouchableOpacity>
                   </View>
-                  <Feather name="more-horizontal" size={18} color={colors.textMuted} />
+                  <TouchableOpacity
+                    onPress={() => setSelectedPostForOptions(post)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    activeOpacity={0.7}
+                  >
+                    <Feather name="more-horizontal" size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
                 </View>
                 {post.content ? <Text style={[s.postBody, { color: colors.textSecondary }]}>{post.content}</Text> : null}
                 
@@ -550,31 +572,39 @@ export default function HomeScreen() {
                   );
                 })()}
 
-                <View style={s.postActions}>
-                  <TouchableOpacity 
-                    style={s.postActionBtn}
-                    onPress={() => dispatch(toggleLike(post.id || post._id))}
-                  >
-                    <Feather 
-                      name="heart" 
-                      size={14} 
-                      color={post.likes?.includes(authUser?._id) || post.isLiked ? '#ef4444' : colors.textMuted} 
-                    />
-                    <Text style={[s.postActionText, { color: colors.textSecondary }, (post.likes?.includes(authUser?._id) || post.isLiked) && { color: '#ef4444' }]}>
-                      {post.likesCount ?? post.likes?.length ?? 0}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
-                    style={s.postActionBtn}
-                    onPress={() => setSelectedPostForComments(post)}
-                  >
-                    <Feather name="message-circle" size={14} color={colors.textMuted} />
-                    <Text style={[s.postActionText, { color: colors.textSecondary }]}>{post.commentsCount ?? post.comments?.length ?? 0}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={s.postActionBtn}>
-                    <Feather name="share-2" size={14} color={colors.textMuted} />
-                  </TouchableOpacity>
-                </View>
+                {(() => {
+                  const liked = post?.isLiked || (Array.isArray(post?.likes) && authUser?._id ? post.likes.some((id: any) => id === authUser._id || id?._id === authUser._id || String(id) === String(authUser._id)) : false);
+                  const count = typeof post?.likesCount === 'number' ? post.likesCount : (typeof post?.likeCount === 'number' ? post.likeCount : (Array.isArray(post?.likes) ? post.likes.length : (typeof post?.likes === 'number' ? post.likes : 0)));
+                  const commentsCount = typeof post?.commentsCount === 'number' ? post.commentsCount : (typeof post?.commentCount === 'number' ? post.commentCount : (Array.isArray(post?.comments) ? post.comments.length : (typeof post?.comments === 'number' ? post.comments : 0)));
+
+                  return (
+                    <View style={s.postActions}>
+                      <TouchableOpacity 
+                        style={s.postActionBtn}
+                        onPress={() => dispatch(toggleLike(post.id || post._id))}
+                      >
+                        <Feather 
+                          name="heart" 
+                          size={14} 
+                          color={liked ? '#ef4444' : colors.textMuted} 
+                        />
+                        <Text style={[s.postActionText, { color: colors.textSecondary }, liked && { color: '#ef4444' }]}>
+                          {count}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity 
+                        style={s.postActionBtn}
+                        onPress={() => setSelectedPostForComments(post)}
+                      >
+                        <Feather name="message-circle" size={14} color={colors.textMuted} />
+                        <Text style={[s.postActionText, { color: colors.textSecondary }]}>{commentsCount}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={s.postActionBtn}>
+                        <Feather name="share-2" size={14} color={colors.textMuted} />
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })()}
               </View>
             )}
           />
@@ -684,6 +714,25 @@ export default function HomeScreen() {
           onClose={() => setSelectedPostForComments(null)} 
         />
       )}
+
+      {/* Post Options Modal (3-Dot Action Sheet) */}
+      <PostOptionsModal
+        visible={!!selectedPostForOptions}
+        post={selectedPostForOptions}
+        currentUserId={authUser?._id || authUser?.id || authUser?.handle}
+        onClose={() => setSelectedPostForOptions(null)}
+        onPostDeleted={(postId) => dispatch(postRemoved(postId))}
+        onPostArchived={(postId) => dispatch(postRemoved(postId))}
+        onPostHidden={(postId) => dispatch(postRemoved(postId))}
+        onOpenReportModal={(postId) => setReportPostId(postId)}
+      />
+
+      {/* Report Post Modal */}
+      <ReportPostModal
+        visible={!!reportPostId}
+        postId={reportPostId}
+        onClose={() => setReportPostId(null)}
+      />
 
       {/* More Services Drawer */}
       <ModalWrapper

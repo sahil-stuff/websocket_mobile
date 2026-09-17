@@ -456,4 +456,10 @@ export function registerSocketEventBus(store: Store): void {
   socket.on('whiteboard:invited', (data) => {
     store.dispatch({ type: 'meetings/whiteboardInvited', payload: data });
   });
+
+  // 15. Post Real-Time Events
+  socket.on('post:like', (data) => {
+    console.log('[SocketEventBus] post:like received:', data);
+    store.dispatch({ type: 'post/postLiked', payload: data });
+  });
 }

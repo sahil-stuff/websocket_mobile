@@ -6,35 +6,17 @@ import { useSelector } from 'react-redux';
 import { RootState } from '../store';
 import { Audio } from 'expo-av';
 
-// ─── react-native-webrtc types (safe optional import) ───────────────────────
-let mediaDevices: any = null;
-let RTCPeerConnection: any = null;
-let RTCSessionDescription: any = null;
-let RTCIceCandidate: any = null;
-
-try {
-  const webrtc = require('react-native-webrtc');
-  mediaDevices = webrtc.mediaDevices;
-  RTCPeerConnection = webrtc.RTCPeerConnection;
-  RTCSessionDescription = webrtc.RTCSessionDescription;
-  RTCIceCandidate = webrtc.RTCIceCandidate;
-} catch (e) {
-  console.warn('[CallManager] react-native-webrtc not available');
-}
-
-const configureAudioMode = async () => {
-  try {
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: true,
-      playsInSilentModeIOS: true,
-      staysActiveInBackground: true,
-      shouldDuckAndroid: true,
-      playThroughEarpieceAndroid: false,
-    });
-  } catch (e) {
-    console.warn('[CallManager] Audio mode configuration warning:', e);
-  }
-};
+import {
+  mediaDevices,
+  RTCPeerConnection,
+  RTCSessionDescription,
+  RTCIceCandidate,
+  ICE_SERVERS,
+  configureAudioMode,
+  getLocalMediaStream,
+  attachLocalTracks,
+  drainIceCandidateQueue,
+} from '../utils/webrtcHelper';
 
 export type CallRole = 'host' | 'co-host' | 'speaker' | 'listener';
 
@@ -83,12 +65,7 @@ export interface UseCallManagerReturn {
   moveTo?: (x: number, y: number) => void;
 }
 
-const ICE_SERVERS = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ],
-};
+
 
 export const useCallManager = (callId?: string, callType?: string, isVoiceChannel: boolean = false, initialRole: CallRole = 'speaker', roomMode: 'STANDARD' | 'SPATIAL' = 'STANDARD'): UseCallManagerReturn => {
   const currentUser = useSelector((state: RootState) => state.auth.user);

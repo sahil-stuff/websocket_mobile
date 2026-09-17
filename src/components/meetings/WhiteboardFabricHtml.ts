@@ -219,6 +219,19 @@ export const getFabricWhiteboardHtml = () => `
 
           if (s1 && s2 && s3 && s1.type === s2.type && s2.type === s3.type) {
             announcedWin = true;
+            
+            // Draw visual winning strikethrough line over the winning 3 symbols
+            let strikeLine = new fabric.Line([s1.cx, s1.cy, s3.cx, s3.cy], {
+              stroke: '#ef4444',
+              strokeWidth: 6,
+              strokeCap: 'round',
+              selectable: false,
+              evented: false,
+              excludeFromExport: true
+            });
+            canvas.add(strikeLine);
+            canvas.requestRenderAll();
+
             sendToNative({
               type: 'TICTACTOE_WIN',
               winner: s1.type === 'X' ? 'Player X' : 'Player O',
@@ -235,7 +248,7 @@ export const getFabricWhiteboardHtml = () => `
            pts.color = opt.path.stroke;
            allStrokes.push(pts);
            clearTimeout(tictactoeTimeout);
-           tictactoeTimeout = setTimeout(analyzeStrokes, 1000);
+           tictactoeTimeout = setTimeout(analyzeStrokes, 500);
         }
       });
     }
@@ -261,10 +274,10 @@ export const getFabricWhiteboardHtml = () => `
           if (currentTool === 'pen') {
             canvas.isDrawingMode = true;
             canvas.freeDrawingBrush.color = currentColor;
-            canvas.freeDrawingBrush.width = 3;
+            canvas.freeDrawingBrush.width = data.brushWidth || 3;
           } else if (currentTool === 'eraser') {
             canvas.isDrawingMode = true;
-            canvas.freeDrawingBrush.color = '#ffffff'; // White for erase
+            canvas.freeDrawingBrush.color = '#ffffff';
             canvas.freeDrawingBrush.width = 30;
           } else {
             canvas.isDrawingMode = false;
@@ -282,6 +295,7 @@ export const getFabricWhiteboardHtml = () => `
           });
           canvas.add(text);
           canvas.setActiveObject(text);
+          canvas.requestRenderAll();
         }
         else if (data.type === 'ADD_SHAPE') {
           canvas.isDrawingMode = false;
@@ -297,6 +311,7 @@ export const getFabricWhiteboardHtml = () => `
           });
           canvas.add(rect);
           canvas.setActiveObject(rect);
+          canvas.requestRenderAll();
         }
         else if (data.type === 'ADD_IMAGE') {
           fabric.Image.fromURL(data.base64, function(img) {
@@ -308,18 +323,33 @@ export const getFabricWhiteboardHtml = () => `
             img.scaleToWidth(200);
             canvas.add(img);
             canvas.setActiveObject(img);
+            canvas.requestRenderAll();
           });
         }
-        else if (data.type === 'CLEAR') {
+        else if (data.type === 'CLEAR' || data.type === 'REMOTE_CLEAR') {
           canvas.clear();
           canvas.backgroundColor = '#ffffff';
+          canvas.requestRenderAll();
           allStrokes = [];
+          announcedWin = false;
         }
         else if (data.type === 'REMOTE_DRAW') {
-          fabric.util.enlivObj(data.data, function(obj) {
-             obj.set('excludeFromExport', true);
-             canvas.add(obj);
-          });
+          if (data.data) {
+            fabric.util.enlivenObjects([data.data], function(objects) {
+              objects.forEach(function(obj) {
+                obj.set('excludeFromExport', true);
+                canvas.add(obj);
+                if (obj.type === 'path' && obj.path) {
+                  let pts = obj.path.map(p => ({ x: p[1] || 0, y: p[2] || 0 }));
+                  pts.color = obj.stroke || '#000000';
+                  allStrokes.push(pts);
+                  clearTimeout(tictactoeTimeout);
+                  tictactoeTimeout = setTimeout(analyzeStrokes, 500);
+                }
+              });
+              canvas.requestRenderAll();
+            });
+          }
         }
         else if (data.type === 'REMOTE_MODIFY') {
           let obj = canvas.getObjects().find(o => o.id === data.objectId);
@@ -331,7 +361,20 @@ export const getFabricWhiteboardHtml = () => `
         }
         else if (data.type === 'REMOTE_DELETE') {
           let obj = canvas.getObjects().find(o => o.id === data.objectId);
-          if (obj) canvas.remove(obj);
+          if (obj) {
+            canvas.remove(obj);
+            canvas.renderAll();
+          }
+        }
+        else if (data.type === 'SET_READ_ONLY') {
+          const isReadOnly = !!data.isReadOnly;
+          canvas.isDrawingMode = !isReadOnly;
+          canvas.selection = !isReadOnly;
+          canvas.forEachObject(function(obj) {
+            obj.selectable = !isReadOnly;
+            obj.evented = !isReadOnly;
+          });
+          canvas.renderAll();
         }
       } catch (e) {
         console.error('Error parsing message:', e);

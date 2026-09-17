@@ -95,14 +95,18 @@ export default function PostsScreen() {
         <View style={[styles.actions, { borderTopColor: colors.rowBorder }]}>
           <TouchableOpacity style={styles.actionBtn}>
             <Feather name="heart" size={20} color={colors.textMuted} />
-            <Text style={[styles.actionText, { color: colors.textSecondary }]}>{item.likes?.length || 0}</Text>
+            <Text style={[styles.actionText, { color: colors.textSecondary }]}>
+              {typeof item.likesCount === 'number' ? item.likesCount : (typeof item.likeCount === 'number' ? item.likeCount : (Array.isArray(item.likes) ? item.likes.length : (typeof item.likes === 'number' ? item.likes : 0)))}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionBtn} onPress={() => openComments(item._id || item.id)}>
             <Feather name="message-circle" size={20} color={colors.textMuted} />
-            <Text style={[styles.actionText, { color: colors.textSecondary }]}>{item.comments?.length || 0}</Text>
+            <Text style={[styles.actionText, { color: colors.textSecondary }]}>
+              {typeof item.commentsCount === 'number' ? item.commentsCount : (typeof item.commentCount === 'number' ? item.commentCount : (Array.isArray(item.comments) ? item.comments.length : (typeof item.comments === 'number' ? item.comments : 0)))}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.actionBtn}>
-            <Feather name="share-2" size={20} color={colors.textMuted} />
+            <Feather name="share-2" size={14} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
       </View>

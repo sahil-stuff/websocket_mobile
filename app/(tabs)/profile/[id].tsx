@@ -231,6 +231,7 @@ export default function ProfileScreen() {
       if (!result.canceled && result.assets && result.assets.length > 0) {
         setIsUploadingAvatar(true);
         const uri = result.assets[0].uri;
+        const response = await uploadMedia(uri);
         const fileUrl = response?.data?.url || response?.fileUrl || response?.url || response?.filePath || (typeof response === 'string' ? response : ''); 
         setEditAvatarUrl(fileUrl);
       }
@@ -304,10 +305,13 @@ export default function ProfileScreen() {
   const handleLikePost = async (postId: string) => {
     // Optimistic UI Update
     const newPosts = posts.map((p: any) => {
-      if (p._id === postId) {
-        const isLiked = p.likes?.includes(authUser._id);
-        const newLikes = isLiked ? p.likes.filter((id: string) => id !== authUser._id) : [...(p.likes || []), authUser._id];
-        return { ...p, likes: newLikes };
+      if (p._id === postId || p.id === postId) {
+        const likesArr = Array.isArray(p.likes) ? p.likes : [];
+        const isLiked = likesArr.some((id: any) => id === authUser?._id || id?._id === authUser?._id || String(id) === String(authUser?._id));
+        const newLikes = isLiked 
+          ? likesArr.filter((id: any) => id !== authUser?._id && id?._id !== authUser?._id && String(id) !== String(authUser?._id))
+          : [...likesArr, authUser?._id];
+        return { ...p, likes: newLikes, isLiked: !isLiked };
       }
       return p;
     });
@@ -562,24 +566,33 @@ export default function ProfileScreen() {
                       )}
                       
                       {(isFriend || isOwn) && (
-                        <View style={[s.postActions, { borderTopColor: colors.rowBorder }]}>
-                          <TouchableOpacity style={s.postActionBtn} onPress={() => handleLikePost(post._id)}>
-                            <MaterialIcons 
-                              name={post.likes?.includes(authUser?._id) ? "favorite" : "favorite-border"} 
-                              size={20} 
-                              color={post.likes?.includes(authUser?._id) ? "#8b5cf6" : colors.textMuted} 
-                            />
-                            <Text style={[s.postActionText, { color: colors.textSecondary }]}>{post.likes?.length || 0} Likes</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity style={s.postActionBtn} onPress={() => openComments(post._id)}>
-                            <MaterialIcons name="chat-bubble-outline" size={20} color={colors.textMuted} />
-                            <Text style={[s.postActionText, { color: colors.textSecondary }]}>{post.comments?.length || 0} Comments</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity style={s.postActionBtn} onPress={() => handleShare(post)}>
-                            <MaterialIcons name="share" size={20} color={colors.textMuted} />
-                            <Text style={[s.postActionText, { color: colors.textSecondary }]}>Share</Text>
-                          </TouchableOpacity>
-                        </View>
+                        (() => {
+                          const likesArr = Array.isArray(post.likes) ? post.likes : [];
+                          const liked = post.isLiked || (likesArr.length > 0 && authUser?._id ? likesArr.some((id: any) => id === authUser._id || id?._id === authUser._id || String(id) === String(authUser._id)) : false);
+                          const likesCount = typeof post.likesCount === 'number' ? post.likesCount : (typeof post.likeCount === 'number' ? post.likeCount : (likesArr.length || (typeof post.likes === 'number' ? post.likes : 0)));
+                          const commentsCount = typeof post.commentsCount === 'number' ? post.commentsCount : (typeof post.commentCount === 'number' ? post.commentCount : (Array.isArray(post.comments) ? post.comments.length : (typeof post.comments === 'number' ? post.comments : 0)));
+
+                          return (
+                            <View style={[s.postActions, { borderTopColor: colors.rowBorder }]}>
+                              <TouchableOpacity style={s.postActionBtn} onPress={() => handleLikePost(post._id || post.id)}>
+                                <MaterialIcons 
+                                  name={liked ? "favorite" : "favorite-border"} 
+                                  size={20} 
+                                  color={liked ? "#8b5cf6" : colors.textMuted} 
+                                />
+                                <Text style={[s.postActionText, { color: colors.textSecondary }]}>{likesCount} Likes</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity style={s.postActionBtn} onPress={() => openComments(post._id || post.id)}>
+                                <MaterialIcons name="chat-bubble-outline" size={20} color={colors.textMuted} />
+                                <Text style={[s.postActionText, { color: colors.textSecondary }]}>{commentsCount} Comments</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity style={s.postActionBtn} onPress={() => handleShare(post)}>
+                                <MaterialIcons name="share" size={20} color={colors.textMuted} />
+                                <Text style={[s.postActionText, { color: colors.textSecondary }]}>Share</Text>
+                              </TouchableOpacity>
+                            </View>
+                          );
+                        })()
                       )}
                     </View>
                   ))

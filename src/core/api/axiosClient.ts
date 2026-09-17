@@ -1,12 +1,12 @@
 import axios, { InternalAxiosRequestConfig, AxiosError } from 'axios';
-import { API_BASE_URL, getApiBaseUrl, ENDPOINTS } from './endpoints';
+import { API_BASE_URL, getApiBaseUrl, rotateToNextCandidateUrl, probeAndSelectActiveEndpoint, CANDIDATE_API_URLS, ENDPOINTS } from './endpoints';
 import { getSecureItem, setSecureItem, removeSecureItem } from '../storage/secureStore';
 
 export const axiosClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 45000,
+  timeout: 12000,
 });
 
 // Request Interceptor: Dynamically attach baseURL & bearer token
@@ -22,7 +22,7 @@ axiosClient.interceptors.request.use(
   (error: AxiosError) => Promise.reject(error)
 );
 
-// Response Interceptor: Handle 401 Silent Token Refresh
+// Response Interceptor: Handle 401 Silent Token Refresh & Network Failover
 let isRefreshing = false;
 let failedQueue: Array<{ resolve: (token: string) => void; reject: (error: Error) => void }> = [];
 
@@ -40,9 +40,19 @@ const processQueue = (error: Error | null, token: string | null = null) => {
 axiosClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean; _networkRetryCount?: number };
 
-    if (!error.response) {
+    // Automatic Failover on Network Error or Connection Timeout across candidate URLs
+    if (!error.response || error.code === 'ECONNABORTED' || error.message?.includes('Network Error')) {
+      const currentRetryCount = originalRequest._networkRetryCount || 0;
+      if (originalRequest && currentRetryCount < CANDIDATE_API_URLS.length) {
+        originalRequest._networkRetryCount = currentRetryCount + 1;
+        await probeAndSelectActiveEndpoint();
+        const nextUrl = rotateToNextCandidateUrl();
+        originalRequest.baseURL = nextUrl;
+        console.log(`[AxiosFailover] Retrying request (${originalRequest._networkRetryCount}/${CANDIDATE_API_URLS.length}) on ${nextUrl}${originalRequest.url}`);
+        return axiosClient(originalRequest);
+      }
       const activeBaseUrl = getApiBaseUrl();
       console.warn(`[Network Connection Warning] Could not reach server at ${activeBaseUrl}. Verify internet or backend server URL.`);
     }
@@ -70,7 +80,7 @@ axiosClient.interceptors.response.use(
           throw new Error('No refresh token available');
         }
 
-        const res = await axios.post(`${API_BASE_URL}${ENDPOINTS.AUTH.REFRESH}`, {
+        const res = await axios.post(`${getApiBaseUrl()}${ENDPOINTS.AUTH.REFRESH}`, {
           refreshToken,
         });
 

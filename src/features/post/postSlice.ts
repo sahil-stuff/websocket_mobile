@@ -56,7 +56,30 @@ const initialState: PostState = {
 export const postSlice = createSlice({
   name: 'post',
   initialState,
-  reducers: {},
+  reducers: {
+    postLiked: (state, action: PayloadAction<any>) => {
+      const { postId, userId, liked, likesCount, likes } = action.payload;
+      const targetId = postId || action.payload._id || action.payload.id;
+      const post = state.feed.find((p: any) => (p._id || p.id) === targetId);
+      if (post) {
+        if (typeof likesCount === 'number') {
+          post.likesCount = likesCount;
+          post.likeCount = likesCount;
+        } else if (typeof likes === 'number') {
+          post.likesCount = likes;
+          post.likeCount = likes;
+        } else if (Array.isArray(likes)) {
+          post.likes = likes;
+          post.likesCount = likes.length;
+          post.likeCount = likes.length;
+        }
+      }
+    },
+    postRemoved: (state, action: PayloadAction<string>) => {
+      const postId = action.payload;
+      state.feed = state.feed.filter((p: any) => (p._id || p.id) !== postId);
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchFeed.pending, (state) => {
@@ -77,17 +100,65 @@ export const postSlice = createSlice({
           state.feed = [newPost, ...state.feed];
         }
       })
-      // Optimistic in-place update: patch the liked post without reloading the whole feed
+      // Optimistic in-place update when user taps like/dislike
+      .addCase(toggleLike.pending, (state, action) => {
+        const postId = action.meta.arg;
+        const post = state.feed.find((p: any) => (p._id || p.id) === postId);
+        if (post) {
+          const currentlyLiked = Boolean(post.isLiked || post.liked);
+          const nextLiked = !currentlyLiked;
+          post.isLiked = nextLiked;
+          post.liked = nextLiked;
+          const currentCount = typeof post.likesCount === 'number' 
+            ? post.likesCount 
+            : (typeof post.likeCount === 'number' 
+              ? post.likeCount 
+              : (Array.isArray(post.likes) ? post.likes.length : (typeof post.likes === 'number' ? post.likes : 0)));
+          const nextCount = nextLiked ? currentCount + 1 : Math.max(0, currentCount - 1);
+          post.likesCount = nextCount;
+          post.likeCount = nextCount;
+        }
+      })
       .addCase(toggleLike.fulfilled, (state, action) => {
         const { postId, updatedPost } = action.payload as { postId: string; updatedPost: any };
-        if (updatedPost) {
-          const idx = state.feed.findIndex((p: any) => (p._id || p.id) === postId);
-          if (idx !== -1) {
-            state.feed[idx] = { ...state.feed[idx], ...updatedPost };
+        const post = state.feed.find((p: any) => (p._id || p.id) === postId);
+        if (post && updatedPost) {
+          const serverLiked = typeof updatedPost.liked === 'boolean' ? updatedPost.liked : updatedPost.isLiked;
+          const serverLikesCount = typeof updatedPost.likesCount === 'number' 
+            ? updatedPost.likesCount 
+            : (typeof updatedPost.likes === 'number' ? updatedPost.likes : (typeof updatedPost.likeCount === 'number' ? updatedPost.likeCount : undefined));
+
+          if (typeof serverLiked === 'boolean') {
+            post.isLiked = serverLiked;
+            post.liked = serverLiked;
           }
+          if (typeof serverLikesCount === 'number') {
+            post.likesCount = serverLikesCount;
+            post.likeCount = serverLikesCount;
+          }
+          if (Array.isArray(updatedPost.likes)) {
+            post.likes = updatedPost.likes;
+          }
+        }
+      })
+      .addCase(toggleLike.rejected, (state, action) => {
+        const postId = action.meta.arg;
+        const post = state.feed.find((p: any) => (p._id || p.id) === postId);
+        if (post) {
+          // Revert optimistic update on failure
+          const currentlyLiked = Boolean(post.isLiked || post.liked);
+          const nextLiked = !currentlyLiked;
+          post.isLiked = nextLiked;
+          post.liked = nextLiked;
+          const currentCount = typeof post.likesCount === 'number' ? post.likesCount : (typeof post.likeCount === 'number' ? post.likeCount : 0);
+          const nextCount = nextLiked ? currentCount + 1 : Math.max(0, currentCount - 1);
+          post.likesCount = nextCount;
+          post.likeCount = nextCount;
         }
       });
   },
 });
+
+export const { postLiked, postRemoved } = postSlice.actions;
 
 export default postSlice.reducer;

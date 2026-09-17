@@ -16,6 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { getMediaUrl } from '../../../src/utils/mediaUtils';
 import { useTheme } from '../../../src/hooks/useTheme';
 import { useToast } from '../../../src/context/ToastContext';
+import { uploadMedia } from '../../../src/core/api/uploadMedia';
 
 export default function DirectChatWindowScreen() {
   const { chatId, recipientId: paramsRecipientId } = useLocalSearchParams<{ chatId: string; recipientId?: string }>();

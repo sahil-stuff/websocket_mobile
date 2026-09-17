@@ -29,15 +29,20 @@ export default function CreateMeetingScreen() {
         type: meetingType,
         maxParticipants: parseInt(maxParticipants) || 100,
       });
-      if (res.data.success) {
-        const meetingId = res.data.data.meeting._id;
-        router.replace(`/meetings/room/${meetingId}`);
+      if (res.data?.success) {
+        const newMeeting = res.data?.data?.meeting || res.data?.data || res.data;
+        const meetingId = newMeeting?._id || newMeeting?.id;
+        if (meetingId) {
+          router.replace(`/meetings/room/${meetingId}`);
+        } else {
+          showError('Failed to parse meeting details.');
+        }
       } else {
-        showError(res.data.message || 'Failed to create meeting');
+        showError(res.data?.message || 'Failed to create meeting');
       }
     } catch (err: any) {
-      console.error(err);
-      showError(err.response?.data?.message || 'Network error');
+      console.error('[MeetingCreateError]', err);
+      showError(err.response?.data?.message || err.message || 'Network error');
     } finally {
       setLoading(false);
     }
