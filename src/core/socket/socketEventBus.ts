@@ -1,6 +1,7 @@
 import { socketClient } from './socketClient';
 import { Store } from '@reduxjs/toolkit';
 import { saveLocalMessage, deleteLocalChatAtomic } from '../storage/database';
+import { syncDeletedChats, reconcileActiveChats } from '../../services/chatSyncService';
 
 let incomingCallListener: ((data: any) => void) | null = null;
 let callEndedListener: (() => void) | null = null;
@@ -81,10 +82,21 @@ export function registerSocketEventBus(store: Store): void {
   bindSocketListeners(socket, store);
   outboxService.setStore(store);
 
-  // Trigger outbox processor automatically on socket connection/reconnection
+  let isSyncing = false;
+  // Trigger outbox processor & chat sync automatically on socket connection/reconnection
   socket.on('connect', () => {
-    console.log('[SocketEventBus] Socket connected/reconnected. Processing pending outbox...');
+    console.log('[SocketEventBus] Socket connected/reconnected. Processing pending outbox & chat sync...');
     outboxService.processOutbox(store).catch((err) => console.warn('[SocketEventBus] Outbox reconnect error:', err));
+
+    if (!isSyncing) {
+      isSyncing = true;
+      Promise.all([
+        syncDeletedChats().catch((err) => console.warn('[SocketEventBus] syncDeletedChats warning:', err)),
+        reconcileActiveChats().catch((err) => console.warn('[SocketEventBus] reconcileActiveChats warning:', err))
+      ]).finally(() => {
+        isSyncing = false;
+      });
+    }
   });
 
   // 1. New Message
