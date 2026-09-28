@@ -1,5 +1,6 @@
 import { socketClient } from './socketClient';
 import { Store } from '@reduxjs/toolkit';
+import { saveLocalMessage, deleteLocalChatAtomic } from '../storage/database';
 
 let incomingCallListener: ((data: any) => void) | null = null;
 let callEndedListener: (() => void) | null = null;
@@ -65,6 +66,9 @@ export function bindSocketListeners(socket: any, store?: Store): void {
   });
 }
 
+import { outboxService } from '../../services/outboxService';
+import { updateOutboxItemStatus } from '../storage/database';
+
 /**
  * Maps raw Socket.io events to Redux Store dispatch actions
  */
@@ -75,13 +79,69 @@ export function registerSocketEventBus(store: Store): void {
     return;
   }
   bindSocketListeners(socket, store);
+  outboxService.setStore(store);
 
-  // Register event bus handlers without wiping custom component listeners
+  // Trigger outbox processor automatically on socket connection/reconnection
+  socket.on('connect', () => {
+    console.log('[SocketEventBus] Socket connected/reconnected. Processing pending outbox...');
+    outboxService.processOutbox(store).catch((err) => console.warn('[SocketEventBus] Outbox reconnect error:', err));
+  });
 
   // 1. New Message
   socket.on('chat:message', (data) => {
     console.log('[SocketEventBus] chat:message received:', data);
+    const msg = data.message || data;
+    const msgId = msg._id || msg.id;
+    const clientMsgId = msg.clientMessageId;
+    const chatId = data.chatId || msg.chat;
+    const senderId = typeof msg.sender === 'object' ? (msg.sender._id || msg.sender.id) : msg.sender;
+
+    if (msgId && chatId) {
+      // 1. Persist message to local client SQLite database
+      saveLocalMessage({
+        id: msgId,
+        chatId,
+        senderId: senderId || 'unknown',
+        content: msg.content || '',
+        type: msg.type || 'text',
+        mediaUrl: msg.mediaUrl || msg.fileUrl || '',
+        status: 'delivered',
+        timestamp: Date.now(),
+      }).catch((err) => console.warn('[SocketEventBus] SQLite save warning:', err));
+
+      // 2. Emit persistence ACK back to backend to trigger transient queue hard deletion
+      socket.emit('message:persisted', {
+        messageId: msgId,
+        clientMessageId: clientMsgId || null,
+        senderId,
+      });
+    }
+
     store.dispatch({ type: 'chat/messageReceived', payload: data });
+  });
+
+  // Chat Deleted Event
+  socket.on('chat:deleted', (data: any) => {
+    console.log('[SocketEventBus] chat:deleted received:', data);
+    const chatId = data.chatId || data;
+    if (chatId) {
+      deleteLocalChatAtomic(chatId).catch((err) => console.warn('[SocketEventBus] deleteLocalChatAtomic warning:', err));
+    }
+    store.dispatch({ type: 'chat/chatDeleted', payload: data });
+  });
+
+  // Delivery Receipt (Recipient Persisted ACK)
+  socket.on('message:delivery_receipt', (data) => {
+    console.log('[SocketEventBus] message:delivery_receipt received:', data);
+    const { messageId, clientMessageId, status } = data;
+    const targetId = clientMessageId || messageId;
+    if (targetId) {
+      updateOutboxItemStatus(targetId, 'RECIPIENT_PERSISTED').catch(() => {});
+      store.dispatch({
+        type: 'chat/messageStatusUpdated',
+        payload: { messageId: targetId, status: status || 'RECIPIENT_PERSISTED' }
+      });
+    }
   });
 
   socket.on('community:message', (data) => {
