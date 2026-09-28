@@ -166,6 +166,7 @@ export async function initDatabase(): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_messages_status ON messages (status);
       CREATE INDEX IF NOT EXISTS idx_outbox_status_next ON message_outbox (status, next_attempt_at);
       CREATE INDEX IF NOT EXISTS idx_media_cache_status ON local_media_cache (download_status);
+      CREATE INDEX IF NOT EXISTS idx_media_cache_eviction ON local_media_cache (download_status, last_accessed_at ASC);
     `);
 
     // Migration: Safe ALTER TABLE for Phase 6C & Phase 6D fields
@@ -779,6 +780,7 @@ export async function saveLocalMediaCacheRecord(record: LocalMediaCacheRecord): 
        ON CONFLICT(media_id) DO UPDATE SET
          content_hash=excluded.content_hash,
          local_cache_uri=excluded.local_cache_uri,
+         file_size=excluded.file_size,
          download_status=excluded.download_status,
          last_error=excluded.last_error,
          last_accessed_at=excluded.last_accessed_at;`,
@@ -889,4 +891,190 @@ export async function getCacheStorageSummary(): Promise<{ totalCount: number; to
     return { totalCount: 0, totalBytes: 0 };
   }
 }
+
+/**
+ * Retrieves LRU eviction candidate records ordered by last_accessed_at ASC.
+ * Only returns records with download_status = 'CACHED'.
+ */
+export async function getEvictionCandidates(
+  limit: number = 50,
+  minEvictionAgeMs?: number
+): Promise<LocalMediaCacheRecord[]> {
+  if (Platform.OS === 'web') return [];
+  try {
+    const database = await getDb();
+    if (!database) return [];
+
+    const now = Date.now();
+    const cutoffTime = minEvictionAgeMs !== undefined ? (now - minEvictionAgeMs) : now;
+
+    const rows = (await database.getAllAsync(
+      `SELECT media_id as mediaId, content_hash as contentHash, local_cache_uri as localCacheUri,
+              mime_type as mimeType, file_size as fileSize, download_status as downloadStatus,
+              last_error as lastError, created_at as createdAt, last_accessed_at as lastAccessedAt
+       FROM local_media_cache
+       WHERE download_status = 'CACHED'
+         AND last_accessed_at <= ?
+       ORDER BY last_accessed_at ASC
+       LIMIT ?;`,
+      [cutoffTime, limit]
+    )) as any[];
+
+    if (!rows) return [];
+
+    return rows.map((r) => ({
+      mediaId: r.mediaId,
+      contentHash: r.contentHash,
+      localCacheUri: r.localCacheUri,
+      mimeType: r.mimeType,
+      fileSize: r.fileSize,
+      downloadStatus: r.downloadStatus,
+      lastError: r.lastError,
+      createdAt: r.createdAt,
+      lastAccessedAt: r.lastAccessedAt,
+    }));
+  } catch (err) {
+    console.error('[SQLite Database] Error getting eviction candidates:', err);
+    return [];
+  }
+}
+
+/**
+ * Updates a media cache record status to NOT_CACHED in SQLite and clears local_cache_uri.
+ * NOTE: This is a metadata state update only; it does NOT delete physical disk files.
+ */
+export async function markMediaAsNotCached(mediaId: string, lastError?: string | null): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const database = await getDb();
+    if (!database) return;
+
+    await database.runAsync(
+      `UPDATE local_media_cache
+       SET download_status = 'NOT_CACHED',
+           local_cache_uri = NULL,
+           last_error = ?,
+           last_accessed_at = ?
+       WHERE media_id = ?;`,
+      [lastError || null, Date.now(), mediaId]
+    );
+  } catch (err) {
+    console.error('[SQLite Database] Error marking media as not cached:', err);
+  }
+}
+
+/**
+ * Gets orphan or stale failure cache records older than a threshold (in ms).
+ */
+export async function getOrphanCacheRecords(olderThanMs: number = 3600000): Promise<LocalMediaCacheRecord[]> {
+  if (Platform.OS === 'web') return [];
+  try {
+    const database = await getDb();
+    if (!database) return [];
+
+    const thresholdTime = Date.now() - olderThanMs;
+    const rows = (await database.getAllAsync(
+      `SELECT media_id as mediaId, content_hash as contentHash, local_cache_uri as localCacheUri,
+              mime_type as mimeType, file_size as fileSize, download_status as downloadStatus,
+              last_error as lastError, created_at as createdAt, last_accessed_at as lastAccessedAt
+       FROM local_media_cache
+       WHERE download_status IN ('NOT_CACHED', 'TRANSIENT_FAILURE', 'PERMANENT_FAILURE', 'STORAGE_FULL')
+         AND last_accessed_at <= ?
+       ORDER BY last_accessed_at ASC;`,
+      [thresholdTime]
+    )) as any[];
+
+    if (!rows) return [];
+
+    return rows.map((r) => ({
+      mediaId: r.mediaId,
+      contentHash: r.contentHash,
+      localCacheUri: r.localCacheUri,
+      mimeType: r.mimeType,
+      fileSize: r.fileSize,
+      downloadStatus: r.downloadStatus,
+      lastError: r.lastError,
+      createdAt: r.createdAt,
+      lastAccessedAt: r.lastAccessedAt,
+    }));
+  } catch (err) {
+    console.error('[SQLite Database] Error getting orphan cache records:', err);
+    return [];
+  }
+}
+
+/**
+ * Updates last_accessed_at timestamp for a mediaId record in local_media_cache.
+ */
+export async function updateLastAccessedTimestamp(mediaId: string, timestamp: number = Date.now()): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const database = await getDb();
+    if (!database) return;
+
+    await database.runAsync(
+      `UPDATE local_media_cache
+       SET last_accessed_at = ?
+       WHERE media_id = ?;`,
+      [timestamp, mediaId]
+    );
+  } catch (err) {
+    console.error('[SQLite Database] Error updating last accessed timestamp:', err);
+  }
+}
+
+/**
+ * Returns summary statistics for media cache.
+ */
+export async function getCacheSummaryStats(): Promise<{
+  cachedCount: number;
+  totalSizeBytes: number;
+  oldestAccessedAt: number | null;
+  newestAccessedAt: number | null;
+  statusBreakdown: Record<string, number>;
+}> {
+  if (Platform.OS === 'web') {
+    return { cachedCount: 0, totalSizeBytes: 0, oldestAccessedAt: null, newestAccessedAt: null, statusBreakdown: {} };
+  }
+  try {
+    const database = await getDb();
+    if (!database) {
+      return { cachedCount: 0, totalSizeBytes: 0, oldestAccessedAt: null, newestAccessedAt: null, statusBreakdown: {} };
+    }
+
+    const summaryRow = (await database.getFirstAsync(
+      `SELECT COUNT(*) as cachedCount,
+              SUM(file_size) as totalSizeBytes,
+              MIN(last_accessed_at) as oldestAccessedAt,
+              MAX(last_accessed_at) as newestAccessedAt
+       FROM local_media_cache
+       WHERE download_status = 'CACHED';`
+    )) as any;
+
+    const breakdownRows = (await database.getAllAsync(
+      `SELECT download_status as status, COUNT(*) as count
+       FROM local_media_cache
+       GROUP BY download_status;`
+    )) as any[];
+
+    const statusBreakdown: Record<string, number> = {};
+    if (breakdownRows && Array.isArray(breakdownRows)) {
+      for (const r of breakdownRows) {
+        statusBreakdown[r.status] = r.count;
+      }
+    }
+
+    return {
+      cachedCount: summaryRow?.cachedCount || 0,
+      totalSizeBytes: summaryRow?.totalSizeBytes || 0,
+      oldestAccessedAt: summaryRow?.oldestAccessedAt || null,
+      newestAccessedAt: summaryRow?.newestAccessedAt || null,
+      statusBreakdown,
+    };
+  } catch (err) {
+    console.error('[SQLite Database] Error getting cache summary stats:', err);
+    return { cachedCount: 0, totalSizeBytes: 0, oldestAccessedAt: null, newestAccessedAt: null, statusBreakdown: {} };
+  }
+}
+
 
