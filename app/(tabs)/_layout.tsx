@@ -80,7 +80,6 @@ export default function TabsLayout() {
       <Tabs.Screen name="social/index" options={{ href: null }} />
       <Tabs.Screen name="dating" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="settings/index" options={{ href: null }} />
-      <Tabs.Screen name="settings" options={{ href: null }} />
       <Tabs.Screen name="settings/about" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="vlogging/index" options={{ href: null }} />
       <Tabs.Screen name="meetings/index" options={{ href: null }} />

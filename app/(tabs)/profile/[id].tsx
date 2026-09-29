@@ -429,7 +429,7 @@ export default function ProfileScreen() {
                     <MaterialIcons name="edit" size={18} color="#fff" />
                     <Text style={s.actionBtnTextPrimary}>Edit Profile</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[s.actionBtnSecondary, { backgroundColor: colors.iconBg }]} onPress={() => router.push('/(tabs)/settings')}>
+                  <TouchableOpacity style={[s.actionBtnSecondary, { backgroundColor: colors.iconBg }]} onPress={() => router.push('/(tabs)/settings/index' as any)}>
                     <MaterialIcons name="settings" size={18} color={colors.iconColor} />
                   </TouchableOpacity>
                 </>

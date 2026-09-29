@@ -25,6 +25,7 @@ import { ModalWrapper } from '../../src/components/ui/ModalWrapper';
 
 import { Video, ResizeMode } from 'expo-av';
 import { getMediaUrl } from '../../src/utils/mediaUtils';
+import { PostSkeleton } from '../../src/components/ui/PostSkeleton';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -249,7 +250,7 @@ export default function HomeScreen() {
     { icon: 'person-add', label: 'Friends', color: '#14b8a6', bg: 'rgba(20,184,166,0.15)', route: '/(tabs)/chats' },
     { icon: 'event', label: 'Events', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', route: '/(tabs)/events' },
     { icon: 'storefront', label: 'Business', color: '#0ea5e9', bg: 'rgba(14,165,233,0.15)', route: '/(tabs)/business' },
-    { icon: 'settings', label: 'Settings', color: '#94a3b8', bg: 'rgba(148,163,184,0.15)', route: '/(tabs)/settings' },
+    { icon: 'settings', label: 'Settings', color: '#94a3b8', bg: 'rgba(148,163,184,0.15)', route: '/(tabs)/settings/index' },
   ];
 
   return (
@@ -475,11 +476,19 @@ export default function HomeScreen() {
         </View>
 
         {feedLoading ? (
-          <ActivityIndicator size="small" color="#3b82f6" style={{ marginTop: 12 }} />
+          <View style={{ marginTop: 12 }}>
+            <PostSkeleton />
+            <PostSkeleton />
+            <PostSkeleton />
+          </View>
         ) : (
           <FlatList
             data={feed}
             scrollEnabled={false}
+            initialNumToRender={4}
+            maxToRenderPerBatch={4}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
             keyExtractor={(item) => item.id || item._id}
             ListEmptyComponent={() => (
               <View style={[s.glassEmptyState, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
