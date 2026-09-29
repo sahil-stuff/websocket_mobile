@@ -13,7 +13,7 @@ import { axiosClient } from '../core/api/axiosClient';
  * Syncs deleted chats since a specific timestamp via /api/v1/chats/deleted-sync
  */
 export async function syncDeletedChats(sinceTimestamp?: number, fetchFn?: (url: string) => Promise<any>): Promise<number> {
-  let url = '/api/v1/chats/deleted-sync';
+  let url = '/chats/deleted-sync';
   if (sinceTimestamp) {
     url += `?since=${new Date(sinceTimestamp).toISOString()}`;
   }
@@ -48,7 +48,7 @@ export async function syncDeletedChats(sinceTimestamp?: number, fetchFn?: (url: 
  * Guarantees local SQLite cleanup for clients offline longer than the 30-day tombstone TTL.
  */
 export async function reconcileActiveChats(fetchFn?: (url: string) => Promise<any>): Promise<number> {
-  let url = '/api/v1/chats';
+  let url = '/chats';
 
   let responseData: any;
   if (fetchFn) {
@@ -71,9 +71,9 @@ export async function reconcileActiveChats(fetchFn?: (url: string) => Promise<an
   for (const localConv of localConversations) {
     if (!activeChatIds.has(localConv.id)) {
       // Local chat missing from active server chats list
-      // Verify status with server GET /api/v1/chats/:chatId
+      // Verify status with server GET /chats/:chatId
       try {
-        const detailUrl = `/api/v1/chats/${encodeURIComponent(localConv.id)}`;
+        const detailUrl = `/chats/${encodeURIComponent(localConv.id)}`;
         if (fetchFn) {
           await fetchFn(detailUrl);
         } else {
