@@ -1077,4 +1077,42 @@ export async function getCacheSummaryStats(): Promise<{
   }
 }
 
+/**
+ * Retrieves all media cache records with download_status = 'CACHED'.
+ * Used by startup missing-file reconciliation.
+ */
+export async function getAllCachedMediaRecords(): Promise<LocalMediaCacheRecord[]> {
+  if (Platform.OS === 'web') return [];
+  try {
+    const database = await getDb();
+    if (!database) return [];
+
+    const rows = (await database.getAllAsync(
+      `SELECT media_id as mediaId, content_hash as contentHash, local_cache_uri as localCacheUri,
+              mime_type as mimeType, file_size as fileSize, download_status as downloadStatus,
+              last_error as lastError, created_at as createdAt, last_accessed_at as lastAccessedAt
+       FROM local_media_cache
+       WHERE download_status = 'CACHED';`
+    )) as any[];
+
+    if (!rows) return [];
+
+    return rows.map((r) => ({
+      mediaId: r.mediaId,
+      contentHash: r.contentHash,
+      localCacheUri: r.localCacheUri,
+      mimeType: r.mimeType,
+      fileSize: r.fileSize,
+      downloadStatus: r.downloadStatus,
+      lastError: r.lastError,
+      createdAt: r.createdAt,
+      lastAccessedAt: r.lastAccessedAt,
+    }));
+  } catch (err) {
+    console.error('[SQLite Database] Error getting all cached media records:', err);
+    return [];
+  }
+}
+
+
 
