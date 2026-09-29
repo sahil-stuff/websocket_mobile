@@ -6,8 +6,8 @@ import {
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useToast } from '../../src/context/ToastContext';
-import { useTheme } from '../../src/hooks/useTheme';
+import { useToast } from '../../../src/context/ToastContext';
+import { useTheme } from '../../../src/hooks/useTheme';
 
 const { width } = Dimensions.get('window');
 
