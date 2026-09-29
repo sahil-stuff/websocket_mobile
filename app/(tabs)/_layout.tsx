@@ -80,6 +80,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="social/index" options={{ href: null }} />
       <Tabs.Screen name="dating" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="settings/index" options={{ href: null }} />
+      <Tabs.Screen name="settings" options={{ href: null }} />
       <Tabs.Screen name="vlogging/index" options={{ href: null }} />
       <Tabs.Screen name="meetings/index" options={{ href: null }} />
       <Tabs.Screen name="voice/index" options={{ href: null }} />
@@ -100,7 +101,6 @@ export default function TabsLayout() {
 
       {/* Suppress auto-discovered routes that must not appear in the tab bar */}
       <Tabs.Screen name="bookmarks/index" options={{ href: null }} />
-      <Tabs.Screen name="bookmarks" options={{ href: null }} />
       <Tabs.Screen name="hub/index" options={{ href: null }} />
       <Tabs.Screen name="chats/groups/index" options={{ href: null, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="chats/groups/[id]" options={{ href: null, tabBarStyle: { display: 'none' } }} />
