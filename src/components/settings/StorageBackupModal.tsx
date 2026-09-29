@@ -14,11 +14,19 @@ import {
   GoogleDriveStorageQuota,
 } from '../../services/googleDriveService';
 import { useToast } from '../../context/ToastContext';
-import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import * as FileSystem from 'expo-file-system';
 
-WebBrowser.maybeCompleteAuthSession();
+// Safely load expo-web-browser to prevent "Cannot find native module ExpoWebBrowser" crash in unlinked dev builds
+let WebBrowser: any = null;
+try {
+  WebBrowser = require('expo-web-browser');
+  if (WebBrowser && typeof WebBrowser.maybeCompleteAuthSession === 'function') {
+    WebBrowser.maybeCompleteAuthSession();
+  }
+} catch (_) {
+  console.log('[StorageBackupModal] expo-web-browser native module unavailable; falling back to Linking URL handler.');
+}
 
 interface StorageBackupModalProps {
   visible: boolean;
@@ -83,7 +91,7 @@ export function StorageBackupModal({ visible, onClose, darkMode = true }: Storag
   };
 
   /**
-   * Triggers the Google OAuth Account Chooser via WebBrowser / AuthSession.
+   * Triggers the Google OAuth Account Chooser safely.
    */
   const triggerGoogleOAuthFlow = async (promptAccountChoice: boolean = false): Promise<{ accessToken: string; refreshToken?: string } | null> => {
     const clientId = getGoogleOAuthClientId();
@@ -103,18 +111,27 @@ export function StorageBackupModal({ visible, onClose, darkMode = true }: Storag
       authUrl += '&prompt=select_account';
     }
 
-    const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
-
-    if (result.type === 'success' && result.url) {
-      const parsedUrl = result.url.replace('#', '?');
-      const params = Linking.parse(parsedUrl).queryParams;
-      const accessToken = params?.access_token as string;
-      const refreshToken = params?.refresh_token as string;
-
-      if (accessToken) {
-        return { accessToken, refreshToken };
+    // Attempt WebBrowser auth session first
+    if (WebBrowser && typeof WebBrowser.openAuthSessionAsync === 'function') {
+      try {
+        const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+        if (result.type === 'success' && result.url) {
+          const parsedUrl = result.url.replace('#', '?');
+          const params = Linking.parse(parsedUrl).queryParams;
+          const accessToken = params?.access_token as string;
+          const refreshToken = params?.refresh_token as string;
+          if (accessToken) {
+            return { accessToken, refreshToken };
+          }
+        }
+        return null;
+      } catch (e) {
+        console.warn('[StorageBackupModal] WebBrowser error, falling back to Linking:', e);
       }
     }
+
+    // Fallback to system browser opening via Linking
+    await Linking.openURL(authUrl);
     return null;
   };
 
@@ -127,10 +144,9 @@ export function StorageBackupModal({ visible, onClose, darkMode = true }: Storag
       const credentials = await triggerGoogleOAuthFlow(true);
       if (!credentials) {
         setActionLoading(false);
-        return; // User cancelled or missing config
+        return;
       }
 
-      // Execute 5-step connection pipeline (UserInfo + Drive API Validation)
       const res = await processAndValidateOAuthSession(credentials.accessToken, credentials.refreshToken);
       if (res.valid && res.accountInfo) {
         setIsConnected(true);
@@ -160,7 +176,6 @@ export function StorageBackupModal({ visible, onClose, darkMode = true }: Storag
         return;
       }
 
-      // Execute Transactional Account Switch (validates B, preserves A on failure)
       const res = await switchGoogleDriveAccountTransactionally(
         candidateCredentials.accessToken,
         candidateCredentials.refreshToken

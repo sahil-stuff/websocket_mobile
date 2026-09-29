@@ -16,11 +16,18 @@ import { ToastProvider } from '../src/context/ToastContext';
 
 import IncomingCallModal from '../src/components/chat/IncomingCallModal';
 
+import { initDatabase } from '../src/core/storage/database';
+import { initFileSystem } from '../src/core/storage/fileManager';
+
 function AppInitializer() {
   const dispatch = useDispatch();
   const router = useRouter();
 
   useEffect(() => {
+    // Initialize Phase 1 local storage engine
+    initDatabase();
+    initFileSystem();
+
     // Auto-restore session from SecureStore on refresh
     async function restoreSession() {
       const token = await getSecureItem('accessToken');
@@ -62,6 +69,7 @@ function AppInitializer() {
       <IncomingCallModal />
       <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="settings" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)/login" />
         <Stack.Screen name="call/[id]" options={{ presentation: 'fullScreenModal' }} />
       </Stack>

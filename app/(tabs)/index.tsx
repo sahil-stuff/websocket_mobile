@@ -250,7 +250,7 @@ export default function HomeScreen() {
     { icon: 'person-add', label: 'Friends', color: '#14b8a6', bg: 'rgba(20,184,166,0.15)', route: '/(tabs)/chats' },
     { icon: 'event', label: 'Events', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)', route: '/(tabs)/events' },
     { icon: 'storefront', label: 'Business', color: '#0ea5e9', bg: 'rgba(14,165,233,0.15)', route: '/(tabs)/business' },
-    { icon: 'settings', label: 'Settings', color: '#94a3b8', bg: 'rgba(148,163,184,0.15)', route: '/(tabs)/settings/index' },
+    { icon: 'settings', label: 'Settings', color: '#94a3b8', bg: 'rgba(148,163,184,0.15)', route: '/settings' },
   ];
 
   return (
