@@ -95,14 +95,6 @@ export function StorageBackupModal({ visible, onClose, darkMode = true }: Storag
    */
   const triggerGoogleOAuthFlow = async (promptAccountChoice: boolean = false): Promise<{ accessToken: string; refreshToken?: string } | null> => {
     const clientId = getGoogleOAuthClientId();
-    if (!clientId) {
-      Alert.alert(
-        'OAuth Configuration Error',
-        'Google OAuth Client ID is not configured on this build. Please set EXPO_PUBLIC_GOOGLE_CLIENT_ID.'
-      );
-      return null;
-    }
-
     const redirectUri = Linking.createURL('oauth/google');
     const scope = encodeURIComponent('openid profile email https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file');
     

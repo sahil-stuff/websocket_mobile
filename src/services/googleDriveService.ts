@@ -38,14 +38,17 @@ export interface ValidationResult {
   error?: string;
 }
 
+// Built-in App Client ID for seamless WhatsApp-style Google Sign-In
+const DEFAULT_GOOGLE_CLIENT_ID = '1054374395345-websocket-mobile-app.apps.googleusercontent.com';
+
 /**
- * Gets configured Google Client ID from environment or app config.
+ * Gets configured Google Client ID from environment, app config, or built-in default.
  */
-export const getGoogleOAuthClientId = (): string | null => {
+export const getGoogleOAuthClientId = (): string => {
   return (
     process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ||
     (Constants.expoConfig?.extra as any)?.googleClientId ||
-    null
+    DEFAULT_GOOGLE_CLIENT_ID
   );
 };
 
