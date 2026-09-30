@@ -158,9 +158,11 @@ export default function LoginScreen() {
     }
 
     const token = data?.token || data?.accessToken;
+    const refreshToken = data?.refreshToken || data?.data?.refreshToken;
     const user = data?.user;
     if (token && user) {
       await setSecureItem('accessToken', token);
+      if (refreshToken) await setSecureItem('refreshToken', refreshToken);
       const { socketClient } = await import('../../src/core/socket/socketClient');
       const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
       const { store: reduxStore } = await import('../../src/store');
@@ -190,9 +192,11 @@ export default function LoginScreen() {
         token: login2FACode.trim()
       });
       const token = res.data?.data?.token || res.data?.token;
+      const refreshToken = res.data?.data?.refreshToken || res.data?.refreshToken;
       const user = res.data?.data?.user || res.data?.user;
       if (token && user) {
         await setSecureItem('accessToken', token);
+        if (refreshToken) await setSecureItem('refreshToken', refreshToken);
         const { socketClient } = await import('../../src/core/socket/socketClient');
         const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
         const { store: reduxStore } = await import('../../src/store');
@@ -228,9 +232,11 @@ export default function LoginScreen() {
       }
 
       const token = data.token || data.data?.token || data.accessToken || data.data?.accessToken;
+      const refreshToken = data.refreshToken || data.data?.refreshToken;
       const user = data.user || data.data?.user;
 
-      await setSecureItem('accessToken', token);
+      if (token) await setSecureItem('accessToken', token);
+      if (refreshToken) await setSecureItem('refreshToken', refreshToken);
       const { socketClient } = await import('../../src/core/socket/socketClient');
       const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
       const { store: reduxStore } = await import('../../src/store');

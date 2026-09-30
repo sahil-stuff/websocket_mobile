@@ -12,7 +12,9 @@ export const axiosClient = axios.create({
 // Request Interceptor: Dynamically attach baseURL & bearer token
 axiosClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
-    config.baseURL = getApiBaseUrl();
+    if (!config.baseURL) {
+      config.baseURL = getApiBaseUrl();
+    }
     const token = await getSecureItem('accessToken');
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -42,21 +44,23 @@ axiosClient.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean; _networkRetryCount?: number };
 
-    // Automatic Failover on Network Error or Connection Timeout across candidate URLs
-    if (!error.response || error.code === 'ECONNABORTED' || error.message?.includes('Network Error')) {
+    // Real TCP Network Connection Failures (Server offline or port unreachable)
+    const isRealNetworkError = !error.response && (error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK' || error.message?.includes('Network Error'));
+
+    if (isRealNetworkError) {
       const currentRetryCount = originalRequest._networkRetryCount || 0;
-      if (originalRequest && currentRetryCount < CANDIDATE_API_URLS.length) {
+      if (originalRequest && currentRetryCount < CANDIDATE_API_URLS.length - 1) {
         originalRequest._networkRetryCount = currentRetryCount + 1;
-        await probeAndSelectActiveEndpoint();
-        const nextUrl = rotateToNextCandidateUrl();
-        originalRequest.baseURL = nextUrl;
-        console.log(`[AxiosFailover] Retrying request (${originalRequest._networkRetryCount}/${CANDIDATE_API_URLS.length}) on ${nextUrl}${originalRequest.url}`);
+        const fallbackUrl = rotateToNextCandidateUrl();
+        originalRequest.baseURL = fallbackUrl;
+        console.log(`[AxiosFailover] Rotating candidate URL (${originalRequest._networkRetryCount}/${CANDIDATE_API_URLS.length}) to ${fallbackUrl}`);
         return axiosClient(originalRequest);
       }
       const activeBaseUrl = getApiBaseUrl();
-      console.warn(`[Network Connection Warning] Could not reach server at ${activeBaseUrl}. Verify internet or backend server URL.`);
+      console.warn(`[Network Warning] Cannot connect to backend at ${activeBaseUrl}.`);
     }
 
+    // 401 Silent Token Refresh
     if (error.response?.status === 401 && !originalRequest._retry && !originalRequest.url?.includes(ENDPOINTS.AUTH.LOGIN)) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
@@ -77,7 +81,9 @@ axiosClient.interceptors.response.use(
       try {
         const refreshToken = await getSecureItem('refreshToken');
         if (!refreshToken) {
-          throw new Error('No refresh token available');
+          await removeSecureItem('accessToken');
+          delete axiosClient.defaults.headers.common.Authorization;
+          return Promise.reject(error);
         }
 
         const res = await axios.post(`${getApiBaseUrl()}${ENDPOINTS.AUTH.REFRESH}`, {
@@ -111,10 +117,14 @@ axiosClient.interceptors.response.use(
         isRefreshing = false;
       }
     }
-    if (error.response?.status !== 404 || !originalRequest?.url?.includes('/views')) {
-      const statusStr = error.response?.status ? `${error.response.status}` : 'Network Timeout / Cold Start';
-      console.error(`[AxiosError] ${statusStr} on ${originalRequest?.url}`);
+
+    // Informative logging for HTTP status responses (401, 403, 404, 500)
+    if (error.response) {
+      if (error.response.status !== 404 || !originalRequest?.url?.includes('/views')) {
+        console.log(`[API ${error.response.status}] ${(error.response.data as any)?.message || 'Response error'} on ${originalRequest?.url}`);
+      }
     }
+
     return Promise.reject(error);
   }
 );
