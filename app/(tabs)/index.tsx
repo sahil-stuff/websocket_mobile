@@ -26,6 +26,7 @@ import { ModalWrapper } from '../../src/components/ui/ModalWrapper';
 import { Video, ResizeMode } from 'expo-av';
 import { getMediaUrl } from '../../src/utils/mediaUtils';
 import { PostSkeleton } from '../../src/components/ui/PostSkeleton';
+import GlobalSearchModal from '../../src/components/search/GlobalSearchModal';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -38,6 +39,7 @@ export default function HomeScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [activeUsers, setActiveUsers] = useState<any[]>([]);
+  const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [showMoreDrawer, setShowMoreDrawer] = useState(false);
   const [showActiveUsersModal, setShowActiveUsersModal] = useState(false);
   const [showCreatePostModal, setShowCreatePostModal] = useState(false);
@@ -294,14 +296,16 @@ export default function HomeScreen() {
         }
       >
         {/* Search Bar */}
-        <View style={[s.searchBar, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => setSearchModalVisible(true)}
+          style={[s.searchBar, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}
+        >
           <MaterialIcons name="search" size={18} color={colors.textMuted} />
-          <TextInput
-            placeholder="Search users, posts, communities, meetings..."
-            placeholderTextColor={colors.textMuted}
-            style={[s.searchInput, { color: colors.textPrimary }]}
-          />
-        </View>
+          <Text style={[s.searchInput, { color: colors.textMuted, lineHeight: 18 }]}>
+            Search users, posts, communities...
+          </Text>
+        </TouchableOpacity>
 
         {/* Stories Card */}
         <View style={[s.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
@@ -773,6 +777,12 @@ export default function HomeScreen() {
           ))}
         </View>
       </ModalWrapper>
+
+      {/* Global Search Modal */}
+      <GlobalSearchModal
+        visible={searchModalVisible}
+        onClose={() => setSearchModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }
