@@ -40,16 +40,20 @@ export default function GlobalSearchModal({ visible, onClose }: GlobalSearchModa
   const abortControllerRef = useRef<AbortController | null>(null);
   const lastCompletedRequestIdRef = useRef<number>(0);
 
+  const [isFocused, setIsFocused] = useState(false);
+
   // Focus input and reset search when modal opens
   useEffect(() => {
     if (visible) {
       setQuery('');
       setUsers([]);
       setLoading(false);
+      setIsFocused(false);
       setTimeout(() => {
         inputRef.current?.focus();
       }, 150);
     } else {
+      setIsFocused(false);
       cleanupPendingSearch();
     }
   }, [visible]);
@@ -171,23 +175,25 @@ export default function GlobalSearchModal({ visible, onClose }: GlobalSearchModa
       transparent={false}
       onRequestClose={onClose}
     >
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.bgPrimary }]}>
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.modalBg }]}>
         <StatusBar
           barStyle={colors.textPrimary === '#ffffff' ? 'light-content' : 'dark-content'}
         />
 
         {/* Header with Search Input */}
-        <View style={[styles.header, { borderColor: colors.cardBorder }]}>
+        <View style={[styles.header, { backgroundColor: colors.headerBg, borderColor: colors.headerBorder }]}>
           <TouchableOpacity onPress={onClose} style={styles.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Feather name="arrow-left" size={22} color={colors.textPrimary} />
           </TouchableOpacity>
 
-          <View style={[styles.searchInputWrap, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
-            <MaterialIcons name="search" size={20} color={colors.textMuted} />
+          <View style={[styles.searchInputWrap, { backgroundColor: colors.inputBg, borderColor: isFocused ? colors.accent : colors.inputBorder }]}>
+            <MaterialIcons name="search" size={20} color={isFocused ? colors.accent : colors.textMuted} />
             <TextInput
               ref={inputRef}
               value={query}
               onChangeText={setQuery}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
               placeholder="Search users..."
               placeholderTextColor={colors.textMuted}
               style={[styles.searchInput, { color: colors.textPrimary }]}
@@ -196,7 +202,7 @@ export default function GlobalSearchModal({ visible, onClose }: GlobalSearchModa
               returnKeyType="search"
             />
             {query.length > 0 && (
-              <TouchableOpacity onPress={() => setQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity onPress={() => setQuery('')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                 <MaterialIcons name="close" size={18} color={colors.textMuted} />
               </TouchableOpacity>
             )}
@@ -207,6 +213,7 @@ export default function GlobalSearchModal({ visible, onClose }: GlobalSearchModa
         <View style={styles.content}>
           {query.trim().length > 0 && query.trim().length < 2 && (
             <View style={styles.centerBox}>
+              <MaterialIcons name="touch-app" size={36} color={colors.textMuted} />
               <Text style={[styles.hintText, { color: colors.textMuted }]}>
                 Type at least 2 characters to search
               </Text>
@@ -215,7 +222,7 @@ export default function GlobalSearchModal({ visible, onClose }: GlobalSearchModa
 
           {query.trim().length >= 2 && loading && (
             <View style={styles.centerBox}>
-              <ActivityIndicator size="large" color="#0d59f2" />
+              <ActivityIndicator size="large" color={colors.accent || '#3b82f6'} />
               <Text style={[styles.loadingText, { color: colors.textMuted }]}>
                 Searching users...
               </Text>
@@ -256,7 +263,9 @@ export default function GlobalSearchModal({ visible, onClose }: GlobalSearchModa
                         </Text>
                       </View>
                     )}
-                    {item.isOnline && <View style={styles.onlineDot} />}
+                    {item.isOnline && (
+                      <View style={[styles.onlineDot, { borderColor: colors.cardBg }]} />
+                    )}
                   </View>
 
                   {/* User Info */}
@@ -382,7 +391,6 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: '#22c55e',
     borderWidth: 2,
-    borderColor: '#ffffff',
   },
   userInfo: {
     flex: 1,
@@ -396,3 +404,4 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 });
+
