@@ -25,6 +25,7 @@ import { ENDPOINTS } from '../../../../src/core/api/endpoints';
 import MessageActionMenu from '../../../../src/components/chat/MessageActionMenu';
 import { useToast } from '../../../../src/context/ToastContext';
 import { useAlert } from '../../../../src/context/AlertContext';
+import { useUserProfileNavigation } from '../../../../src/hooks/useUserProfileNavigation';
 
 const EMPTY_MESSAGES: any[] = [];
 const EMPTY_TYPING: any[] = [];
@@ -35,6 +36,7 @@ export default function GroupChatScreen() {
   const router = useRouter();
   const { showSuccess, showError, showInfo } = useToast();
   const { showConfirm } = useAlert();
+  const { navigateToProfile } = useUserProfileNavigation();
   const flatListRef = useRef<FlatList>(null);
   const inputRef = useRef<TextInput>(null);
   const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -229,9 +231,17 @@ export default function GroupChatScreen() {
       >
         {/* Avatar for others */}
         {!isMe && (
-          <View style={s.msgAvatar}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => navigateToProfile(item.sender)}
+            style={s.msgAvatar}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${item.sender?.name || 'sender'}'s profile`}
+            accessibilityHint="Navigates to sender profile"
+          >
             <Text style={s.msgAvatarText}>{item.sender?.name?.[0]?.toUpperCase() || '?'}</Text>
-          </View>
+          </TouchableOpacity>
         )}
 
         <View style={{ maxWidth: '72%' }}>
@@ -250,7 +260,19 @@ export default function GroupChatScreen() {
           )}
 
           <View style={[s.bubble, isMe ? s.bubbleMe : s.bubbleThem]}>
-            {!isMe && <Text style={s.senderName}>{item.sender?.name || 'Unknown'}</Text>}
+            {!isMe && (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => navigateToProfile(item.sender)}
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`View ${item.sender?.name || 'sender'}'s profile`}
+                accessibilityHint="Navigates to sender profile"
+              >
+                <Text style={s.senderName}>{item.sender?.name || 'Unknown'}</Text>
+              </TouchableOpacity>
+            )}
             <Text style={s.msgText}>{item.content}</Text>
             <View style={s.msgFooter}>
               <Text style={s.msgTime}>{formatTime(item.createdAt)}</Text>
@@ -344,6 +366,10 @@ export default function GroupChatScreen() {
           inverted
           data={reversedMessages}
           keyExtractor={(item, index) => item._id || (item as any).id || `gmsg-${index}-${item.createdAt || Date.now()}`}
+          initialNumToRender={15}
+          maxToRenderPerBatch={10}
+          windowSize={11}
+          removeClippedSubviews={Platform.OS === 'android'}
           renderItem={renderMessage}
           contentContainerStyle={s.messageList}
           ListEmptyComponent={

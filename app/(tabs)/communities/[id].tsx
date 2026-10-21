@@ -8,6 +8,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { useToast } from '../../../src/context/ToastContext';
+import { useUserProfileNavigation } from '../../../src/hooks/useUserProfileNavigation';
 
 const TABS = ['Channels', 'Members', 'About'];
 const { width } = Dimensions.get('window');
@@ -16,6 +17,7 @@ export default function CommunityDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const { showInfo } = useToast();
+  const { navigateToProfile } = useUserProfileNavigation();
   const [activeTab, setActiveTab] = useState('Channels');
   const [community, setCommunity] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -163,13 +165,21 @@ export default function CommunityDetailScreen() {
             renderItem={({ item }) => {
               const u = item.user || item;
               return (
-                <View style={s.memberCard}>
+                <TouchableOpacity
+                  style={s.memberCard}
+                  activeOpacity={0.7}
+                  onPress={() => navigateToProfile(u)}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${u.name || 'member'}'s profile`}
+                  accessibilityHint="Navigates to member profile"
+                >
                   <View style={s.memberAvatar}>
                     <Text style={s.memberAvatarText}>{(u.name || 'U').substring(0,2).toUpperCase()}</Text>
                   </View>
                   <Text style={s.memberName} numberOfLines={1}>{u.name}</Text>
                   <Text style={s.memberRole}>{item.role || 'Member'}</Text>
-                </View>
+                </TouchableOpacity>
               );
             }}
           />

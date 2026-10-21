@@ -8,6 +8,7 @@ import { getMediaUrl } from '../../utils/mediaUtils';
 import { useTheme } from '../../hooks/useTheme';
 import CreatePostModal from './CreatePostModal';
 import CommentsModal from './CommentsModal';
+import { UserIdentity } from '../common/UserIdentity';
 
 const { width } = Dimensions.get('window');
 
@@ -44,16 +45,19 @@ export default function PostsScreen() {
     return (
       <View style={[styles.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
         <View style={styles.postHeader}>
-          <View style={styles.userInfo}>
-            <Image 
-              source={{ uri: avatarUri }} 
-              style={[styles.avatar, { backgroundColor: colors.subCardBg }]} 
-            />
-            <View>
-              <Text style={[styles.userName, { color: colors.textPrimary }]}>{item.author?.name || 'Unknown'}</Text>
-              <Text style={[styles.timeAgo, { color: colors.textMuted }]}>{item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}</Text>
-            </View>
-          </View>
+          <UserIdentity
+            user={item.author}
+            avatarSize={40}
+            showHandle={false}
+            subtitle={
+              item.createdAt ? (
+                <Text style={[styles.timeAgo, { color: colors.textMuted }]}>
+                  {new Date(item.createdAt).toLocaleDateString()}
+                </Text>
+              ) : null
+            }
+            nameStyle={[styles.userName, { color: colors.textPrimary }]}
+          />
           <TouchableOpacity>
             <Feather name="more-horizontal" size={20} color={colors.textMuted} />
           </TouchableOpacity>
