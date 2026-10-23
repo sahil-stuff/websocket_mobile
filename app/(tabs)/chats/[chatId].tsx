@@ -17,6 +17,7 @@ import { getMediaUrl } from '../../../src/utils/mediaUtils';
 import { useTheme } from '../../../src/hooks/useTheme';
 import { useToast } from '../../../src/context/ToastContext';
 import { uploadMedia } from '../../../src/core/api/uploadMedia';
+import { useUserProfileNavigation } from '../../../src/hooks/useUserProfileNavigation';
 
 export default function DirectChatWindowScreen() {
   const { chatId, recipientId: paramsRecipientId } = useLocalSearchParams<{ chatId: string; recipientId?: string }>();
@@ -24,6 +25,7 @@ export default function DirectChatWindowScreen() {
   const dispatch = useDispatch<any>();
   const { isDark, colors } = useTheme();
   const { showSuccess, showError, showInfo } = useToast();
+  const { navigateToProfile } = useUserProfileNavigation();
   const inputRef = React.useRef<any>(null);
   const [inputContent, setInputContent] = useState('');
   const [selectedMessage, setSelectedMessage] = useState<any>(null);
@@ -368,6 +370,10 @@ export default function DirectChatWindowScreen() {
           inverted
           data={reversedMessages}
           keyExtractor={(item, index) => item._id || (item as any).id || `msg-${index}-${item.createdAt || Date.now()}`}
+          initialNumToRender={15}
+          maxToRenderPerBatch={10}
+          windowSize={11}
+          removeClippedSubviews={Platform.OS === 'android'}
           contentContainerStyle={{ padding: 16, gap: 14 }}
           renderItem={({ item, index }: { item: any; index: number }) => {
             const sender = item?.sender;
@@ -497,9 +503,20 @@ export default function DirectChatWindowScreen() {
                       }}
                       onPress={() => handleJumpToMessage(typeof item.replyTo === 'object' ? (item.replyTo._id || item.replyTo.id) : item.replyTo)}
                     >
-                      <Text style={{ color: '#e2e8f0', fontSize: 11, fontWeight: 'bold', marginBottom: 2 }}>
-                        {item.replyTo.sender === currentUser?._id ? 'You' : otherUser?.name || 'User'}
-                      </Text>
+                      <TouchableOpacity
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          const senderTarget = typeof item.replyTo.sender === 'object' && item.replyTo.sender !== null
+                            ? item.replyTo.sender
+                            : (item.replyTo.sender === currentUser?._id ? currentUser : otherUser);
+                          navigateToProfile(senderTarget);
+                        }}
+                        hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                      >
+                        <Text style={{ color: '#93c5fd', fontSize: 11, fontWeight: 'bold', marginBottom: 2 }}>
+                          {item.replyTo.sender === currentUser?._id ? 'You' : otherUser?.name || 'User'}
+                        </Text>
+                      </TouchableOpacity>
                       <Text style={{ color: '#cbd5e1', fontSize: 12 }} numberOfLines={1}>
                         {item.replyTo.content || 'Quoted Message'}
                       </Text>

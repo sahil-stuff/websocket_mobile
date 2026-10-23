@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { SOCKET_SERVER_URL } from '../../core/api/endpoints';
 import { RootState } from '../../store';
+import { useUserProfileNavigation } from '../../hooks/useUserProfileNavigation';
 
 interface ChatProfilePanelProps {
   visible: boolean;
@@ -19,6 +20,7 @@ const EMPTY_ARRAY: any[] = [];
 
 export default function ChatProfilePanel({ visible, onClose, user, chatId }: ChatProfilePanelProps) {
   const router = useRouter();
+  const { navigateToProfile } = useUserProfileNavigation();
   const [activeTab, setActiveTab] = useState('Media');
   
   const messages = useSelector((state: RootState) => (state.chat as any).messagesByChat?.[chatId] || EMPTY_ARRAY);
@@ -33,7 +35,9 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
 
   const handleProfile = () => {
     onClose();
-    router.push(`/(tabs)/profile/${user.handle || user.username || user._id}` as any);
+    setTimeout(() => {
+      navigateToProfile(user);
+    }, 50);
   };
 
   return (

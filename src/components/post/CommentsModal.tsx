@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, Modal, TouchableOpacity, TextInput, FlatList, K
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { axiosClient } from '../../core/api/axiosClient';
 import { ENDPOINTS } from '../../core/api/endpoints';
+import { useUserProfileNavigation } from '../../hooks/useUserProfileNavigation';
+import { UserIdentity } from '../common/UserIdentity';
 
 interface CommentsModalProps {
   visible: boolean;
@@ -17,6 +19,14 @@ export default function CommentsModal({ visible, onClose, postId, onCommentAdded
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [replyingTo, setReplyingTo] = useState<any>(null);
+  const { navigateToProfile } = useUserProfileNavigation();
+
+  const handleAuthorPress = (user: any) => {
+    onClose();
+    setTimeout(() => {
+      navigateToProfile(user);
+    }, 50);
+  };
 
   useEffect(() => {
     if (visible && postId) {
@@ -74,12 +84,18 @@ export default function CommentsModal({ visible, onClose, postId, onCommentAdded
 
   const renderItem = ({ item }: { item: any }) => (
     <View style={s.commentRow}>
-      <View style={s.commentAvatar}>
-        <Text style={s.avatarText}>{(item.user?.name || 'U').substring(0, 1).toUpperCase()}</Text>
-      </View>
       <View style={s.commentContent}>
-        <Text style={s.authorName}>{item.user?.name || item.user?.handle}</Text>
-        <Text style={s.commentBody}>{item.content}</Text>
+        <UserIdentity
+          user={item.user}
+          avatarSize="xs"
+          showAvatar={true}
+          showHandle={true}
+          clickable={true}
+          onPress={() => handleAuthorPress(item.user)}
+          nameStyle={s.authorName}
+          handleStyle={{ fontSize: 11, color: '#64748b', marginLeft: 4 }}
+        />
+        <Text style={[s.commentBody, { marginTop: 4 }]}>{item.content}</Text>
         <View style={s.commentActions}>
           <Text style={s.timeText}>{new Date(item.createdAt).toLocaleDateString()}</Text>
           <TouchableOpacity onPress={() => setReplyingTo(item)}>
