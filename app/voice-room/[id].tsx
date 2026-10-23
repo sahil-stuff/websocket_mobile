@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Platform, StatusBar, Image, FlatList, Animated, Modal, Easing, Dimensions, PanResponder, TextInput } from 'react-native';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Platform, StatusBar, Image, FlatList, Animated, Modal, Easing, Dimensions, PanResponder, TextInput, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallManager, CallRole } from '../../src/hooks/useCallManager';
 import { useSelector } from 'react-redux';
@@ -12,6 +12,12 @@ import { Audio } from 'expo-av';
 import LottieView from 'lottie-react-native';
 import SynergyBadge from '../../src/components/SynergyBadge';
 import ModalWrapper from '../../src/components/ui/ModalWrapper';
+
+import PreJoinModal from '../../src/components/voice/PreJoinModal';
+import AdminModerationModal from '../../src/components/voice/AdminModerationModal';
+import { axiosClient } from '../../src/core/api/axiosClient';
+import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { useUserProfileNavigation } from '../../src/hooks/useUserProfileNavigation';
 
 const { height: windowHeight, width: windowWidth } = Dimensions.get('window');
 
@@ -44,6 +50,9 @@ export default function VoiceRoomScreen() {
 
   const router = useRouter();
   const currentUser = useSelector((state: RootState) => state.auth.user);
+  const { navigateToProfile } = useUserProfileNavigation();
+
+  const [roomModeState, setRoomModeState] = useState<'NORMAL' | 'SPATIAL'>((roomMode as any) || 'NORMAL');
 
   const {
     state,
@@ -57,10 +66,38 @@ export default function VoiceRoomScreen() {
     toggleMute,
     toggleSpeaker,
     changeRole,
+    updateParticipantRole,
+    updateParticipantMute,
+    kickParticipant,
     role
-  } = useCallManager(id, 'audio', true, initialRole);
+  } = useCallManager(id, 'audio', true, initialRole, roomModeState as any);
 
   const socket = socketClient.getSocket();
+
+  // Modals State
+  const [isPreJoinOpen, setIsPreJoinOpen] = useState(true);
+  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [selectedUserForRbac, setSelectedUserForRbac] = useState<any | null>(null);
+
+  // Auto detect host role if current user is channel creator
+  useEffect(() => {
+    if (!id) return;
+    const fetchChannelDetails = async () => {
+      try {
+        const res = await axiosClient.get(ENDPOINTS.VOICE.DETAIL(id));
+        const data = res.data.data || res.data;
+        if (data) {
+          const creatorId = data.creator?._id || data.creator?.id || data.creator;
+          if (creatorId && (creatorId === currentUser?._id || creatorId === 'me')) {
+            if (role !== 'host') changeRole('host');
+          }
+        }
+      } catch (e) {
+        console.warn('Error fetching channel details:', e);
+      }
+    };
+    fetchChannelDetails();
+  }, [id, currentUser?._id]);
 
   // Floating Reactions State
   const [reactions, setReactions] = useState<{ id: number; emoji: string; animValue: Animated.Value }[]>([]);
@@ -81,14 +118,25 @@ export default function VoiceRoomScreen() {
   const [activeMedia, setActiveMedia] = useState<'surfing' | null>(null);
 
   const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState<{ userId: string; userName: string }[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const peakParticipants = useRef(0);
 
-  useEffect(() => {
-    if (id && callStatus === 'idle') {
-      joinCall(id);
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handlePreJoinConfirm = (selectedRole: CallRole, micMuted: boolean, speakerOn: boolean) => {
+    setIsPreJoinOpen(false);
+    if (micMuted !== isMuted) toggleMute();
+    if (speakerOn !== isSpeakerOn) toggleSpeaker();
+    const effectiveRole = role === 'host' ? 'host' : selectedRole;
+    joinCall(id, effectiveRole);
+    if (effectiveRole !== role) {
+      changeRole(effectiveRole);
     }
-    // joinCall is stable (useCallback) so it's safe in deps
-  }, [id, callStatus, joinCall]);
+  };
 
   useEffect(() => {
     if (callStatus === 'ended' || callStatus === 'failed') {
@@ -97,7 +145,7 @@ export default function VoiceRoomScreen() {
     }
   }, [callStatus, router]);
 
-  // Reaction & Soundboard Socket Listeners
+  // Reaction, Hand Raise & Moderation Socket Listeners
   useEffect(() => {
     if (!socket) return;
 
@@ -105,37 +153,94 @@ export default function VoiceRoomScreen() {
       triggerReaction(data.emoji);
     };
 
-    const handleSoundPlayed = async (data: { soundId: string; by: string }) => {
+    const handleSoundPlayed = (data: { soundId: string }) => {
       setPlayingSound(data.soundId);
-      try {
-        const { sound } = await Audio.Sound.createAsync(
-          { uri: 'https://actions.google.com/sounds/v1/alarms/beep_short.ogg' }
-        );
-        await sound.playAsync();
-      } catch (error) {
-        console.warn('Error playing sound', error);
-      }
-      setTimeout(() => setPlayingSound(null), 2000);
+      setTimeout(() => setPlayingSound(null), 3000);
     };
 
-    const handleGiftReceived = (data: { giftId: string; from: string; to: string }) => {
-      const gift = GIFTS.find(g => g.id === data.giftId) || GIFTS[0];
-      setActiveGift({ ...gift, from: data.from, to: data.to });
+    const handleGiftReceived = (data: { giftId: string; senderName: string; receiverId: string }) => {
+      const giftObj = GIFTS.find(g => g.id === data.giftId) || GIFTS[0];
+      setActiveGift({
+        id: giftObj.id,
+        name: giftObj.name,
+        emoji: giftObj.emoji,
+        from: data.senderName,
+        to: data.receiverId
+      });
       setTimeout(() => {
         setActiveGift(null);
       }, 4000);
     };
 
+    const handleAccessRequested = (data: any) => {
+      const uid = data.userId || data.user?._id || data.user?.id || data.requesterId;
+      const uName = data.userName || data.user?.name || data.user?.handle || 'Participant';
+      if (!uid) return;
+      setPendingRequests(prev => {
+        if (prev.some(r => r.userId === uid)) return prev;
+        return [...prev, { userId: uid, userName: uName }];
+      });
+      if (role === 'host' || role === 'co-host') {
+        showToast(`✋ ${uName} requested to speak on Stage`);
+      }
+    };
+
+    const handleRoleUpdated = (data: { userId: string; newRole: CallRole }) => {
+      if (data.userId) {
+        updateParticipantRole(data.userId, data.newRole);
+      }
+      if (data.userId === currentUser?._id) {
+        changeRole(data.newRole);
+        showToast(`🎭 Your stage role updated to ${data.newRole.toUpperCase()}`);
+      }
+    };
+
+    const handleUserMuted = (data: { targetUserId?: string; userId?: string; isMuted: boolean }) => {
+      const targetId = data.targetUserId || data.userId;
+      if (targetId) {
+        updateParticipantMute(targetId, data.isMuted);
+      }
+      if (targetId === currentUser?._id) {
+        if (data.isMuted !== isMuted) toggleMute();
+        showToast(data.isMuted ? '🔇 Muted by Host' : '🎙️ Unmuted by Host');
+      }
+    };
+
     socket.on('voice-room:reaction-received', handleReaction);
     socket.on('voice-room:sound-played', handleSoundPlayed);
     socket.on('voice-room:gift-received', handleGiftReceived);
+    socket.on('voice:access-requested', handleAccessRequested);
+    socket.on('voice:hand-raised', handleAccessRequested);
+    socket.on('voice-room:speak-requested', handleAccessRequested);
+    socket.on('voice:role-updated', handleRoleUpdated);
+    socket.on('voice-room:role-updated', handleRoleUpdated);
+    socket.on('voice-room:speak-approved', (d: any) => handleRoleUpdated({ userId: d.userId, newRole: 'speaker' }));
+    socket.on('voice:participant-muted', handleUserMuted);
+    socket.on('voice-room:user-muted', handleUserMuted);
 
     return () => {
       socket.off('voice-room:reaction-received', handleReaction);
       socket.off('voice-room:sound-played', handleSoundPlayed);
       socket.off('voice-room:gift-received', handleGiftReceived);
+      socket.off('voice:access-requested', handleAccessRequested);
+      socket.off('voice:hand-raised', handleAccessRequested);
+      socket.off('voice-room:speak-requested', handleAccessRequested);
+      socket.off('voice:role-updated', handleRoleUpdated);
+      socket.off('voice-room:role-updated', handleRoleUpdated);
+      socket.off('voice-room:speak-approved');
+      socket.off('voice:participant-muted', handleUserMuted);
+      socket.off('voice-room:user-muted', handleUserMuted);
     };
-  }, [socket]);
+  }, [socket, currentUser?._id, changeRole, updateParticipantRole, updateParticipantMute, role, isMuted, toggleMute]);
+
+  const handleHandRaise = () => {
+    if (!socket) return;
+    const myName = currentUser?.name || (currentUser as any)?.handle || (currentUser as any)?.username || 'Participant';
+    socket.emit('voice-room:request-speak', { roomId: id });
+    socket.emit('voice:request-access', { channelId: id, userId: currentUser?._id, userName: myName });
+    socket.emit('voice:hand-raised', { channelId: id, userId: currentUser?._id, userName: myName });
+    showToast('✋ Request Sent! Host will review your stage request.');
+  };
 
   // Handle Reactions
   const triggerReaction = useCallback((emoji: string) => {
@@ -187,10 +292,15 @@ export default function VoiceRoomScreen() {
     }
   };
 
-  // Group participants
-  const allParticipants = Array.from(state.participants.values());
+  // Group participants ensuring self is not duplicated
+  const participantMap = new Map<string, any>();
   
-  // Add self to participants for rendering purposes
+  Array.from(state.participants.values()).forEach(p => {
+    if (p.userId && p.userId !== currentUser?._id) {
+      participantMap.set(p.userId, p);
+    }
+  });
+
   const selfParticipant = {
     userId: currentUser?._id || 'me',
     userName: (currentUser?.name || 'You') + ' (You)',
@@ -201,7 +311,9 @@ export default function VoiceRoomScreen() {
     role: role
   };
 
-  const fullList = [...allParticipants, selfParticipant];
+  participantMap.set(selfParticipant.userId, selfParticipant);
+
+  const fullList = Array.from(participantMap.values());
 
   useEffect(() => {
     if (fullList.length > peakParticipants.current) {
@@ -227,7 +339,7 @@ export default function VoiceRoomScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0f1524" />
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
 
       {/* Header */}
       <View style={styles.header}>
@@ -240,24 +352,104 @@ export default function VoiceRoomScreen() {
             {callStatus === 'connected' ? formatDuration(callDuration) : callStatus}
           </Text>
         </View>
-        <View style={[styles.headerBtn, { flexDirection: 'row', width: 'auto' }]}>
+        <View style={[styles.headerBtn, { flexDirection: 'row', width: 'auto', alignItems: 'center' }]}>
+          <TouchableOpacity
+            onPress={() => setRoomModeState(prev => prev === 'SPATIAL' ? 'NORMAL' : 'SPATIAL')}
+            style={{
+              paddingHorizontal: 8,
+              paddingVertical: 4,
+              borderRadius: 10,
+              backgroundColor: roomModeState === 'SPATIAL' ? 'rgba(234,179,8,0.2)' : 'rgba(255,255,255,0.1)',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 4,
+              marginRight: 4,
+              borderWidth: 1,
+              borderColor: roomModeState === 'SPATIAL' ? '#eab308' : 'transparent'
+            }}
+          >
+            <FontAwesome5 name="compass" size={12} color={roomModeState === 'SPATIAL' ? '#eab308' : '#fff'} />
+            <Text style={{ color: roomModeState === 'SPATIAL' ? '#eab308' : '#fff', fontSize: 11, fontWeight: 'bold' }}>
+              {roomModeState === 'SPATIAL' ? 'Spatial' : 'Grid'}
+            </Text>
+          </TouchableOpacity>
           <TouchableOpacity onPress={async () => {
             await Clipboard.setStringAsync(`webrtcmobile://voice-room/${id}`);
             alert('Room link copied!');
-          }} style={{ padding: 8 }}>
-            <Feather name="share-2" size={24} color="#fff" />
+          }} style={{ padding: 6 }}>
+            <Feather name="share-2" size={20} color="#fff" />
           </TouchableOpacity>
+          {(role === 'host' || role === 'co-host') && (
+            <TouchableOpacity onPress={() => setIsAdminModalOpen(true)} style={{ padding: 6 }}>
+              <MaterialIcons name="security" size={22} color="#6C5CE7" />
+            </TouchableOpacity>
+          )}
           {role === 'host' && (
-            <TouchableOpacity onPress={() => setIsAnalyticsOpen(true)} style={{ padding: 8 }}>
-              <MaterialIcons name="bar-chart" size={24} color="#fff" />
+            <TouchableOpacity onPress={() => setIsAnalyticsOpen(true)} style={{ padding: 6 }}>
+              <MaterialIcons name="bar-chart" size={22} color="#fff" />
             </TouchableOpacity>
           )}
         </View>
       </View>
 
+      {/* Floating In-App Toast Banner */}
+      {toastMessage && (
+        <View style={styles.toastBanner}>
+          <MaterialIcons name="info-outline" size={20} color="#3b82f6" />
+          <Text style={styles.toastText}>{toastMessage}</Text>
+        </View>
+      )}
+
+      {/* Floating Host Hand-Raise Stage Request Modal Card Overlay */}
+      {(role === 'host' || role === 'co-host') && pendingRequests.length > 0 && (
+        <Modal transparent visible animationType="fade">
+          <View style={styles.modalAlertOverlay}>
+            <View style={styles.modalAlertCard}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                <View style={styles.handIconBadge}>
+                  <MaterialIcons name="pan-tool" size={24} color="#eab308" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalAlertTitle}>Stage Speak Request</Text>
+                  <Text style={styles.modalAlertSubtitle}>
+                    <Text style={{ fontWeight: 'bold', color: '#fff' }}>{pendingRequests[0].userName}</Text> wants to join Stage as Speaker
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                <TouchableOpacity
+                  style={[styles.modalAlertBtn, { backgroundColor: '#22c55e' }]}
+                  onPress={() => {
+                    const req = pendingRequests[0];
+                    updateParticipantRole(req.userId, 'speaker');
+                    socket?.emit('voice-room:approve-speak', { roomId: id, targetUserId: req.userId });
+                    socket?.emit('voice:approve-access', { channelId: id, targetUserId: req.userId, approvedRole: 'speaker' });
+                    socket?.emit('voice:role-updated', { channelId: id, userId: req.userId, newRole: 'speaker' });
+                    setPendingRequests(prev => prev.slice(1));
+                    showToast(`✅ Promoted ${req.userName} to Stage Speaker`);
+                  }}
+                >
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>Accept & Promote</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.modalAlertBtn, { backgroundColor: 'rgba(255,255,255,0.1)' }]}
+                  onPress={() => {
+                    setPendingRequests(prev => prev.slice(1));
+                  }}
+                >
+                  <Text style={{ color: '#94a3b8', fontWeight: '600', fontSize: 13 }}>Decline</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
+
       {/* Content */}
       <View style={styles.content}>
-        {roomMode === 'SPATIAL' ? (
+        {roomModeState === 'SPATIAL' ? (
           <SpatialRoomView
             fullList={fullList}
             socket={socket}
@@ -271,11 +463,17 @@ export default function VoiceRoomScreen() {
             <Text style={styles.sectionTitle}>Stage ({stageParticipants.length})</Text>
             <View style={styles.stageGrid}>
               {stageParticipants.map(p => (
-                <View key={p.userId} style={styles.stageItem}>
+                <TouchableOpacity
+                  key={p.userId}
+                  style={styles.stageItem}
+                  onPress={() => setSelectedUserForRbac(p)}
+                >
                   {renderAvatar(p, 70)}
                   <Text style={styles.userName} numberOfLines={1}>{p.userName}</Text>
-                  <Text style={styles.roleText}>{p.role}</Text>
-                </View>
+                  <Text style={[styles.roleText, p.role === 'host' && { color: '#f59e0b', fontWeight: 'bold' }]}>
+                    {p.role === 'host' ? '👑 Host' : '🎙️ Speaker'}
+                  </Text>
+                </TouchableOpacity>
               ))}
             </View>
 
@@ -287,15 +485,19 @@ export default function VoiceRoomScreen() {
               numColumns={4}
               columnWrapperStyle={styles.audienceRow}
               renderItem={({ item }) => (
-                <View style={styles.audienceItem}>
+                <TouchableOpacity
+                  style={styles.audienceItem}
+                  onPress={() => setSelectedUserForRbac(item)}
+                >
                   {renderAvatar(item, 50)}
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, justifyContent: 'center' }}>
                     <Text style={[styles.userNameSmall, { marginTop: 0 }]} numberOfLines={1}>{item.userName}</Text>
                   </View>
-                  <View style={{ transform: [{ scale: 0.8 }], marginTop: 2, marginLeft: -8 }}>
+                  <Text style={{ color: '#94a3b8', fontSize: 9, fontWeight: 'bold', marginTop: 1 }}>🎧 Listener</Text>
+                  <View style={{ transform: [{ scale: 0.75 }], marginTop: 1 }}>
                     <SynergyBadge score={(item as any).synergyScore || 120} />
                   </View>
-                </View>
+                </TouchableOpacity>
               )}
             />
           </>
@@ -386,7 +588,7 @@ export default function VoiceRoomScreen() {
               <MaterialIcons name={isMuted ? 'mic-off' : 'mic'} size={28} color={isMuted ? '#000' : '#fff'} />
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity onPress={() => changeRole('speaker')} style={styles.mainBtn}>
+            <TouchableOpacity onPress={handleHandRaise} style={styles.mainBtn}>
               <MaterialIcons name="pan-tool" size={24} color="#fff" />
             </TouchableOpacity>
           )}
@@ -508,49 +710,224 @@ export default function VoiceRoomScreen() {
 
       {/* Game / Media Overlays */}
       {activeGame === 'ludo' && (
-        <LudoGameOverlay onClose={() => setActiveGame(null)} socket={socket} roomId={id} />
+        <LudoGameOverlay onClose={() => setActiveGame(null)} socket={socket} roomId={id} currentUser={currentUser} fullList={fullList} />
       )}
       {activeMedia === 'surfing' && (
         <MediaSurfingOverlay onClose={() => setActiveMedia(null)} socket={socket} roomId={id} />
       )}
 
+      {/* Participant Touch RBAC Action Sheet Modal */}
+      <ModalWrapper
+        visible={!!selectedUserForRbac}
+        title={selectedUserForRbac?.userName || 'Participant Options'}
+        subtitle={selectedUserForRbac?.role ? `Current Role: ${selectedUserForRbac.role.toUpperCase()}` : ''}
+        onClose={() => setSelectedUserForRbac(null)}
+        position="bottom"
+      >
+        {selectedUserForRbac && (
+          <View style={{ gap: 12, paddingVertical: 8 }}>
+            <View style={{ alignItems: 'center', marginBottom: 12 }}>
+              {renderAvatar(selectedUserForRbac, 64)}
+              <Text style={{ color: '#fff', fontSize: 18, fontWeight: 'bold', marginTop: 8 }}>
+                {selectedUserForRbac.userName}
+              </Text>
+              <Text style={{ color: selectedUserForRbac.role === 'host' ? '#f59e0b' : '#3b82f6', fontSize: 13, fontWeight: 'bold', marginTop: 2 }}>
+                {selectedUserForRbac.role === 'host' ? '👑 Room Host' : selectedUserForRbac.role === 'speaker' ? '🎙️ Stage Speaker' : '🎧 Audience Listener'}
+              </Text>
+            </View>
 
+            {/* View Public Profile Button */}
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(99,102,241,0.15)', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(99,102,241,0.3)' }}
+              onPress={() => {
+                const target = selectedUserForRbac;
+                setSelectedUserForRbac(null);
+                setTimeout(() => {
+                  navigateToProfile(
+                    {
+                      userId: target.userId,
+                      _id: target.userId === 'me' ? currentUser?._id : target.userId,
+                      name: target.userName,
+                      handle: target.handle,
+                    },
+                    { rootStack: true }
+                  );
+                }, 50);
+              }}
+            >
+              <MaterialIcons name="person" size={20} color="#818cf8" />
+              <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>View Public Profile</Text>
+            </TouchableOpacity>
+
+            {/* Send Gift Button */}
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(234,179,8,0.15)', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(234,179,8,0.3)' }}
+              onPress={() => {
+                const targetId = selectedUserForRbac.userId;
+                setSelectedUserForRbac(null);
+                setSelectedReceiver(targetId);
+                setIsGiftSheetOpen(true);
+              }}
+            >
+              <FontAwesome5 name="gift" size={18} color="#eab308" />
+              <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>Send Gift to {selectedUserForRbac.userName}</Text>
+            </TouchableOpacity>
+
+            {/* Mute Microphone - Host/Co-Host */}
+            {(role === 'host' || role === 'co-host') && (
+              <TouchableOpacity
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.08)', padding: 14, borderRadius: 14 }}
+                onPress={() => {
+                  const targetId = selectedUserForRbac.userId;
+                  const newMute = !selectedUserForRbac.isMuted;
+                  updateParticipantMute(targetId, newMute);
+                  socket?.emit('voice-room:mute-user', { roomId: id, targetUserId: targetId, isMuted: newMute });
+                  socket?.emit('voice-channel:toggle-mute-user', { roomId: id, targetUserId: targetId, isMuted: newMute });
+                  socket?.emit('voice:participant-muted', { channelId: id, targetUserId: targetId, isMuted: newMute });
+                  setSelectedUserForRbac(null);
+                }}
+              >
+                <MaterialIcons name={selectedUserForRbac.isMuted ? "mic" : "mic-off"} size={22} color={selectedUserForRbac.isMuted ? "#22c55e" : "#ef4444"} />
+                <Text style={{ color: '#fff', fontWeight: '600', fontSize: 14 }}>
+                  {selectedUserForRbac.isMuted ? 'Unmute Microphone' : 'Mute Microphone'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Promote / Demote Role - Host/Co-Host */}
+            {(role === 'host' || role === 'co-host') && (
+              <TouchableOpacity
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(59,130,246,0.15)', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(59,130,246,0.3)' }}
+                onPress={() => {
+                  const targetId = selectedUserForRbac.userId;
+                  const nextRole = selectedUserForRbac.role === 'speaker' ? 'listener' : 'speaker';
+                  updateParticipantRole(targetId, nextRole);
+                  socket?.emit('voice-room:approve-speak', { roomId: id, targetUserId: targetId });
+                  socket?.emit('voice:approve-access', { channelId: id, targetUserId: targetId, approvedRole: nextRole });
+                  socket?.emit('voice:role-updated', { channelId: id, userId: targetId, newRole: nextRole });
+                  setSelectedUserForRbac(null);
+                }}
+              >
+                <MaterialIcons name="record-voice-over" size={22} color="#3b82f6" />
+                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>
+                  {selectedUserForRbac.role === 'speaker' ? 'Demote to Listener' : 'Promote to Speaker Stage'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Kick User - Host/Co-Host */}
+            {(role === 'host' || role === 'co-host') && selectedUserForRbac.role !== 'host' && (
+              <TouchableOpacity
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(239,68,68,0.15)', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' }}
+                onPress={() => {
+                  const targetId = selectedUserForRbac.userId;
+                  kickParticipant(targetId);
+                  socket?.emit('voice-room:kick-user', { roomId: id, targetUserId: targetId });
+                  socket?.emit('voice-channel:kick-user', { roomId: id, targetUserId: targetId });
+                  setSelectedUserForRbac(null);
+                }}
+              >
+                <MaterialIcons name="person-remove" size={22} color="#ef4444" />
+                <Text style={{ color: '#ef4444', fontWeight: 'bold', fontSize: 14 }}>Kick from Voice Room</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+      </ModalWrapper>
+
+      {/* PreJoin Audio Check Modal */}
+      <PreJoinModal
+        visible={isPreJoinOpen}
+        roomName={roomName}
+        initialRole={role}
+        onJoin={handlePreJoinConfirm}
+        onCancel={() => {
+          setIsPreJoinOpen(false);
+          router.back();
+        }}
+      />
+
+      {/* Admin Moderation Panel Modal */}
+      <AdminModerationModal
+        visible={isAdminModalOpen}
+        roomId={id}
+        participants={fullList}
+        onClose={() => setIsAdminModalOpen(false)}
+        onMuteUser={(userId, muted) => {
+          updateParticipantMute(userId, muted);
+          socket?.emit('voice-room:mute-user', { roomId: id, targetUserId: userId, isMuted: muted });
+          socket?.emit('voice-channel:toggle-mute-user', { roomId: id, targetUserId: userId, isMuted: muted });
+          socket?.emit('voice:participant-muted', { channelId: id, targetUserId: userId, isMuted: muted });
+        }}
+        onKickUser={(userId) => {
+          kickParticipant(userId);
+          socket?.emit('voice-room:kick-user', { roomId: id, targetUserId: userId });
+          socket?.emit('voice-channel:kick-user', { roomId: id, targetUserId: userId });
+        }}
+        onChangeRole={(userId, newRole) => {
+          updateParticipantRole(userId, newRole as any);
+          socket?.emit('voice-room:approve-speak', { roomId: id, targetUserId: userId });
+          socket?.emit('voice:approve-access', { channelId: id, targetUserId: userId, approvedRole: newRole });
+          socket?.emit('voice:role-updated', { channelId: id, userId, newRole });
+        }}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#090d16' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: Platform.OS === 'android' ? 16 : 0, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' },
-  headerBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 36) + 10 : 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: '#090d16',
+    zIndex: 10
+  },
+  headerBtn: { justifyContent: 'center', alignItems: 'center' },
   headerTitleContainer: { alignItems: 'center' },
-  headerTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  headerSubtitle: { color: '#94a3b8', fontSize: 12, marginTop: 2 },
+  headerTitle: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  headerSubtitle: { color: '#94a3b8', fontSize: 11, marginTop: 1 },
   
-  content: { flex: 1, padding: 16 },
-  sectionTitle: { color: '#94a3b8', fontSize: 14, fontWeight: '600', marginBottom: 12, marginTop: 8 },
+  content: { flex: 1, padding: 12 },
+  sectionTitle: { color: '#94a3b8', fontSize: 13, fontWeight: '600', marginBottom: 10, marginTop: 4 },
   
-  stageGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 24, justifyContent: 'center' },
-  stageItem: { alignItems: 'center', width: 90 },
+  stageGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 20, justifyContent: 'center' },
+  stageItem: { alignItems: 'center', width: 85 },
   
-  audienceRow: { justifyContent: 'flex-start', gap: 16, marginBottom: 16 },
-  audienceItem: { alignItems: 'center', width: 70 },
+  audienceRow: { justifyContent: 'flex-start', gap: 12, marginBottom: 14 },
+  audienceItem: { alignItems: 'center', width: 65 },
 
   avatarContainer: { backgroundColor: '#1e293b', justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#3b82f6' },
   avatarText: { color: '#fff', fontWeight: 'bold' },
   mutedBadge: { position: 'absolute', bottom: -4, right: -4, backgroundColor: '#ef4444', borderRadius: 10, padding: 2, borderWidth: 2, borderColor: '#090d16' },
   
-  userName: { color: '#f8fafc', fontSize: 13, fontWeight: '500', marginTop: 8, textAlign: 'center' },
-  userNameSmall: { color: '#cbd5e1', fontSize: 11, marginTop: 4, textAlign: 'center' },
-  roleText: { color: '#3b82f6', fontSize: 11, fontWeight: 'bold', marginTop: 2, textTransform: 'capitalize' },
+  userName: { color: '#f8fafc', fontSize: 12, fontWeight: '500', marginTop: 6, textAlign: 'center' },
+  userNameSmall: { color: '#cbd5e1', fontSize: 10, marginTop: 3, textAlign: 'center' },
+  roleText: { color: '#3b82f6', fontSize: 10, fontWeight: 'bold', marginTop: 1, textTransform: 'capitalize' },
 
-  bottomControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: Platform.OS === 'android' ? 24 : 34, paddingTop: 16, backgroundColor: '#0f1524', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' },
-  actionsGroup: { flexDirection: 'row', gap: 12 },
-  actionsGroupCenter: { flex: 1, alignItems: 'center' },
+  bottomControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 8,
+    paddingBottom: Platform.OS === 'android' ? 16 : 28,
+    paddingTop: 10,
+    backgroundColor: '#0f1524',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)'
+  },
+  actionsGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  actionsGroupCenter: { alignItems: 'center', justifyContent: 'center', marginHorizontal: 2 },
   
-  actionBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
+  actionBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
   actionBtnActive: { backgroundColor: '#f8fafc' },
-  mainBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center', alignItems: 'center' },
+  mainBtn: { width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center', alignItems: 'center' },
   mainBtnActive: { backgroundColor: '#f8fafc' },
 
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
@@ -577,56 +954,125 @@ const styles = StyleSheet.create({
   overlayTitle: { color: '#fff', fontSize: 24, fontWeight: 'bold', marginBottom: 16, textAlign: 'center' },
   primaryBtn: { backgroundColor: '#3b82f6', padding: 14, borderRadius: 8, alignItems: 'center', marginBottom: 12 },
   leaveBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#ef4444', justifyContent: 'center', alignItems: 'center' },
+  
+  pendingBanner: { backgroundColor: 'rgba(234,179,8,0.2)', borderWidth: 1, borderColor: 'rgba(234,179,8,0.4)', padding: 12, marginHorizontal: 16, marginTop: 8, borderRadius: 12 },
+  pendingText: { color: '#fef08a', fontSize: 13, fontWeight: 'bold', marginBottom: 6 },
+  pendingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(0,0,0,0.3)', padding: 8, borderRadius: 8, marginTop: 4 },
+  pendingName: { color: '#fff', fontSize: 12, fontWeight: '600', flex: 1 },
+  approveBtn: { backgroundColor: '#16a34a', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 6 },
+  approveText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
+
+  toastBanner: { position: 'absolute', top: 60, left: 20, right: 20, backgroundColor: '#1e293b', borderLeftWidth: 4, borderLeftColor: '#3b82f6', padding: 14, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 6, elevation: 8, zIndex: 9999 },
+  toastText: { color: '#fff', fontSize: 13, fontWeight: '600', flex: 1 },
+
+  modalAlertOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalAlertCard: { width: '100%', maxWidth: 360, backgroundColor: '#1e293b', borderRadius: 20, padding: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.5, shadowRadius: 15, elevation: 10 },
+  modalAlertTitle: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  modalAlertSubtitle: { color: '#94a3b8', fontSize: 13, marginTop: 2 },
+  handIconBadge: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(234,179,8,0.15)', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(234,179,8,0.3)' },
+  modalAlertBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });
 
-function LudoGameOverlay({ onClose, socket, roomId }: { onClose: () => void, socket: any, roomId: string }) {
-  const [gameState, setGameState] = useState('Waiting to start...');
+const LUDO_TRACK_LENGTH = 24;
+const LUDO_COLOR_ORDER = ['red', 'blue', 'green', 'yellow'] as const;
+type LudoColor = typeof LUDO_COLOR_ORDER[number];
+const LUDO_COLOR_HEX: Record<LudoColor, string> = { red: '#ef4444', blue: '#3b82f6', green: '#22c55e', yellow: '#eab308' };
+
+function LudoGameOverlay({ onClose, socket, roomId, currentUser, fullList }: { onClose: () => void, socket: any, roomId: string, currentUser: any, fullList: any[] }) {
+  const [gameState, setGameState] = useState('Waiting for players to join...');
   const [diceRoll, setDiceRoll] = useState<number | null>(null);
-  const [positions, setPositions] = useState({ red: 0, blue: 0, green: 0, yellow: 0 });
+  const [positions, setPositions] = useState<Record<LudoColor, number>>({ red: 0, blue: 0, green: 0, yellow: 0 });
+  const [turnColor, setTurnColor] = useState<LudoColor>('red');
+  const [joined, setJoined] = useState(false);
+  const [winner, setWinner] = useState<LudoColor | null>(null);
+  const processedMoveIds = useRef<Set<string>>(new Set());
+
+  // Deterministic color assignment shared by every client watching the same room
+  const playerColors = useMemo(() => {
+    const uids = Array.from(new Set(fullList.map(p => p.userId).filter(Boolean))).sort();
+    const map: Record<string, LudoColor> = {};
+    uids.slice(0, 4).forEach((uid, idx) => { map[uid] = LUDO_COLOR_ORDER[idx]; });
+    return map;
+  }, [fullList]);
+
+  const myId = currentUser?._id || 'me';
+  const myColor = playerColors[myId];
+  const isMyTurn = joined && !winner && myColor === turnColor;
+
+  const applyMove = useCallback((color: LudoColor, roll: number, moveId: string) => {
+    if (processedMoveIds.current.has(moveId)) return;
+    processedMoveIds.current.add(moveId);
+
+    setDiceRoll(roll);
+    setPositions(prev => {
+      const next = prev[color] + roll;
+      if (next > LUDO_TRACK_LENGTH - 1) {
+        setGameState(`${color} rolled a ${roll} but needs an exact number to finish — turn passes.`);
+        return prev;
+      }
+      if (next === LUDO_TRACK_LENGTH - 1) {
+        setWinner(color);
+        setGameState(`${color.toUpperCase()} wins the game! 🎉`);
+      } else {
+        setGameState(`${color} rolled a ${roll}.`);
+      }
+      return { ...prev, [color]: next };
+    });
+
+    setTurnColor(prevTurn => {
+      const idx = LUDO_COLOR_ORDER.indexOf(prevTurn);
+      return LUDO_COLOR_ORDER[(idx + 1) % LUDO_COLOR_ORDER.length];
+    });
+  }, []);
 
   useEffect(() => {
     if (!socket) return;
-    
-    const onGameStarted = () => setGameState('Game Started! Roll the dice.');
-    const onMoveMade = (data: { roll: number }) => {
-      setGameState(`Someone rolled a ${data.roll}!`);
-      setDiceRoll(data.roll);
-      
-      const colors = ['red', 'blue', 'green', 'yellow'];
-      const turn = colors[Math.floor(Math.random() * colors.length)] as keyof typeof positions;
-      
-      setPositions(prev => ({
-        ...prev,
-        [turn]: (prev[turn] + data.roll) % 20
-      }));
-    };
-    
-    socket.on('game:ludo:state', onGameStarted);
-    socket.on('game:ludo:move', onMoveMade);
-    
-    return () => {
-      socket.off('game:ludo:state', onGameStarted);
-      socket.off('game:ludo:move', onMoveMade);
-    };
-  }, [socket]);
 
-  const startGame = () => socket?.emit('game:ludo:state', { roomId, state: 'started', game: 'ludo' });
+    // Real backend contract (verified against voiceChannelHandlers.js): the room
+    // broadcasts 'game:started' {startedBy, gameType} and 'game:move-made' {userId, moveData}
+    const onGameStarted = (data: { gameType?: string }) => {
+      if (data?.gameType && data.gameType !== 'ludo') return;
+      setJoined(true);
+    };
+    const onMoveMade = (data: { userId: string; moveData?: { color: LudoColor; roll: number; moveId: string } }) => {
+      const move = data?.moveData;
+      if (!move?.color || !move?.moveId) return;
+      applyMove(move.color, move.roll, move.moveId);
+    };
+
+    socket.on('game:started', onGameStarted);
+    socket.on('game:move-made', onMoveMade);
+
+    return () => {
+      socket.off('game:started', onGameStarted);
+      socket.off('game:move-made', onMoveMade);
+    };
+  }, [socket, applyMove]);
+
+  const startGame = () => {
+    setJoined(true);
+    setGameState(myColor ? `You are playing ${myColor}. Waiting for red to roll.` : 'Spectating — table is full.');
+    socket?.emit('game:start', { roomId, gameType: 'ludo' });
+  };
+
   const rollDice = () => {
+    if (!isMyTurn) return;
     const roll = Math.floor(Math.random() * 6) + 1;
-    socket?.emit('game:ludo:move', { roomId, roll });
+    const moveId = `${myId}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    applyMove(myColor, roll, moveId);
+    socket?.emit('game:move', { roomId, moveData: { color: myColor, roll, moveId } });
   };
 
   const renderTrack = () => {
-    const cells = Array.from({ length: 20 });
+    const cells = Array.from({ length: LUDO_TRACK_LENGTH });
     return (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: 280, alignSelf: 'center', backgroundColor: '#1e293b', padding: 8, borderRadius: 12 }}>
         {cells.map((_, i) => (
-          <View key={i} style={{ width: 45, height: 45, margin: 3, backgroundColor: '#334155', borderRadius: 8, justifyContent: 'center', alignItems: 'center' }}>
+          <View key={i} style={{ width: 45, height: 45, margin: 3, backgroundColor: i === LUDO_TRACK_LENGTH - 1 ? '#0f172a' : '#334155', borderRadius: 8, justifyContent: 'center', alignItems: 'center' }}>
              <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: '100%', height: '100%', padding: 4 }}>
-                {positions.red === i && <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: '#ef4444', margin: 2 }} />}
-                {positions.blue === i && <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: '#3b82f6', margin: 2 }} />}
-                {positions.green === i && <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: '#22c55e', margin: 2 }} />}
-                {positions.yellow === i && <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: '#eab308', margin: 2 }} />}
+                {LUDO_COLOR_ORDER.filter(c => positions[c] === i).map(c => (
+                  <View key={c} style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: LUDO_COLOR_HEX[c], margin: 2 }} />
+                ))}
              </View>
           </View>
         ))}
@@ -637,10 +1083,15 @@ function LudoGameOverlay({ onClose, socket, roomId }: { onClose: () => void, soc
   return (
     <View style={styles.fullScreenOverlay}>
       <Text style={styles.overlayTitle}>Ludo Party</Text>
-      <Text style={{color: '#94a3b8', marginBottom: 20, textAlign: 'center'}}>{gameState}</Text>
-      
+      <Text style={{color: '#94a3b8', marginBottom: 8, textAlign: 'center'}}>{gameState}</Text>
+      {joined && !winner && (
+        <Text style={{ color: LUDO_COLOR_HEX[turnColor], fontWeight: 'bold', marginBottom: 12, textAlign: 'center' }}>
+          {isMyTurn ? "Your turn!" : `${turnColor}'s turn`}
+        </Text>
+      )}
+
       {renderTrack()}
-      
+
       <View style={{ alignItems: 'center', marginTop: 24, marginBottom: 24 }}>
         {diceRoll ? (
           <View style={{ width: 60, height: 60, backgroundColor: '#f8fafc', borderRadius: 12, justifyContent: 'center', alignItems: 'center' }}>
@@ -651,8 +1102,13 @@ function LudoGameOverlay({ onClose, socket, roomId }: { onClose: () => void, soc
         )}
       </View>
 
-      <TouchableOpacity style={styles.primaryBtn} onPress={startGame}><Text style={{color: '#fff', fontWeight: 'bold'}}>Join Game</Text></TouchableOpacity>
-      <TouchableOpacity style={styles.primaryBtn} onPress={rollDice}><Text style={{color: '#fff', fontWeight: 'bold'}}>Roll Dice</Text></TouchableOpacity>
+      {!joined ? (
+        <TouchableOpacity style={styles.primaryBtn} onPress={startGame}><Text style={{color: '#fff', fontWeight: 'bold'}}>Join Game</Text></TouchableOpacity>
+      ) : (
+        <TouchableOpacity style={[styles.primaryBtn, !isMyTurn && { opacity: 0.4 }]} onPress={rollDice} disabled={!isMyTurn}>
+          <Text style={{color: '#fff', fontWeight: 'bold'}}>Roll Dice</Text>
+        </TouchableOpacity>
+      )}
       <TouchableOpacity style={styles.cancelBtn} onPress={onClose}><Text style={styles.cancelBtnText}>Leave Table</Text></TouchableOpacity>
     </View>
   );
@@ -672,23 +1128,31 @@ function MediaSurfingOverlay({ onClose, socket, roomId }: { onClose: () => void,
 
   useEffect(() => {
     if (!socket) return;
-    
+
+    // Real backend contract: 'media:surfing-started' {startedBy, url} on session start,
+    // 'media:url-synced' {syncedBy, url} on subsequent syncs (verified against voiceChannelHandlers.js)
     const onMediaStarted = (data: any) => setSyncedUrl(data.url || 'https://m.youtube.com');
     const onUrlSynced = (data: any) => setSyncedUrl(data.url);
-    
-    socket.on('voice:media:play', onMediaStarted);
-    socket.on('voice:media:sync', onUrlSynced);
-    
+
+    socket.on('media:surfing-started', onMediaStarted);
+    socket.on('media:url-synced', onUrlSynced);
+
     return () => {
-      socket.off('voice:media:play', onMediaStarted);
-      socket.off('voice:media:sync', onUrlSynced);
+      socket.off('media:surfing-started', onMediaStarted);
+      socket.off('media:url-synced', onUrlSynced);
     };
   }, [socket]);
 
+  const hasStartedRef = useRef(false);
   const navigateTo = (targetUrl: string) => {
     setSyncedUrl(targetUrl);
     setUrl(targetUrl);
-    socket?.emit('voice:media:change', { roomId, url: targetUrl, timestamp: Date.now() });
+    if (!hasStartedRef.current) {
+      hasStartedRef.current = true;
+      socket?.emit('media:start-surfing', { roomId, url: targetUrl });
+    } else {
+      socket?.emit('media:sync-url', { roomId, url: targetUrl });
+    }
   };
 
   const handleCustomUrl = () => {
@@ -751,7 +1215,7 @@ function MediaSurfingOverlay({ onClose, socket, roomId }: { onClose: () => void,
           mediaPlaybackRequiresUserAction={false}
           onNavigationStateChange={(state) => {
             if (state.url && state.url !== syncedUrl) {
-              socket?.emit('voice:media:change', { roomId, url: state.url, timestamp: Date.now() });
+              navigateTo(state.url);
             }
           }}
         />
@@ -760,7 +1224,7 @@ function MediaSurfingOverlay({ onClose, socket, roomId }: { onClose: () => void,
       {/* Sync button */}
       <TouchableOpacity
         style={[styles.primaryBtn, { flexDirection: 'row', justifyContent: 'center', gap: 8 }]}
-        onPress={() => socket?.emit('voice:media:change', { roomId, url: syncedUrl, timestamp: Date.now() })}
+        onPress={() => navigateTo(syncedUrl)}
       >
         <MaterialIcons name="group" size={18} color="#fff" />
         <Text style={{ color: '#fff', fontWeight: 'bold' }}>Sync with Everyone</Text>
@@ -793,7 +1257,7 @@ function SpatialRoomView({ fullList, socket, roomId, currentUser, renderAvatar }
       let changed = false;
       fullList.forEach((p, idx) => {
         if (!newPos[p.userId]) {
-          newPos[p.userId] = { x: 50 + (idx % 3) * 80, y: 50 + Math.floor(idx / 3) * 80 };
+          newPos[p.userId] = { x: 40 + (idx % 3) * 90, y: 60 + Math.floor(idx / 3) * 90 };
           changed = true;
         }
       });
@@ -801,28 +1265,55 @@ function SpatialRoomView({ fullList, socket, roomId, currentUser, renderAvatar }
     });
   }, [fullList]);
 
+  const myId = currentUser?._id || 'me';
+  const myPos = positions[myId] || { x: 40, y: 60 };
+
+  const MAX_DISTANCE = 450;
+
   return (
-    <View style={{ flex: 1, backgroundColor: '#0f1524', borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', position: 'relative' }}>
-      <Text style={{ position: 'absolute', top: 16, left: 16, color: '#94a3b8', fontSize: 14, fontWeight: 'bold', zIndex: 10 }}>2D Spatial Room</Text>
-      {fullList.map(p => (
-        <DraggableAvatar 
-          key={p.userId} 
-          participant={p} 
-          isMe={p.userId === (currentUser?._id || 'me')}
-          position={positions[p.userId] || { x: 0, y: 0 }}
-          onMove={(x, y) => {
-            if (socket) {
-              socket.emit('spatial:move', { roomId, x, y, userId: p.userId });
-            }
-          }}
-          renderAvatar={renderAvatar}
-        />
-      ))}
+    <View style={{ flex: 1, backgroundColor: '#0b0f19', borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(108, 92, 231, 0.3)', position: 'relative' }}>
+      {/* Euler Spatial Header Tag */}
+      <View style={{ position: 'absolute', top: 12, left: 12, zIndex: 10, backgroundColor: 'rgba(15, 23, 42, 0.85)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(234, 179, 8, 0.3)', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <FontAwesome5 name="compass" size={12} color="#eab308" />
+        <Text style={{ color: '#fff', fontSize: 11, fontWeight: 'bold' }}>Euler Spatial Radar</Text>
+      </View>
+
+      {/* Hearing range circles around My Avatar */}
+      <View style={{ position: 'absolute', left: myPos.x - 70, top: myPos.y - 70, width: 200, height: 200, borderRadius: 100, borderWidth: 1, borderColor: 'rgba(99, 102, 241, 0.35)', borderStyle: 'dashed', pointerEvents: 'none' }} />
+      <View style={{ position: 'absolute', left: myPos.x - 130, top: myPos.y - 130, width: 320, height: 320, borderRadius: 160, borderWidth: 1, borderColor: 'rgba(99, 102, 241, 0.15)', borderStyle: 'dashed', pointerEvents: 'none' }} />
+
+      {fullList.map(p => {
+        const pPos = positions[p.userId] || { x: 0, y: 0 };
+        const dx = pPos.x - myPos.x;
+        const dy = pPos.y - myPos.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        // Linear volume falloff: 100% at 0px, 0% at MAX_DISTANCE
+        const gain = p.userId === myId ? 100 : Math.max(0, Math.min(100, Math.round((1 - dist / MAX_DISTANCE) * 100)));
+
+        return (
+          <DraggableAvatar 
+            key={p.userId} 
+            participant={p} 
+            isMe={p.userId === myId}
+            position={pPos}
+            distance={Math.round(dist)}
+            gain={gain}
+            onMove={(x, y) => {
+              // Update local position immediately for real-time distance recalculation
+              setPositions(prev => ({ ...prev, [myId]: { x, y } }));
+              if (socket) {
+                socket.emit('spatial:move', { roomId, x, y, userId: myId });
+              }
+            }}
+            renderAvatar={renderAvatar}
+          />
+        );
+      })}
     </View>
   );
 }
 
-function DraggableAvatar({ participant, isMe, position, onMove, renderAvatar }: { participant: any, isMe: boolean, position: {x: number, y: number}, onMove: (x: number, y: number) => void, renderAvatar: (p: any, size?: number) => React.ReactNode }) {
+function DraggableAvatar({ participant, isMe, position, distance, gain, onMove, renderAvatar }: { participant: any, isMe: boolean, position: {x: number, y: number}, distance: number, gain: number, onMove: (x: number, y: number) => void, renderAvatar: (p: any, size?: number) => React.ReactNode }) {
   const pan = useRef(new Animated.ValueXY({ x: position.x, y: position.y })).current;
   
   // Sync when position prop changes from remote
@@ -867,13 +1358,18 @@ function DraggableAvatar({ participant, isMe, position, onMove, renderAvatar }: 
           position: 'absolute',
           transform: [{ translateX: pan.x }, { translateY: pan.y }],
           alignItems: 'center',
-          width: 80,
+          width: 90,
           zIndex: isMe ? 100 : 1
         }
       ]}
     >
       {renderAvatar(participant, 50)}
       <Text style={styles.userNameSmall} numberOfLines={1}>{participant.userName}</Text>
+      {!isMe && (
+        <View style={{ backgroundColor: 'rgba(15, 23, 42, 0.85)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, marginTop: 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' }}>
+          <Text style={{ color: '#94a3b8', fontSize: 9, fontWeight: 'bold' }}>{distance}px • {gain}% vol</Text>
+        </View>
+      )}
     </Animated.View>
   );
 }
