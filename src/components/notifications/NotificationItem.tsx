@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons, Feather, MaterialIcons } from '@expo/vector-icons';
+import { useUserProfileNavigation } from '../../hooks/useUserProfileNavigation';
 
 const formatDistanceToNow = (dateStr: string) => {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -22,6 +23,14 @@ export default function NotificationItem({ notification, onRead, onDelete, onAct
   const { _id, type, message, title, read, isRead, createdAt, relatedUser, sender, relatedPost } = notification;
   const isUnread = isRead !== undefined ? !isRead : !read;
   const userObj = relatedUser || sender;
+  const hasActor = Boolean(userObj && (userObj.handle || userObj._id || userObj.id || userObj.userId));
+  const { navigateToProfile } = useUserProfileNavigation();
+
+  const handleActorPress = () => {
+    if (hasActor && userObj) {
+      navigateToProfile(userObj);
+    }
+  };
 
   const getTime = (dateStr: string) => {
     try {
@@ -57,35 +66,92 @@ export default function NotificationItem({ notification, onRead, onDelete, onAct
   };
 
   return (
-    <TouchableOpacity 
-      style={[styles.container, isUnread && styles.unreadContainer]} 
-      onPress={() => onRead(_id)}
-    >
-      <View style={styles.leftCol}>
-        {renderIcon()}
-      </View>
+    <View style={[styles.container, isUnread && styles.unreadContainer]}>
+      {/* Left Column: Actor Avatar (if actor exists) or static Icon */}
+      {hasActor ? (
+        <TouchableOpacity
+          style={styles.leftCol}
+          activeOpacity={0.7}
+          onPress={handleActorPress}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={`View ${userObj?.name || userObj?.handle || 'user'}'s profile`}
+        >
+          {renderIcon()}
+        </TouchableOpacity>
+      ) : (
+        <View style={styles.leftCol}>
+          {renderIcon()}
+        </View>
+      )}
+
+      {/* Middle Column: Actor Name, Notification Body, and Actions */}
       <View style={styles.midCol}>
-        <Text style={styles.message} numberOfLines={2}>
-          {userObj?.name ? <Text style={styles.bold}>{userObj.name} </Text> : null}
-          {message || title}
-        </Text>
-        <Text style={styles.time}>{getTime(createdAt)}</Text>
-        
+        {hasActor && userObj?.name ? (
+          <TouchableOpacity
+            style={styles.actorNameTouchable}
+            activeOpacity={0.7}
+            onPress={handleActorPress}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${userObj.name}'s profile`}
+          >
+            <Text style={styles.bold}>{userObj.name}</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        <TouchableOpacity
+          style={styles.bodyTouchable}
+          activeOpacity={0.8}
+          onPress={() => onRead(_id)}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={message || title || 'Notification body'}
+        >
+          <Text style={styles.message} numberOfLines={2}>
+            {message || title}
+          </Text>
+          <Text style={styles.time}>{getTime(createdAt)}</Text>
+        </TouchableOpacity>
+
         {(type === 'friend_request' || type === 'friend') && (
           <View style={styles.actionsRow}>
-            <TouchableOpacity style={styles.actionBtnPrimary} onPress={() => onAction && onAction('accept', _id, userObj?.handle)}>
+            <TouchableOpacity
+              style={styles.actionBtnPrimary}
+              activeOpacity={0.7}
+              onPress={() => onAction && onAction('accept', _id, userObj?.handle)}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Accept friend request"
+            >
               <Text style={styles.actionBtnPrimaryText}>Accept</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionBtnSecondary} onPress={() => onAction && onAction('decline', _id, userObj?.handle)}>
+            <TouchableOpacity
+              style={styles.actionBtnSecondary}
+              activeOpacity={0.7}
+              onPress={() => onAction && onAction('decline', _id, userObj?.handle)}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel="Decline friend request"
+            >
               <Text style={styles.actionBtnSecondaryText}>Decline</Text>
             </TouchableOpacity>
           </View>
         )}
       </View>
-      <View style={styles.rightCol}>
+
+      {/* Right Column: Unread Dot */}
+      <TouchableOpacity
+        style={styles.rightCol}
+        activeOpacity={0.8}
+        onPress={() => onRead(_id)}
+        accessible={true}
+        accessibilityRole="button"
+        accessibilityLabel="Mark notification read"
+      >
         {isUnread && <View style={styles.unreadDot} />}
-      </View>
-    </TouchableOpacity>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -118,6 +184,13 @@ const styles = StyleSheet.create({
   midCol: {
     flex: 1,
     justifyContent: 'center',
+  },
+  actorNameTouchable: {
+    alignSelf: 'flex-start',
+    marginBottom: 2,
+  },
+  bodyTouchable: {
+    width: '100%',
   },
   message: {
     color: '#f8fafc',

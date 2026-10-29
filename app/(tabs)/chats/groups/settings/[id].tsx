@@ -21,6 +21,7 @@ import { ENDPOINTS } from '../../../../../src/core/api/endpoints';
 import ModalWrapper from '../../../../../src/components/ui/ModalWrapper';
 import { useToast } from '../../../../../src/context/ToastContext';
 import { useAlert } from '../../../../../src/context/AlertContext';
+import { useUserProfileNavigation } from '../../../../../src/hooks/useUserProfileNavigation';
 
 type Tab = 'general' | 'members';
 
@@ -30,6 +31,7 @@ export default function GroupSettingsScreen() {
   const router = useRouter();
   const { showSuccess, showError } = useToast();
   const { showConfirm } = useAlert();
+  const { navigateToProfile } = useUserProfileNavigation();
 
   const currentUser = useSelector((s: RootState) => s.auth.user);
   const group = useSelector((s: RootState) => s.groups.currentGroup);
@@ -59,9 +61,11 @@ export default function GroupSettingsScreen() {
 
   const isAdmin =
     group?.admins?.includes(currentUser?._id) ||
-    (group?.members || []).find(
-      (m: any) => (m._id || m.userId) === currentUser?._id
-    )?.role === 'admin' ||
+    (group?.members || []).find((m: any) => {
+      const u = m?.user && typeof m.user === 'object' ? m.user : m;
+      const uid = u?._id || u?.id || u?.userId || m?._id || m?.userId;
+      return uid === currentUser?._id;
+    })?.role === 'admin' ||
     group?.owner === currentUser?._id ||
     group?.createdBy === currentUser?._id;
 
@@ -85,9 +89,10 @@ export default function GroupSettingsScreen() {
     }
   };
 
-  const handleRemoveMember = (member: any) => {
-    const userId = member._id || member.userId;
-    const memberName = member.name || member.displayName || 'this member';
+  const handleRemoveMember = (item: any) => {
+    const memberUser = item?.user && typeof item.user === 'object' ? item.user : item;
+    const userId = memberUser?._id || memberUser?.id || memberUser?.userId || item?._id;
+    const memberName = memberUser?.name || memberUser?.displayName || item?.name || item?.displayName || 'this member';
     showConfirm({
       title: 'Remove Member',
       message: `Remove ${memberName} from the group?`,
@@ -263,29 +268,51 @@ export default function GroupSettingsScreen() {
               </TouchableOpacity>
             )}
 
-            {(group.members || []).map((item: any) => {
-              const memberId = item._id || item.userId;
-              const isMe = memberId === currentUser?._id;
-              const role = item.role || 'member';
+            {(group.members || []).map((item: any, idx: number) => {
+              const memberUser = item?.user && typeof item.user === 'object' ? item.user : item;
+              const userId = memberUser?._id || memberUser?.id || memberUser?.userId || item?._id;
+              const memberName = memberUser?.name || memberUser?.displayName || item?.name || item?.displayName || 'Unknown';
+              const isMe = Boolean(
+                currentUser?._id && userId && (userId === currentUser?._id || userId === currentUser?.id)
+              ) || Boolean(
+                currentUser?.handle && memberUser?.handle &&
+                String(memberUser.handle).replace(/^@+/, '').toLowerCase() === String(currentUser.handle).replace(/^@+/, '').toLowerCase()
+              );
+              const role = item.role || memberUser?.role || 'member';
+              const isOnline = item.isOnline ?? memberUser?.isOnline;
+              const rowKey = item._id ? `${item._id}-${idx}` : (userId || `member-${idx}`);
+
               return (
-                <View key={memberId} style={s.memberRow}>
-                  <View style={s.memberAvatar}>
-                    <Text style={s.memberAvatarText}>
-                      {(item.name || item.displayName || '?')[0].toUpperCase()}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.memberName}>{item.name || item.displayName || 'Unknown'}</Text>
-                    <View style={s.memberMeta}>
-                      <Text style={s.memberRole}>{role}</Text>
-                      {item.isOnline && <View style={s.onlineDot} />}
+                <View key={rowKey} style={s.memberRow}>
+                  <TouchableOpacity
+                    style={s.memberInfoTouchable}
+                    activeOpacity={0.7}
+                    onPress={() => navigateToProfile(memberUser)}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${memberName}'s profile`}
+                  >
+                    <View style={s.memberAvatar}>
+                      <Text style={s.memberAvatarText}>
+                        {(memberName || '?')[0].toUpperCase()}
+                      </Text>
                     </View>
-                  </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.memberName}>{memberName}</Text>
+                      <View style={s.memberMeta}>
+                        <Text style={s.memberRole}>{role}</Text>
+                        {isOnline && <View style={s.onlineDot} />}
+                      </View>
+                    </View>
+                  </TouchableOpacity>
                   {isMe && <Text style={s.youTag}>You</Text>}
                   {!isMe && isAdmin && (
                     <TouchableOpacity
                       onPress={() => handleRemoveMember(item)}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessible={true}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${memberName}`}
                     >
                       <Feather name="user-minus" size={18} color="#ef4444" />
                     </TouchableOpacity>
@@ -398,6 +425,9 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingVertical: 12,
     borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
+  },
+  memberInfoTouchable: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1,
   },
   memberAvatar: {
     width: 40, height: 40, borderRadius: 20,
