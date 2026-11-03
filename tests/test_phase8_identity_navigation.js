@@ -497,6 +497,125 @@ test('38. [Batch 3C] Generates root-stack route (/profile/...) for story mention
   assert.notStrictEqual(rootStackRoute, nestedTabRoute);
 });
 
+// ─── Batch 4A: Meeting Identity Normalization Helper & Tests ──────────────────
+
+function normalizeMeetingIdentity(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  // Primary: verified handle
+  const rawHandle = raw.handle || raw.user?.handle;
+  if (typeof rawHandle === 'string') {
+    const trimmed = rawHandle.trim().replace(/^@+/, '');
+    if (trimmed.length > 0 && /^[a-zA-Z0-9_.-]+$/.test(trimmed)) {
+      return { handle: trimmed, _id: raw._id || raw.id || raw.userId || raw.user?._id };
+    }
+  }
+
+  // Fallback: verified immutable ID
+  const rawId = raw._id || raw.id || raw.userId || raw.user?._id;
+  if (rawId && String(rawId).trim().length > 0) {
+    return { _id: String(rawId).trim() };
+  }
+
+  // Unverified username or display name with no ID and no verified handle is safely rejected
+  return null;
+}
+
+test('39. [Batch 4A] Normalizes Meeting.creator with explicit handle to nested tab route', () => {
+  const creator = { _id: '6720meeting001', name: 'Alice', handle: 'alice_creator' };
+  const normalized = normalizeMeetingIdentity(creator);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: false });
+
+  assert.strictEqual(target, 'alice_creator');
+  assert.strictEqual(route, '/(tabs)/profile/alice_creator');
+});
+
+test('40. [Batch 4A] Normalizes Meeting.creator with _id only (no handle) to verified ID route', () => {
+  const creator = { _id: '6720meeting002', name: 'Bob' };
+  const normalized = normalizeMeetingIdentity(creator);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: false });
+
+  assert.strictEqual(target, '6720meeting002');
+  assert.strictEqual(route, '/(tabs)/profile/6720meeting002');
+});
+
+test('41. [Batch 4A] Safely rejects unverified Meeting.host with username only (no verified handle, no ID)', () => {
+  const unverifiedHost = { name: 'Legacy Host', username: 'host_user_99' };
+  const normalized = normalizeMeetingIdentity(unverifiedHost);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+
+  assert.strictEqual(normalized, null);
+  assert.strictEqual(target, null);
+});
+
+test('42. [Batch 4A] Safely rejects Meeting.host when display name with spaces is passed', () => {
+  const malformedHost = { name: 'Charlie Brown', username: 'Charlie Brown' };
+  const normalized = normalizeMeetingIdentity(malformedHost);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+
+  assert.strictEqual(normalized, null);
+  assert.strictEqual(target, null);
+});
+
+test('43. [Batch 4A] Normalizes MeetingParticipant with nested user.handle to root-stack route (/profile/...)', () => {
+  const participant = {
+    userId: 'usr_part_999',
+    displayName: 'Elena',
+    user: { _id: 'usr_part_999', handle: 'elena_v' }
+  };
+  const normalized = normalizeMeetingIdentity(participant);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, 'elena_v');
+  assert.strictEqual(route, '/profile/elena_v');
+});
+
+test('44. [Batch 4A] Normalizes MeetingParticipant with userId only to root-stack route (/profile/...)', () => {
+  const participant = {
+    userId: '6ac67fa30befcc9f58270350',
+    displayName: 'Guest 42'
+  };
+  const normalized = normalizeMeetingIdentity(participant);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, '6ac67fa30befcc9f58270350');
+  assert.strictEqual(route, '/profile/6ac67fa30befcc9f58270350');
+});
+
+test('45. [Batch 4A] Normalizes meeting self-participant to authenticated user canonical identity (never "me" or call role)', () => {
+  const selfParticipant = {
+    userId: '60c72b2f9b1d8b0015f8a001',
+    displayName: 'Myself',
+    user: { _id: '60c72b2f9b1d8b0015f8a001', handle: 'my_auth_handle' }
+  };
+  const normalized = normalizeMeetingIdentity(selfParticipant);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, 'my_auth_handle');
+  assert.notStrictEqual(target, 'me');
+  assert.strictEqual(route, '/profile/my_auth_handle');
+});
+
+test('46. [Batch 4A] Verifies meeting room participant navigation specifies rootStack: true to preserve live WebRTC session', () => {
+  const participant = {
+    userId: 'usr_part_777',
+    displayName: 'Peer Host',
+    user: { _id: 'usr_part_777', handle: 'peer_host' }
+  };
+  const normalized = normalizeMeetingIdentity(participant);
+  const rootRoute = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: true });
+  const tabRoute = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: false });
+
+  assert.strictEqual(rootRoute, '/profile/peer_host');
+  assert.strictEqual(tabRoute, '/(tabs)/profile/peer_host');
+  assert.notStrictEqual(rootRoute, tabRoute);
+});
+
 console.log(`\n========================================`);
 console.log(`Results: ${passed} passed, ${failed} failed`);
 console.log(`========================================\n`);

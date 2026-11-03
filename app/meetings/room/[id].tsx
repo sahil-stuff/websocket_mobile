@@ -14,6 +14,8 @@ import { ENDPOINTS, getSocketServerUrl } from '../../../src/core/api/endpoints';
 import { RootState } from '../../../src/store';
 import Whiteboard from '../../../src/components/meetings/Whiteboard';
 import ModalWrapper from '../../../src/components/ui/ModalWrapper';
+import { useUserProfileNavigation } from '../../../src/hooks/useUserProfileNavigation';
+import { useTheme } from '../../../src/hooks/useTheme';
 import { useToast } from '../../../src/context/ToastContext';
 import { useAlert } from '../../../src/context/AlertContext';
 
@@ -200,9 +202,24 @@ function DraggableParticipantCard({
 export default function MeetingRoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { navigateToProfile } = useUserProfileNavigation();
+  const { isDark, colors } = useTheme();
   const authUser = useSelector((state: RootState) => state.auth.user);
   const { showSuccess, showError, showInfo } = useToast();
   const { showConfirm } = useAlert();
+
+  const handleNavigateToParticipantProfile = (p: MeetingParticipant) => {
+    // Dismiss modal first to ensure clean back-stack return to active meeting room
+    setShowParticipantsModal(false);
+
+    // Resolve user object: prefer nested user with handle, fallback to verified userId
+    const target = p.user?.handle
+      ? { handle: p.user.handle, _id: p.userId || p.user?._id }
+      : { _id: p.userId || p.user?._id, handle: p.user?.handle };
+
+    // Navigate to root stack above the WebRTC call room
+    navigateToProfile(target, { rootStack: true });
+  };
 
   // Pre-join Preview State
   const [hasJoined, setHasJoined] = useState(false);
@@ -1071,12 +1088,18 @@ export default function MeetingRoomScreen() {
           </View>
         )}
 
-        <ScrollView style={{ flex: 1 }}>
+        <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={true}>
           {participants.map((p, i) => {
             const avatar = resolveAvatar(p.avatarUrl || p.user?.avatar);
             return (
               <View key={p.userId || i} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+                  onPress={() => handleNavigateToParticipantProfile(p)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${p.displayName || 'user'}'s profile`}
+                  activeOpacity={0.7}
+                >
                   {avatar && p.showAvatar !== false ? (
                     <Image source={{ uri: avatar }} style={{ width: 40, height: 40, borderRadius: 20, marginRight: 12 }} />
                   ) : (
@@ -1085,12 +1108,12 @@ export default function MeetingRoomScreen() {
                     </View>
                   )}
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
+                    <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
                       {p.displayName || 'User'} {p.userId === authUser?._id ? '(You)' : ''}
                     </Text>
-                    <Text style={{ color: '#94a3b8', fontSize: 12 }}>{p.role || 'Participant'}</Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>{p.role || 'Participant'}</Text>
                   </View>
-                </View>
+                </TouchableOpacity>
 
                 {/* Participant Host Action Buttons */}
                 {isHost && p.userId !== authUser?._id && (

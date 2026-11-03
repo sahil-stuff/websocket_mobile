@@ -12,6 +12,8 @@ import { useTheme } from '../../../src/hooks/useTheme';
 import { useToast } from '../../../src/context/ToastContext';
 import { useAlert } from '../../../src/context/AlertContext';
 import { ModalWrapper } from '../../../src/components/ui/ModalWrapper';
+import { MeetingSkeleton } from '../../../src/components/ui/MeetingSkeleton';
+import { useUserProfileNavigation } from '../../../src/hooks/useUserProfileNavigation';
 
 interface Meeting {
   _id: string;
@@ -30,6 +32,7 @@ interface Meeting {
 
 export default function MeetingsLandingScreen() {
   const router = useRouter();
+  const { navigateToProfile, resolveTarget } = useUserProfileNavigation();
   const { isDark, colors } = useTheme();
   const { showSuccess, showError, showInfo } = useToast();
   const { showAlert, showConfirm, showPrompt } = useAlert();
@@ -205,6 +208,11 @@ export default function MeetingsLandingScreen() {
     const host = meeting.creator?.name || meeting.creator?.username || meeting.host?.name || meeting.host?.username || 'Host';
     const participantCount = meeting.participants?.length || 0;
     const startDate = new Date(meeting.startTime || meeting.schedule?.startTime || Date.now());
+    const hostTarget = meeting.creator?.handle
+      ? { handle: meeting.creator.handle, _id: meeting.creator?._id }
+      : (meeting.creator?._id ? { _id: meeting.creator._id } : null);
+    const canNavigateHost = Boolean(resolveTarget(hostTarget));
+
     return (
       <View key={meeting._id || i} style={[s.meetingCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
         <View style={s.meetingCardTop}>
@@ -219,7 +227,21 @@ export default function MeetingsLandingScreen() {
                 <Text style={[s.badgeText, { color: badge.color }]}>{badge.label}</Text>
               </View>
             </View>
-            <Text style={[s.meetingMeta, { color: colors.textSecondary }]}>by {host}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              <Text style={[s.meetingMeta, { color: colors.textSecondary }]}>by</Text>
+              {canNavigateHost ? (
+                <TouchableOpacity
+                  onPress={() => navigateToProfile(hostTarget, { rootStack: false })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${host}'s profile`}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <Text style={[s.meetingMeta, { color: '#3b82f6', fontWeight: '600' }]}>{host}</Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={[s.meetingMeta, { color: colors.textSecondary }]}>{host}</Text>
+              )}
+            </View>
             <Text style={[s.meetingTime, { color: colors.textMuted }]}>
               {startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {participantCount} participants
             </Text>
@@ -254,9 +276,7 @@ export default function MeetingsLandingScreen() {
       </View>
 
       {loading ? (
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#3b82f6" />
-        </View>
+        <MeetingSkeleton />
       ) : (
         <ScrollView contentContainerStyle={s.content}>
           {/* Join by Code */}
