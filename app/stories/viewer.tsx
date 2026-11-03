@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Animated, TextInput } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { MaterialIcons } from '@expo/vector-icons';
 import { axiosClient } from '../../src/core/api/axiosClient';
@@ -10,14 +10,60 @@ import { useAlert } from '../../src/context/AlertContext';
 import { useToast } from '../../src/context/ToastContext';
 import LocationTag from '../../src/components/stories/LocationTag';
 import StoryViewersModal from '../../src/components/stories/StoryViewersModal';
+import { useUserProfileNavigation } from '../../src/hooks/useUserProfileNavigation';
 
 const { width, height } = Dimensions.get('window');
 const STORY_DURATION = 5000;
 
 import { getMediaUrl } from '../../src/utils/mediaUtils';
 
+/**
+ * Normalizes a story mention overlay item into a valid UserIdentityTarget.
+ * Prioritizes nested user, handle, userId, or handle extracted from item.content.
+ * Explicitly rejects canvas/overlay document IDs (e.g. starting with "mention_")
+ * so they are never mistakenly used as user IDs.
+ */
+export const normalizeStoryMentionUser = (item: any) => {
+  if (!item) return null;
+
+  // 1. If explicit nested user object exists, use it
+  if (item.user && typeof item.user === 'object') {
+    return item.user;
+  }
+
+  // 2. Extract handle from item.handle or parse from item.content ("@username" -> "username")
+  let handle: string | undefined;
+  if (typeof item.handle === 'string' && item.handle.trim().length > 0) {
+    handle = item.handle.trim().replace(/^@+/, '');
+  } else if (typeof item.content === 'string') {
+    const trimmed = item.content.trim().replace(/^@+/, '');
+    if (trimmed.length > 0) {
+      handle = trimmed;
+    }
+  }
+
+  // 3. Extract userId, but NEVER use canvas/overlay item IDs (e.g. mention_1730...)
+  let userId: string | undefined;
+  const rawUserId = item.userId || item._id;
+  if (rawUserId && typeof rawUserId === 'string' && !rawUserId.startsWith('mention_')) {
+    userId = rawUserId;
+  }
+
+  if (!handle && !userId) {
+    return null;
+  }
+
+  return {
+    handle,
+    _id: userId,
+    userId,
+    name: handle || item.name || 'User',
+  };
+};
+
 export default function StoryViewerScreen() {
   const router = useRouter();
+  const { navigateToProfile } = useUserProfileNavigation();
   const { initialUserId } = useLocalSearchParams();
   const authUser = useSelector((state: any) => state.auth.user);
   const { showConfirm } = useAlert();
@@ -34,6 +80,7 @@ export default function StoryViewerScreen() {
 
   const progressAnim = useRef(new Animated.Value(0)).current;
   const isPausedRef = useRef(false);
+  const isNavigatedToProfileRef = useRef(false);
 
   useEffect(() => {
     loadStories();
@@ -204,6 +251,41 @@ export default function StoryViewerScreen() {
     });
   };
 
+  useFocusEffect(
+    useCallback(() => {
+      if (isNavigatedToProfileRef.current) {
+        isNavigatedToProfileRef.current = false;
+        isPausedRef.current = false;
+        handlePressOut();
+      }
+    }, [currentGroupIndex, currentStoryIndex, storyGroups, loading])
+  );
+
+  const handleAuthorPress = () => {
+    const authorUser = storyGroups[currentGroupIndex]?.user;
+    if (!authorUser) return;
+    isPausedRef.current = true;
+    progressAnim.stopAnimation();
+    isNavigatedToProfileRef.current = true;
+    navigateToProfile(authorUser, { rootStack: true });
+  };
+
+  const handleMentionPress = (item: any) => {
+    const targetUser = normalizeStoryMentionUser(item);
+    if (!targetUser) return;
+
+    isPausedRef.current = true;
+    progressAnim.stopAnimation();
+    isNavigatedToProfileRef.current = true;
+
+    const didNavigate = navigateToProfile(targetUser, { rootStack: true });
+    if (!didNavigate) {
+      isNavigatedToProfileRef.current = false;
+      isPausedRef.current = false;
+      handlePressOut();
+    }
+  };
+
   const handleDeleteStory = async () => {
     const group = storyGroups[currentGroupIndex];
     const story = group?.stories[currentStoryIndex];
@@ -351,11 +433,8 @@ export default function StoryViewerScreen() {
             );
           }
           if (item.type === 'mention') {
-            return (
-              <View key={item.id || idx} style={{ position: 'absolute', left: item.x ?? 100, top: item.y ?? 200, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: '#60a5fa' }}>
-                <Text style={{ color: '#60a5fa', fontSize: 16, fontWeight: 'bold' }}>{item.content}</Text>
-              </View>
-            );
+            // Rendered in interactiveOverlaysLayer above tapZones
+            return null;
           }
           if (item.type === 'text') {
             return (
@@ -395,6 +474,42 @@ export default function StoryViewerScreen() {
         />
       </View>
 
+      {/* Interactive Overlays Layer (Mentions) - Elevated above tapZones */}
+      <View style={[StyleSheet.absoluteFill, s.interactiveOverlaysLayer]} pointerEvents="box-none">
+        {overlayList.map((item: any, idx: number) => {
+          if (item.type !== 'mention') return null;
+          const targetUser = normalizeStoryMentionUser(item);
+          const mentionHandle = targetUser?.handle || (typeof item.content === 'string' ? item.content.replace(/^@+/, '') : 'user');
+          const cleanDisplayContent = typeof item.content === 'string' && item.content.length > 0
+            ? (item.content.startsWith('@') ? item.content : `@${item.content}`)
+            : `@${mentionHandle}`;
+
+          return (
+            <TouchableOpacity
+              key={item.id || `mention-${idx}`}
+              style={[
+                s.mentionBadge,
+                {
+                  left: item.x ?? 100,
+                  top: item.y ?? 200,
+                  transform: [{ scale: item.scale || 1 }, { rotate: `${item.rotation || 0}deg` }],
+                }
+              ]}
+              activeOpacity={0.7}
+              onPress={() => handleMentionPress(item)}
+              onPressIn={handlePressIn}
+              onPressOut={handlePressOut}
+              accessible={true}
+              accessibilityRole="button"
+              accessibilityLabel={`View @${mentionHandle}'s profile`}
+              accessibilityHint="Navigates to mentioned user's profile"
+            >
+              <Text style={s.mentionBadgeText}>{cleanDisplayContent}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       {/* Header Overlay */}
       <View style={s.headerOverlay}>
         {/* Progress Bars */}
@@ -420,7 +535,15 @@ export default function StoryViewerScreen() {
 
         {/* User Info & Close */}
         <View style={s.userInfoRow}>
-          <View style={s.userInfoLeft}>
+          <TouchableOpacity
+            style={s.userInfoLeft}
+            activeOpacity={0.7}
+            onPress={handleAuthorPress}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${currentGroup?.user?.name || 'author'}'s profile`}
+            accessibilityHint="Navigates to author profile"
+          >
             <View style={[s.avatar, { overflow: 'hidden' }]}>
               {currentGroup.user.avatar ? (
                 <Image source={{ uri: getMediaUrl(currentGroup.user.avatar) }} style={{ width: '100%', height: '100%' }} />
@@ -432,7 +555,7 @@ export default function StoryViewerScreen() {
               <Text style={s.userName}>{currentGroup.user.name}</Text>
               <Text style={s.timeAgo}>{timeAgo(currentStory.createdAt)}</Text>
             </View>
-          </View>
+          </TouchableOpacity>
           <View style={s.headerActions}>
             {isOwn && (
               <TouchableOpacity style={s.actionBtn} onPress={handleDeleteStory}>
@@ -506,6 +629,12 @@ export default function StoryViewerScreen() {
           isPausedRef.current = false;
           handlePressOut();
         }}
+        onNavigate={() => {
+          setShowViewersModal(false);
+          isPausedRef.current = true;
+          progressAnim.stopAnimation();
+          isNavigatedToProfileRef.current = true;
+        }}
       />
 
     </View>
@@ -546,4 +675,21 @@ const s = StyleSheet.create({
   viewsText: { color: '#fff', fontWeight: 'bold' },
   replyRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   replyInput: { flex: 1, height: 48, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', paddingHorizontal: 20, color: '#fff', fontSize: 16 },
+  interactiveOverlaysLayer: {
+    zIndex: 15,
+  },
+  mentionBadge: {
+    position: 'absolute',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#60a5fa',
+  },
+  mentionBadgeText: {
+    color: '#60a5fa',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
 });

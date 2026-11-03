@@ -349,6 +349,154 @@ test('32. [Batch 3B Fix] Normalizes nested GroupMember self-member payload and r
   assert.strictEqual(path, '/(tabs)/profile/my_auth_handle');
 });
 
+// Helper representing the Batch 3C story mention normalization
+function normalizeStoryMentionUser(item) {
+  if (!item) return null;
+
+  if (item.user && typeof item.user === 'object') {
+    return item.user;
+  }
+
+  let handle;
+  if (typeof item.handle === 'string' && item.handle.trim().length > 0) {
+    handle = item.handle.trim().replace(/^@+/, '');
+  } else if (typeof item.content === 'string') {
+    const trimmed = item.content.trim().replace(/^@+/, '');
+    if (trimmed.length > 0) {
+      handle = trimmed;
+    }
+  }
+
+  let userId;
+  const rawUserId = item.userId || item._id;
+  if (rawUserId && typeof rawUserId === 'string' && !rawUserId.startsWith('mention_')) {
+    userId = rawUserId;
+  }
+
+  if (!handle && !userId) {
+    return null;
+  }
+
+  return {
+    handle,
+    _id: userId,
+    userId,
+    name: handle || item.name || 'User',
+  };
+}
+
+// Phase 8 Batch 3C specific tests (Story mention overlays)
+test('33. [Batch 3C] Normalizes story mention with canvas ID and @handle, avoiding canvas element ID', () => {
+  const mentionOverlay = {
+    id: 'mention_1730184400000_123',
+    type: 'mention',
+    content: '@alice',
+    x: 100,
+    y: 200
+  };
+  const normalizedUser = normalizeStoryMentionUser(mentionOverlay);
+  const target = resolveProfileRouteTarget(normalizedUser, mockAuthUser);
+  const path = resolveProfileRoutePath(normalizedUser, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, 'alice');
+  assert.notStrictEqual(target, 'mention_1730184400000_123');
+  assert.strictEqual(path, '/profile/alice');
+});
+
+test('34. [Batch 3C] Normalizes story mention with handle without @ symbol', () => {
+  const mentionOverlay = {
+    id: 'mention_1730184400000_456',
+    type: 'mention',
+    content: 'bob',
+    x: 120,
+    y: 250
+  };
+  const normalizedUser = normalizeStoryMentionUser(mentionOverlay);
+  const target = resolveProfileRouteTarget(normalizedUser, mockAuthUser);
+  const path = resolveProfileRoutePath(normalizedUser, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, 'bob');
+  assert.strictEqual(path, '/profile/bob');
+});
+
+test('35. [Batch 3C] Normalizes story mention with explicit userId and nested user object', () => {
+  const richMentionOverlay = {
+    id: 'mention_1730184400000_789',
+    type: 'mention',
+    content: '@carol',
+    userId: '6ac67fa30befcc9f58270350',
+    user: {
+      _id: '6ac67fa30befcc9f58270350',
+      handle: 'carol',
+      name: 'Carol Danvers'
+    }
+  };
+  const normalizedRich = normalizeStoryMentionUser(richMentionOverlay);
+  const targetRich = resolveProfileRouteTarget(normalizedRich, mockAuthUser);
+  const pathRich = resolveProfileRoutePath(normalizedRich, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(targetRich, 'carol');
+  assert.strictEqual(pathRich, '/profile/carol');
+
+  // Id-only mention (without handle)
+  const idOnlyMention = {
+    id: 'mention_1730184400000_790',
+    type: 'mention',
+    userId: '6ac67fa30befcc9f58270350'
+  };
+  const normalizedIdOnly = normalizeStoryMentionUser(idOnlyMention);
+  const targetIdOnly = resolveProfileRouteTarget(normalizedIdOnly, mockAuthUser);
+  const pathIdOnly = resolveProfileRoutePath(normalizedIdOnly, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(targetIdOnly, '6ac67fa30befcc9f58270350');
+  assert.strictEqual(pathIdOnly, '/profile/6ac67fa30befcc9f58270350');
+});
+
+test('36. [Batch 3C] Resolves self-mention to authenticated user canonical identity (never "me" or canvas ID)', () => {
+  const selfMentionOverlay = {
+    id: 'mention_self_999',
+    type: 'mention',
+    content: '@my_auth_handle'
+  };
+  const normalizedSelf = normalizeStoryMentionUser(selfMentionOverlay);
+  const target = resolveProfileRouteTarget(normalizedSelf, mockAuthUser);
+  const path = resolveProfileRoutePath(normalizedSelf, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, 'my_auth_handle');
+  assert.notStrictEqual(target, 'me');
+  assert.notStrictEqual(target, 'mention_self_999');
+  assert.strictEqual(path, '/profile/my_auth_handle');
+});
+
+test('37. [Batch 3C] Safely handles malformed, empty, or whitespace-only story mentions without throwing', () => {
+  const emptyMention = { id: 'mention_err_1', type: 'mention', content: '' };
+  const atOnlyMention = { id: 'mention_err_2', type: 'mention', content: '@' };
+  const whitespaceMention = { id: 'mention_err_3', type: 'mention', content: '   ' };
+  const missingContentMention = { id: 'mention_err_4', type: 'mention' };
+  const nullItem = null;
+
+  assert.strictEqual(resolveProfileRouteTarget(normalizeStoryMentionUser(emptyMention), mockAuthUser), null);
+  assert.strictEqual(resolveProfileRouteTarget(normalizeStoryMentionUser(atOnlyMention), mockAuthUser), null);
+  assert.strictEqual(resolveProfileRouteTarget(normalizeStoryMentionUser(whitespaceMention), mockAuthUser), null);
+  assert.strictEqual(resolveProfileRouteTarget(normalizeStoryMentionUser(missingContentMention), mockAuthUser), null);
+  assert.strictEqual(resolveProfileRouteTarget(normalizeStoryMentionUser(nullItem), mockAuthUser), null);
+});
+
+test('38. [Batch 3C] Generates root-stack route (/profile/...) for story mentions instead of nested tabs', () => {
+  const mentionOverlay = {
+    id: 'mention_1730184400000_888',
+    type: 'mention',
+    content: '@dan'
+  };
+  const normalizedUser = normalizeStoryMentionUser(mentionOverlay);
+  const rootStackRoute = resolveProfileRoutePath(normalizedUser, mockAuthUser, { rootStack: true });
+  const nestedTabRoute = resolveProfileRoutePath(normalizedUser, mockAuthUser, { rootStack: false });
+
+  assert.strictEqual(rootStackRoute, '/profile/dan');
+  assert.strictEqual(nestedTabRoute, '/(tabs)/profile/dan');
+  assert.notStrictEqual(rootStackRoute, nestedTabRoute);
+});
+
 console.log(`\n========================================`);
 console.log(`Results: ${passed} passed, ${failed} failed`);
 console.log(`========================================\n`);

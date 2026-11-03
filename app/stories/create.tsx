@@ -223,10 +223,22 @@ export default function CreateStoryScreen() {
   };
 
   const addMention = (user: any) => {
+    const rawHandle = user?.handle || user?.username || '';
+    const cleanHandle = String(rawHandle).trim().replace(/^@+/, '');
+    const userId = user?._id || user?.id || user?.userId;
+
     setOverlays(prev => [...prev, {
       id: `mention_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
       type: 'mention',
-      content: `@${user.handle || user.username}`,
+      content: `@${cleanHandle}`,
+      handle: cleanHandle || undefined,
+      userId: userId || undefined,
+      user: {
+        _id: userId,
+        handle: cleanHandle,
+        name: user?.name || user?.username || cleanHandle,
+        avatar: user?.profilePicture || user?.avatar,
+      },
       x: width / 2 - 60,
       y: height / 2 - 20,
       scale: 1,
