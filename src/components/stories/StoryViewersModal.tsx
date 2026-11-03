@@ -1,22 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { ModalWrapper } from '../ui/ModalWrapper';
 import { useTheme } from '../../hooks/useTheme';
 import { axiosClient } from '../../core/api/axiosClient';
 import { ENDPOINTS } from '../../core/api/endpoints';
 import { getMediaUrl } from '../../utils/mediaUtils';
+import { useUserProfileNavigation } from '../../hooks/useUserProfileNavigation';
 
 interface StoryViewersModalProps {
   visible: boolean;
   storyId: string | null;
   onClose: () => void;
+  onNavigate?: () => void;
 }
 
-export default function StoryViewersModal({ visible, storyId, onClose }: StoryViewersModalProps) {
-  const router = useRouter();
+export default function StoryViewersModal({ visible, storyId, onClose, onNavigate }: StoryViewersModalProps) {
   const { colors, isDark } = useTheme();
+  const { navigateToProfile } = useUserProfileNavigation();
   const [loading, setLoading] = useState<boolean>(true);
   const [viewers, setViewers] = useState<any[]>([]);
   const [viewsCount, setViewsCount] = useState<number>(0);
@@ -56,6 +57,18 @@ export default function StoryViewersModal({ visible, storyId, onClose }: StoryVi
     return `${Math.floor(hrs / 24)}d ago`;
   };
 
+  const handleNavigateToUser = (userObj: any) => {
+    if (!userObj) return;
+    if (onNavigate) {
+      onNavigate();
+    } else {
+      onClose();
+    }
+    setTimeout(() => {
+      navigateToProfile(userObj, { rootStack: true });
+    }, 50);
+  };
+
   return (
     <ModalWrapper
       visible={visible}
@@ -91,10 +104,11 @@ export default function StoryViewersModal({ visible, storyId, onClose }: StoryVi
                 <View style={[s.viewerRow, { backgroundColor: colors.subCardBg }]}>
                   <TouchableOpacity
                     style={s.userLeft}
-                    onPress={() => {
-                      onClose();
-                      if (u._id) router.push(`/(tabs)/profile/${u._id}` as any);
-                    }}
+                    onPress={() => handleNavigateToUser(u)}
+                    activeOpacity={0.7}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${u.name || u.handle || 'user'}'s profile`}
                   >
                     <View style={s.avatar}>
                       {avatarUrl ? (
@@ -113,10 +127,11 @@ export default function StoryViewersModal({ visible, storyId, onClose }: StoryVi
 
                   <TouchableOpacity
                     style={[s.profileBtn, { backgroundColor: 'rgba(59, 130, 246, 0.12)' }]}
-                    onPress={() => {
-                      onClose();
-                      if (u._id) router.push(`/(tabs)/profile/${u._id}` as any);
-                    }}
+                    onPress={() => handleNavigateToUser(u)}
+                    activeOpacity={0.7}
+                    accessible={true}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View profile for ${u.name || u.handle || 'user'}`}
                   >
                     <Text style={s.profileBtnText}>Profile</Text>
                   </TouchableOpacity>
