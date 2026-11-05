@@ -616,6 +616,247 @@ test('46. [Batch 4A] Verifies meeting room participant navigation specifies root
   assert.notStrictEqual(rootRoute, tabRoute);
 });
 
+// ─── Batch 4B: Event Identity Normalization Helper & Tests ────────────────────
+
+function normalizeEventIdentity(raw, options = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  // Strict: Anonymous attendees explicitly rejected
+  if (raw.anonymous === true || raw.isAnonymous === true) {
+    return null;
+  }
+  if (typeof raw.displayName === 'string' && raw.displayName.trim().toLowerCase() === 'anonymous') {
+    return null;
+  }
+  if (typeof raw.name === 'string' && raw.name.trim().toLowerCase() === 'anonymous') {
+    return null;
+  }
+
+  const isHost = options.isHost === true || raw.isHost === true;
+
+  // Primary: verified handle
+  const rawHandle = raw.user?.handle || raw.handle;
+  if (typeof rawHandle === 'string') {
+    const trimmed = rawHandle.trim().replace(/^@+/, '');
+    if (trimmed.length > 0 && /^[a-zA-Z0-9_.-]+$/.test(trimmed)) {
+      // Prioritize user document _id / userId; only allow host _id for verified host objects
+      const verifiedUserId = raw.user?._id || raw.userId || (isHost ? (raw._id || raw.id) : undefined);
+      return {
+        handle: trimmed,
+        ...(verifiedUserId && /^[a-fA-F0-9]{24}$/.test(String(verifiedUserId)) ? { _id: String(verifiedUserId) } : {})
+      };
+    }
+  }
+
+  // Fallback: verified immutable user ID (strict 24-char hex ObjectId)
+  // For RSVP/attendee objects, resolve identity EXCLUSIVELY from user._id or userId.
+  // NEVER use raw._id or raw.id as user identity for RSVP records!
+  const rawId = raw.user?._id || raw.userId || (isHost ? (raw._id || raw.id) : undefined);
+  if (rawId && typeof rawId === 'string') {
+    const idStr = rawId.trim();
+    if (/^[a-fA-F0-9]{24}$/.test(idStr)) {
+      return { _id: idStr };
+    }
+  }
+
+  return null;
+}
+
+test('47. [Batch 4B] Event creator with canonical handle', () => {
+  const creator = { _id: '6720event001a1b2c3d4e5f6', name: 'Tech Club', handle: 'tech_club' };
+  const normalized = normalizeEventIdentity(creator);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, 'tech_club');
+  assert.strictEqual(route, '/profile/tech_club');
+});
+
+test('48. [Batch 4B] Location event host with _id fallback', () => {
+  const host = { _id: '6720ea1b2c3d4e5f60000002', name: 'Community Org' };
+  const normalized = normalizeEventIdentity(host, { isHost: true });
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, '6720ea1b2c3d4e5f60000002');
+  assert.strictEqual(route, '/profile/6720ea1b2c3d4e5f60000002');
+
+  // Verify non-hex, arbitrary, or unverified IDs/hostnames are rejected
+  const nonHexHost = { _id: 'invalid_non_hex_id', name: 'Bad Host' };
+  assert.strictEqual(normalizeEventIdentity(nonHexHost, { isHost: true }), null);
+
+  const unverifiedHost = { name: 'Local Meetup Host', displayName: 'Local Meetup Host', username: 'unverified_host' };
+  assert.strictEqual(normalizeEventIdentity(unverifiedHost, { isHost: true }), null);
+  assert.strictEqual(resolveProfileRouteTarget(normalizeEventIdentity(unverifiedHost, { isHost: true }), mockAuthUser), null);
+});
+
+test('49. [Batch 4B] Attendee with nested user identity', () => {
+  // raw._id is the EventRSVP record document ID, while user._id is the User document ID
+  const attendee = {
+    _id: 'rsvp_record_doc_88888888888888888888',
+    userId: '6ac67fa30befcc9f58270350',
+    displayName: 'L3 User2',
+    user: { _id: '6ac67fa30befcc9f58270350', handle: 'l3user2', name: 'L3 User2' }
+  };
+  const normalized = normalizeEventIdentity(attendee);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, 'l3user2');
+  assert.notStrictEqual(target, 'rsvp_record_doc_88888888888888888888');
+  assert.strictEqual(route, '/profile/l3user2');
+});
+
+test('50. [Batch 4B] Self-attendee resolves to authenticated canonical identity', () => {
+  const selfAttendee = {
+    _id: 'rsvp_record_doc_self_1111111111',
+    userId: '60c72b2f9b1d8b0015f8a001',
+    displayName: 'Myself',
+    user: { _id: '60c72b2f9b1d8b0015f8a001', handle: 'my_auth_handle' }
+  };
+  const normalized = normalizeEventIdentity(selfAttendee);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(target, 'my_auth_handle');
+  assert.notStrictEqual(target, 'me');
+  assert.notStrictEqual(target, 'rsvp_record_doc_self_1111111111');
+  assert.strictEqual(route, '/profile/my_auth_handle');
+
+  const selfAttendeeByIdOnly = {
+    userId: '60c72b2f9b1d8b0015f8a001',
+    displayName: 'You'
+  };
+  const normalizedById = normalizeEventIdentity(selfAttendeeByIdOnly);
+  const targetById = resolveProfileRouteTarget(normalizedById, mockAuthUser);
+  const routeById = resolveProfileRoutePath(normalizedById, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(targetById, 'my_auth_handle');
+  assert.notStrictEqual(targetById, 'me');
+  assert.strictEqual(routeById, '/profile/my_auth_handle');
+});
+
+test('51. [Batch 4B] Anonymous attendee cannot generate an invalid profile route', () => {
+  const anon1 = { _id: 'rsvp_anon_1', userId: 'anon_1', displayName: 'Anonymous', anonymous: true, user: { handle: 'anon_user' } };
+  const anon2 = { _id: 'rsvp_anon_2', displayName: 'Anonymous' };
+  const anon3 = { _id: 'rsvp_anon_3', isAnonymous: true, userId: 'anon_3' };
+  const anon4 = { _id: 'rsvp_anon_4', name: 'Anonymous Attendee', anonymous: true };
+
+  assert.strictEqual(normalizeEventIdentity(anon1), null);
+  assert.strictEqual(normalizeEventIdentity(anon2), null);
+  assert.strictEqual(normalizeEventIdentity(anon3), null);
+  assert.strictEqual(normalizeEventIdentity(anon4), null);
+
+  assert.strictEqual(resolveProfileRouteTarget(normalizeEventIdentity(anon1), mockAuthUser), null);
+  assert.strictEqual(resolveProfileRouteTarget(normalizeEventIdentity(anon2), mockAuthUser), null);
+  assert.strictEqual(resolveProfileRouteTarget(normalizeEventIdentity(anon3), mockAuthUser), null);
+  assert.strictEqual(resolveProfileRouteTarget(normalizeEventIdentity(anon4), mockAuthUser), null);
+});
+
+test("52. [Batch 4B Regression] Unrelated attendee with displayName 'You' is not treated as authenticated user", () => {
+  const unrelatedAttendee = {
+    _id: 'rsvp_record_unrelated_123',
+    userId: '6ac67fa30befcc9f58270350',
+    displayName: 'You',
+    user: { _id: '6ac67fa30befcc9f58270350', handle: 'unrelated_user', name: 'You' }
+  };
+  const normalized = normalizeEventIdentity(unrelatedAttendee);
+  const target = resolveProfileRouteTarget(normalized, mockAuthUser);
+  const route = resolveProfileRoutePath(normalized, mockAuthUser, { rootStack: true });
+
+  // Must resolve to the attendee's actual canonical handle, NOT authUser canonical identity
+  assert.strictEqual(target, 'unrelated_user');
+  assert.notStrictEqual(target, mockAuthUser.handle);
+  assert.notStrictEqual(target, 'me');
+  assert.strictEqual(route, '/profile/unrelated_user');
+
+  // Also verify when handle is absent and only unmatching _id exists with displayName 'You'
+  const unrelatedById = {
+    userId: '6ac67fa30befcc9f58270350',
+    displayName: 'You'
+  };
+  const normalizedById = normalizeEventIdentity(unrelatedById);
+  const targetById = resolveProfileRouteTarget(normalizedById, mockAuthUser);
+  const routeById = resolveProfileRoutePath(normalizedById, mockAuthUser, { rootStack: true });
+
+  assert.strictEqual(targetById, '6ac67fa30befcc9f58270350');
+  assert.notStrictEqual(targetById, mockAuthUser.handle);
+  assert.notStrictEqual(targetById, mockAuthUser._id);
+  assert.notStrictEqual(targetById, 'me');
+  assert.strictEqual(routeById, '/profile/6ac67fa30befcc9f58270350');
+});
+
+test('53. [Batch 4B Regression] Attendee RSVP record _id is never treated as a user ID', () => {
+  // Attendee with valid 24-char hex RSVP document _id, but no nested user, no handle, and no userId
+  const rsvpDocOnlyAttendee = {
+    _id: '6720ea1b2c3d4e5f60000099',
+    displayName: 'Regular Attendee'
+  };
+
+  // Expected result: normalizeEventIdentity() returns null
+  const normalizedRsvpOnly = normalizeEventIdentity(rsvpDocOnlyAttendee);
+  assert.strictEqual(normalizedRsvpOnly, null);
+
+  // No profile route can be generated from the RSVP record ID
+  const targetRsvpOnly = resolveProfileRouteTarget(normalizedRsvpOnly, mockAuthUser);
+  const routeRsvpOnly = resolveProfileRoutePath(normalizedRsvpOnly, mockAuthUser, { rootStack: true });
+  assert.strictEqual(targetRsvpOnly, null);
+  assert.strictEqual(routeRsvpOnly, null);
+
+  // Legitimate nested user._id continues to work
+  const attendeeWithNestedUserId = {
+    _id: '6720ea1b2c3d4e5f60000099',
+    displayName: 'Regular Attendee',
+    user: { _id: '6720ea1b2c3d4e5f60000055' }
+  };
+  const normalizedNestedId = normalizeEventIdentity(attendeeWithNestedUserId);
+  assert.strictEqual(resolveProfileRouteTarget(normalizedNestedId, mockAuthUser), '6720ea1b2c3d4e5f60000055');
+  assert.strictEqual(resolveProfileRoutePath(normalizedNestedId, mockAuthUser, { rootStack: true }), '/profile/6720ea1b2c3d4e5f60000055');
+
+  // Legitimate user.handle continues to work
+  const attendeeWithHandle = {
+    _id: '6720ea1b2c3d4e5f60000099',
+    displayName: 'Regular Attendee',
+    user: { _id: '6720ea1b2c3d4e5f60000055', handle: 'valid_attendee' }
+  };
+  const normalizedHandle = normalizeEventIdentity(attendeeWithHandle);
+  assert.strictEqual(resolveProfileRouteTarget(normalizedHandle, mockAuthUser), 'valid_attendee');
+  assert.strictEqual(resolveProfileRoutePath(normalizedHandle, mockAuthUser, { rootStack: true }), '/profile/valid_attendee');
+
+  // Legitimate userId property continues to work
+  const attendeeWithUserId = {
+    _id: '6720ea1b2c3d4e5f60000099',
+    userId: '6720ea1b2c3d4e5f60000077',
+    displayName: 'Regular Attendee'
+  };
+  const normalizedUserId = normalizeEventIdentity(attendeeWithUserId);
+  assert.strictEqual(resolveProfileRouteTarget(normalizedUserId, mockAuthUser), '6720ea1b2c3d4e5f60000077');
+  assert.strictEqual(resolveProfileRoutePath(normalizedUserId, mockAuthUser, { rootStack: true }), '/profile/6720ea1b2c3d4e5f60000077');
+});
+
+test('54. [Batch 4B Regression] Production check: app/events/[id].tsx attendee resolver never uses att._id as user ID', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const eventDetailSource = fs.readFileSync(path.resolve(__dirname, '../app/events/[id].tsx'), 'utf-8');
+
+  // Verify resolveAttendeeIdentity exists
+  assert.ok(eventDetailSource.includes('const resolveAttendeeIdentity = (att: any) =>'));
+
+  // Extract resolveAttendeeIdentity body
+  const fnMatch = eventDetailSource.match(/const resolveAttendeeIdentity = \([\s\S]*?^  \};/m);
+  assert.ok(fnMatch, 'resolveAttendeeIdentity function should be present in app/events/[id].tsx');
+  const fnBody = fnMatch[0];
+
+  // Must not reference att._id or att.id for user ID resolution
+  assert.ok(!fnBody.includes('candidateId = att._id'), 'resolveAttendeeIdentity must not assign att._id to candidateId');
+  assert.ok(!fnBody.includes('userId = att._id'), 'resolveAttendeeIdentity must not assign att._id to userId');
+  assert.ok(!fnBody.includes('userId = att.id'), 'resolveAttendeeIdentity must not assign att.id to userId');
+  assert.ok(!fnBody.includes('candidateId = att.id'), 'resolveAttendeeIdentity must not assign att.id to candidateId');
+
+  // Must resolve user ID exclusively from att.user?._id or att.userId
+  assert.ok(fnBody.includes('att.user?._id || att.userId'), 'resolveAttendeeIdentity must resolve user ID exclusively from att.user?._id or att.userId');
+});
+
 console.log(`\n========================================`);
 console.log(`Results: ${passed} passed, ${failed} failed`);
 console.log(`========================================\n`);
@@ -625,3 +866,4 @@ if (failed > 0) {
 } else {
   process.exit(0);
 }
+

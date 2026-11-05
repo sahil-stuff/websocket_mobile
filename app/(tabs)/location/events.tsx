@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, FlatList, Switch, ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, FlatList, Switch, ActivityIndicator, Alert, ScrollView, StyleSheet, Modal } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { eventsApi } from '../../../src/services/locationApi';
 import { useToast } from '../../../src/context/ToastContext';
+import { useUserProfileNavigation } from '../../../src/hooks/useUserProfileNavigation';
 
 const CATEGORIES = [
   { id: 'all', label: 'All', icon: '🌟' },
@@ -21,7 +22,10 @@ export default function EventsSubServiceScreen() {
   const [anonymousRsvp, setAnonymousRsvp] = useState(false);
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
+
   const router = useRouter();
+  const { navigateToProfile, resolveTarget } = useUserProfileNavigation();
   const { showSuccess, showError } = useToast();
 
   useEffect(() => {
@@ -104,28 +108,35 @@ export default function EventsSubServiceScreen() {
           renderItem={({ item }) => (
             <View style={styles.card}>
               <LinearGradient colors={['rgba(13, 89, 242, 0.2)', 'transparent']} style={styles.cardGradient} />
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              
-              <View style={styles.cardRow}>
-                <MaterialIcons name="event" size={16} color="#94a3b8" />
-                <Text style={styles.cardRowText}>
-                  {item.date ? new Date(item.date).toLocaleDateString() : 'TBD'}
-                </Text>
-              </View>
-              
-              <View style={styles.cardRow}>
-                <MaterialIcons name="location-on" size={16} color="#94a3b8" />
-                <Text style={styles.cardRowText}>{item.location?.type || item.location?.address || 'Nearby Venue'}</Text>
-              </View>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setSelectedEvent(item)}
+                accessibilityRole="button"
+                accessibilityLabel={`View details for ${item.title}`}
+              >
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                
+                <View style={styles.cardRow}>
+                  <MaterialIcons name="event" size={16} color="#94a3b8" />
+                  <Text style={styles.cardRowText}>
+                    {item.date ? new Date(item.date).toLocaleDateString() : 'TBD'}
+                  </Text>
+                </View>
+                
+                <View style={styles.cardRow}>
+                  <MaterialIcons name="location-on" size={16} color="#94a3b8" />
+                  <Text style={styles.cardRowText}>{item.location?.type || item.location?.address || 'Nearby Venue'}</Text>
+                </View>
 
-              <View style={styles.badgesRow}>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{item.attendees?.length || 0} Attending</Text>
+                <View style={styles.badgesRow}>
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{item.attendees?.length || 0} Attending</Text>
+                  </View>
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>0.3 mi away</Text>
+                  </View>
                 </View>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>0.3 mi away</Text>
-                </View>
-              </View>
+              </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={() => handleRsvp(item._id)}
@@ -138,6 +149,112 @@ export default function EventsSubServiceScreen() {
             </View>
           )}
         />
+      )}
+
+      {/* Selected Event Modal */}
+      {selectedEvent && (
+        <Modal visible animationType="slide" transparent onRequestClose={() => setSelectedEvent(null)}>
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle} numberOfLines={1}>{selectedEvent.title}</Text>
+                <TouchableOpacity onPress={() => setSelectedEvent(null)} accessibilityRole="button" accessibilityLabel="Close">
+                  <MaterialIcons name="close" size={24} color="#94a3b8" />
+                </TouchableOpacity>
+              </View>
+
+              {/* Host Identity Row */}
+              {(() => {
+                const hostObj = selectedEvent.host || selectedEvent.creator;
+                if (!hostObj) return null;
+
+                let verifiedHandle: string | undefined;
+                const rawHandle = hostObj.handle || hostObj.user?.handle;
+                if (typeof rawHandle === 'string') {
+                  const trimmed = rawHandle.trim().replace(/^@+/, '');
+                  if (trimmed.length > 0 && /^[a-zA-Z0-9_.-]+$/.test(trimmed)) {
+                    verifiedHandle = trimmed;
+                  }
+                }
+
+                let verifiedId: string | undefined;
+                const rawId = hostObj.user?._id || hostObj.userId || hostObj._id || hostObj.id;
+                if (typeof rawId === 'string' && /^[a-fA-F0-9]{24}$/.test(rawId.trim())) {
+                  verifiedId = rawId.trim();
+                }
+
+                const hostCandidate = verifiedHandle ? { handle: verifiedHandle, _id: verifiedId } : (verifiedId ? { _id: verifiedId } : null);
+                const hostTarget = hostCandidate ? resolveTarget(hostCandidate) : null;
+                const hostName = hostObj.displayName || hostObj.name || (verifiedHandle ? `@${verifiedHandle}` : 'Host');
+
+                if (hostTarget && hostCandidate) {
+                  return (
+                    <TouchableOpacity
+                      style={styles.hostRow}
+                      onPress={() => {
+                        setSelectedEvent(null);
+                        navigateToProfile(hostCandidate, { rootStack: true });
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${hostName}'s profile`}
+                      activeOpacity={0.7}
+                    >
+                      <View style={styles.hostAvatar}>
+                        <Text style={{ color: '#fff', fontWeight: 'bold' }}>{(hostName || 'H')[0].toUpperCase()}</Text>
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <Text style={{ color: '#38bdf8', fontWeight: 'bold', fontSize: 14 }}>
+                          Hosted by {hostName}
+                        </Text>
+                        <Text style={{ color: '#94a3b8', fontSize: 12 }}>Verified Host · View Profile →</Text>
+                      </View>
+                      <MaterialIcons name="chevron-right" size={20} color="#94a3b8" />
+                    </TouchableOpacity>
+                  );
+                }
+
+                return (
+                  <View style={styles.hostRow}>
+                    <View style={styles.hostAvatar}>
+                      <Text style={{ color: '#fff', fontWeight: 'bold' }}>{(hostName || 'H')[0].toUpperCase()}</Text>
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 14 }}>
+                        Hosted by {hostName}
+                      </Text>
+                      <Text style={{ color: '#94a3b8', fontSize: 12 }}>Event Host</Text>
+                    </View>
+                  </View>
+                );
+              })()}
+
+              <View style={styles.cardRow}>
+                <MaterialIcons name="event" size={16} color="#94a3b8" />
+                <Text style={styles.cardRowText}>
+                  {selectedEvent.date ? new Date(selectedEvent.date).toLocaleDateString() : 'TBD'}
+                </Text>
+              </View>
+
+              <View style={styles.cardRow}>
+                <MaterialIcons name="location-on" size={16} color="#94a3b8" />
+                <Text style={styles.cardRowText}>
+                  {selectedEvent.location?.type || selectedEvent.location?.address || 'Nearby Venue'}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => {
+                  handleRsvp(selectedEvent._id);
+                }}
+                style={[styles.rsvpButton, { marginTop: 12 }]}
+              >
+                <Text style={styles.rsvpButtonText}>
+                  RSVP {anonymousRsvp ? '(Anonymous)' : ''}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
       )}
 
       {/* FAB */}
@@ -236,5 +353,50 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 4,
     elevation: 8,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: '#0f172a',
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    gap: 12,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  modalTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: 'bold',
+    flex: 1,
+    marginRight: 12,
+  },
+  hostRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    marginBottom: 8,
+  },
+  hostAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#0d59f2',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });
