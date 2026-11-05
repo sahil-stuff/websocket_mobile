@@ -1,20 +1,76 @@
-import { getGoogleDriveToken, uploadFileToGoogleDrive } from '../services/googleDriveService';
+import { getGoogleDriveToken } from '../services/googleDriveService';
 import { axiosClient } from '../core/api/axiosClient';
 import { ENDPOINTS } from '../core/api/endpoints';
+import * as FileSystem from 'expo-file-system';
 
 export interface ProcessedMediaResult {
   url: string;
-  provider: 'google_drive' | 'cloudinary' | 'p2p_local' | 'external_url';
+  provider: 'google_drive' | 'transient_relay' | 'p2p_local' | 'external_url';
   providerFileId?: string;
   type: 'image' | 'video' | 'audio' | 'document';
   fileName?: string;
   fileSize?: number;
+  localPath?: string;
+  isTransient?: boolean;
+}
+
+/**
+ * Prepare local media file for Phase 6C Two-Stage Outbox.
+ * Copies file to AppStorage/media/ if needed and returns local metadata without triggering legacy uploads.
+ */
+export async function prepareLocalMedia(
+  fileUri: string,
+  mediaTypeOverride?: 'image' | 'video' | 'audio' | 'document'
+): Promise<ProcessedMediaResult> {
+  const extension = fileUri.split('.').pop()?.toLowerCase() || 'jpg';
+  const fileName = `chat_media_${Date.now()}.${extension}`;
+  const mediaDir = `${FileSystem.documentDirectory}AppStorage/media/`;
+  const localDest = `${mediaDir}${fileName}`;
+
+  let detectedType: 'image' | 'video' | 'audio' | 'document' = mediaTypeOverride || 'image';
+  if (['mp4', 'mov', 'webm', 'avi', 'mkv'].includes(extension)) {
+    detectedType = 'video';
+  } else if (['mp3', 'm4a', 'wav', 'aac', 'ogg'].includes(extension)) {
+    detectedType = 'audio';
+  } else if (['pdf', 'doc', 'docx', 'txt', 'zip'].includes(extension)) {
+    detectedType = 'document';
+  }
+
+  try {
+    const dirInfo = await FileSystem.getInfoAsync(mediaDir);
+    if (!dirInfo.exists) {
+      await FileSystem.makeDirectoryAsync(mediaDir, { intermediates: true });
+    }
+
+    const fileInfo = await FileSystem.getInfoAsync(localDest);
+    if (!fileInfo.exists && fileUri !== localDest) {
+      await FileSystem.copyAsync({ from: fileUri, to: localDest });
+    }
+
+    const finalInfo = await FileSystem.getInfoAsync(localDest);
+    return {
+      url: localDest,
+      provider: 'p2p_local',
+      type: detectedType,
+      fileName,
+      fileSize: finalInfo.exists ? (finalInfo as any).size : 0,
+      localPath: localDest,
+    };
+  } catch (copyErr) {
+    console.warn('[MediaManager] Local copy note:', copyErr);
+    return {
+      url: fileUri,
+      provider: 'p2p_local',
+      type: detectedType,
+      fileName,
+      localPath: fileUri,
+    };
+  }
 }
 
 /**
  * Universal Media Upload & Routing Engine.
- * - Routes to User's Personal Google Drive if connected (0 server disk usage).
- * - Fallbacks to Free Cloud Provider or local reference if not connected.
+ * Re-exported to preserve backwards compatibility for uploadMedia API.
  */
 export async function processAndRouteMedia(
   fileUri: string,
@@ -31,25 +87,7 @@ export async function processAndRouteMedia(
     detectedType = 'image';
   }
 
-  // 1. Check if User connected Google Drive Account
-  const googleDriveToken = await getGoogleDriveToken();
-  if (googleDriveToken) {
-    try {
-      console.log('[MediaManager] Uploading directly to User Personal Google Drive...');
-      const driveResult = await uploadFileToGoogleDrive(fileUri, googleDriveToken);
-      return {
-        url: driveResult.directUrl,
-        provider: 'google_drive',
-        providerFileId: driveResult.fileId,
-        type: detectedType,
-        fileName: driveResult.fileName,
-      };
-    } catch (driveErr) {
-      console.warn('[MediaManager] Google Drive upload failed, trying fallback...', driveErr);
-    }
-  }
-
-  // 2. Fallback: Post via Upload endpoint (Cloudinary / Free CDN handling)
+  // Fallback: Post via Upload endpoint (Cloudinary / Free CDN handling)
   try {
     const formData = new FormData();
     const fileName = fileUri.split('/').pop() || `upload_${Date.now()}.${extension || 'jpg'}`;
@@ -70,7 +108,7 @@ export async function processAndRouteMedia(
 
     return {
       url: uploadedUrl,
-      provider: 'cloudinary',
+      provider: 'transient_relay',
       type: detectedType,
       fileName,
     };
