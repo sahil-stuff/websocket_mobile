@@ -70,13 +70,29 @@ export default function FriendsScreen() {
     }
   };
 
-  const handleMessage = async (userId: string) => {
+  const handleMessage = async (targetUser: any) => {
     try {
+      const targetUserId = typeof targetUser === 'string' ? targetUser : (targetUser?._id || targetUser?.id);
+      const targetName = typeof targetUser === 'object' ? (targetUser.name || targetUser.displayName || targetUser.username || (targetUser.handle ? `@${targetUser.handle.replace(/^@+/, '')}` : 'User')) : 'User';
+      const targetAvatar = typeof targetUser === 'object' ? (targetUser.avatar?.url || targetUser.avatar || '') : '';
+      const targetHandle = typeof targetUser === 'object' ? targetUser.handle : undefined;
+
       // POST to individual chat to get/create room, then navigate
-      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { userId });
-      const chatId = res.data.chatId || res.data.data?._id || res.data._id;
-      if (chatId) {
-        router.push(`/(tabs)/chats/${chatId}` as any);
+      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { 
+        userId: targetUserId,
+        participantHandle: targetHandle 
+      });
+      const chatId = res.data?.data?.chat?._id || res.data?.data?.chat?.id || res.data?.chatId || res.data?.data?._id || res.data?._id;
+      if (chatId && /^[0-9a-fA-F]{24}$/.test(chatId)) {
+        router.push({
+          pathname: `/(tabs)/chats/${chatId}`,
+          params: {
+            recipientId: targetUserId,
+            recipientName: targetName,
+            recipientAvatar: targetAvatar,
+            handle: targetHandle
+          }
+        } as any);
       }
     } catch (err) {
       console.error('Could not start chat:', err);
@@ -175,7 +191,7 @@ export default function FriendsScreen() {
                     <TouchableOpacity style={s.iconBtn} onPress={() => handleRemove(target?.handle || target?._id)}>
                       <MaterialIcons name="person-remove" size={16} color="#ef4444" />
                     </TouchableOpacity>
-                    <TouchableOpacity style={s.primaryBtn} onPress={() => handleMessage(target?._id)}>
+                    <TouchableOpacity style={s.primaryBtn} onPress={() => handleMessage(target)}>
                       <MaterialIcons name="chat" size={14} color="#ffffff" />
                       <Text style={s.primaryBtnText}>Message</Text>
                     </TouchableOpacity>

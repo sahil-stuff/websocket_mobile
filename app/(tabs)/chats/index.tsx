@@ -10,6 +10,7 @@ import { fetchConversations, messageReceived } from '../../../src/features/chat/
 import { fetchGroups, createGroup } from '../../../src/features/groups/groupSlice';
 import { updateUser } from '../../../src/features/auth/authSlice';
 import { SOCKET_SERVER_URL, ENDPOINTS } from '../../../src/core/api/endpoints';
+import { getMediaUrl } from '../../../src/utils/mediaUtils';
 import { socketClient } from '../../../src/core/socket/socketClient';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { usePresence } from '../../../src/hooks/usePresence';
@@ -116,26 +117,54 @@ export default function ChatListScreen() {
     }
   };
 
-  const startChat = async (userId: string) => {
+  const startChat = async (targetUser: any) => {
     try {
-      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { recipientId: userId });
-      const chatId = res.data.data?._id || res.data._id || res.data.chatId;
+      const targetUserId = typeof targetUser === 'string' ? targetUser : (targetUser._id || targetUser.id);
+      const targetName = typeof targetUser === 'object' ? (targetUser.name || targetUser.displayName || targetUser.username || (targetUser.handle ? `@${targetUser.handle.replace(/^@+/, '')}` : 'User')) : 'User';
+      const targetAvatar = typeof targetUser === 'object' ? (targetUser.avatar?.url || targetUser.avatar || '') : '';
+      const targetHandle = typeof targetUser === 'object' ? targetUser.handle : undefined;
+
+      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { 
+        userId: targetUserId,
+        participantHandle: targetHandle 
+      });
+      const chatId = res.data?.data?.chat?._id || res.data?.data?.chat?.id || res.data?.chatId || res.data?.data?._id || res.data?._id;
       setShowNewChat(false);
-      if (chatId) router.push(`/(tabs)/chats/${chatId}` as any);
-    } catch {
-      showError('Could not start conversation');
+      if (chatId && /^[0-9a-fA-F]{24}$/.test(chatId)) {
+        router.push({
+          pathname: `/(tabs)/chats/${chatId}`,
+          params: {
+            recipientId: targetUserId,
+            recipientName: targetName,
+            recipientAvatar: targetAvatar,
+            handle: targetHandle
+          }
+        } as any);
+      } else {
+        showError('Could not start conversation');
+      }
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Could not start conversation');
     }
   };
 
-  const getFullAvatarUrl = (path: string) => {
-    if (!path) return null;
-    if (path.startsWith('http')) return path;
-    return `${SOCKET_SERVER_URL}/${path}`;
+  const getFullAvatarUrl = (path: any) => {
+    return getMediaUrl(path);
   };
 
   const getOtherUser = (participants: any[]) => {
-    if (!participants) return {};
-    return participants.find((p: any) => p._id !== currentUser?._id) || participants[0] || {};
+    if (!participants || !Array.isArray(participants)) return {};
+    const myId = currentUser?._id || currentUser?.id;
+    const found = participants.find((p: any) => {
+      const pId = typeof p === 'string' ? p : (p?._id || p?.id);
+      return pId && pId !== myId;
+    }) || participants[0];
+
+    if (!found) return {};
+    if (typeof found === 'string') {
+      return { _id: found };
+    }
+    return found;
   };
 
   // Combine chat conversations and dedicated groups from the groups collection
@@ -175,7 +204,8 @@ export default function ChatListScreen() {
 
   const getName = (item: any) => {
     if (item.isGroup || item.type === 'group') return item.name || 'Group Chat';
-    return getOtherUser(item.participants).name || 'Unknown User';
+    const other = getOtherUser(item.participants);
+    return other.name || other.displayName || other.username || (other.handle ? `@${other.handle.replace(/^@+/, '')}` : '') || (other.email ? other.email.split('@')[0] : '') || 'User';
   };
 
   const getInitials = (name: string) => name ? name.substring(0, 2).toUpperCase() : 'U';
@@ -224,7 +254,7 @@ export default function ChatListScreen() {
             style={{ maxHeight: 350 }}
             renderItem={({ item }) => (
               <TouchableOpacity
-                onPress={() => startChat(item._id)}
+                onPress={() => startChat(item)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
               >
                 <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
@@ -357,7 +387,15 @@ export default function ChatListScreen() {
                     if (isGroup || item.isDedicatedGroup) {
                       router.push(`/(tabs)/chats/groups/${item._id}` as any);
                     } else {
-                      router.push(`/(tabs)/chats/${item._id}` as any);
+                      router.push({
+                        pathname: `/(tabs)/chats/${item._id}`,
+                        params: {
+                          recipientId: otherUser?._id || otherUser?.id,
+                          recipientName: name,
+                          recipientAvatar: otherUser?.avatar?.url || otherUser?.avatar || '',
+                          handle: otherUser?.handle
+                        }
+                      } as any);
                     }
                   }} 
                   style={[s.convRow, { borderBottomWidth: 1, borderBottomColor: colors.rowBorder }]}
@@ -506,4 +544,3 @@ const s = StyleSheet.create({
   emptyTitle: { color: '#475569', fontSize: 15, fontWeight: 'bold' },
   emptySubtitle: { color: '#334155', fontSize: 12 },
 });
-

@@ -46,6 +46,18 @@ export default function ProfileScreen() {
   
   const isOwn = !id || id === 'me' || id === authUser?._id || id === authUser?.handle;
 
+  const handleBack = () => {
+    try {
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/(tabs)/chats' as any);
+      }
+    } catch {
+      router.replace('/(tabs)/chats' as any);
+    }
+  };
+
   const [profile, setProfile] = useState<any>(null);
   const [posts, setPosts] = useState<any[]>([]);
   const [friends, setFriends] = useState<any[]>([]);
@@ -182,13 +194,31 @@ export default function ProfileScreen() {
 
   const handleMessage = async () => {
     try {
-      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { userId: profileData._id });
-      const chatId = res.data.chatId || res.data.data?._id || res.data._id;
-      if (chatId) {
-        router.push(`/(tabs)/chats/${chatId}`);
+      const targetUserId = profileData?._id || profileData?.id;
+      const targetName = profileData?.name || profileData?.displayName || profileData?.username || (profileData?.handle ? `@${profileData.handle.replace(/^@+/, '')}` : 'User');
+      const targetAvatar = profileData?.avatar?.url || profileData?.avatar || '';
+      const targetHandle = profileData?.handle;
+      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { 
+        userId: targetUserId,
+        participantHandle: targetHandle 
+      });
+      const chatId = res.data?.data?.chat?._id || res.data?.data?.chat?.id || res.data?.chatId || res.data?.data?._id || res.data?._id;
+      if (chatId && /^[0-9a-fA-F]{24}$/.test(chatId)) {
+        router.push({
+          pathname: `/(tabs)/chats/${chatId}`,
+          params: {
+            recipientId: targetUserId,
+            recipientName: targetName,
+            recipientAvatar: targetAvatar,
+            handle: targetHandle
+          }
+        } as any);
+      } else {
+        showError('Could not open chat conversation');
       }
-    } catch (e) {
-      showError('Error', 'Could not open chat conversation');
+    } catch (e: any) {
+      console.error('[Profile] handleMessage error:', e?.response?.data || e.message);
+      showError(e?.response?.data?.message || 'Could not open chat conversation');
     }
   };
 
@@ -368,7 +398,7 @@ export default function ProfileScreen() {
           <SafeAreaView style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 }}>
             <TouchableOpacity 
               style={s.backBtn}
-              onPress={() => router.back()}
+              onPress={handleBack}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               activeOpacity={0.7}
             >

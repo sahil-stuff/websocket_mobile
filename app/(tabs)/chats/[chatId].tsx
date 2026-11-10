@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../../../src/store';
-import { fetchMessages, sendMessage, messageDeleted, reactionUpdated, messageReceived, userTyping } from '../../../src/features/chat/chatSlice';
+import { fetchMessages, fetchConversations, sendMessage, messageDeleted, reactionUpdated, messageReceived, userTyping } from '../../../src/features/chat/chatSlice';
 import { sendGroupMessage } from '../../../src/features/groups/groupSlice';
 import MessageActionMenu from '../../../src/components/chat/MessageActionMenu';
 import ChatProfilePanel from '../../../src/components/chat/ChatProfilePanel';
@@ -19,8 +19,44 @@ import { useToast } from '../../../src/context/ToastContext';
 import { uploadMedia } from '../../../src/core/api/uploadMedia';
 import { useUserProfileNavigation } from '../../../src/hooks/useUserProfileNavigation';
 
+const isValidObjectId = (id: any): boolean =>
+  typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
+
+const isUserParticipant = (chat: any, myUserId?: string): boolean => {
+  if (!chat || typeof chat !== 'object') return false;
+  if (!myUserId || typeof myUserId !== 'string' || !myUserId.trim()) return false;
+  
+  const list = chat.participants ?? chat.members;
+  if (!Array.isArray(list) || list.length === 0) return false;
+  
+  const normalizedMyId = myUserId.trim();
+  return list.some((p: any) => {
+    if (!p) return false;
+    const pId = typeof p === 'string' 
+      ? p 
+      : (p?._id || p?.id || p?.userId || p?.user?._id || p?.user?.id);
+    return typeof pId === 'string' && pId.trim() === normalizedMyId;
+  });
+};
+
 export default function DirectChatWindowScreen() {
-  const { chatId, recipientId: paramsRecipientId } = useLocalSearchParams<{ chatId: string; recipientId?: string }>();
+  const { 
+    chatId, 
+    recipientId: paramsRecipientId,
+    recipientName: paramsRecipientName,
+    recipientAvatar: paramsRecipientAvatar,
+    name: paramsName,
+    participantName: paramsParticipantName,
+    handle: paramsHandle
+  } = useLocalSearchParams<{ 
+    chatId: string; 
+    recipientId?: string;
+    recipientName?: string;
+    recipientAvatar?: string;
+    name?: string;
+    participantName?: string;
+    handle?: string;
+  }>();
   const router = useRouter();
   const dispatch = useDispatch<any>();
   const { isDark, colors } = useTheme();
@@ -34,6 +70,10 @@ export default function DirectChatWindowScreen() {
   const [isProfilePanelVisible, setProfilePanelVisible] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [fetchedChat, setFetchedChat] = useState<any>(null);
+  const [isVerified, setIsVerified] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(true);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const flatListRef = useRef<FlatList>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -52,11 +92,18 @@ export default function DirectChatWindowScreen() {
   const currentUser = useSelector((state: RootState) => state.auth.user);
   const { onlineUsers = {} } = useSelector((state: RootState) => state.presence as any);
   
-  const currentChat = conversations.find((c: any) => c._id === chatId);
+  const currentChat = conversations.find((c: any) => c._id === chatId) || fetchedChat;
+  const myId = currentUser?._id || currentUser?.id;
   // @ts-ignore
-  const otherUser = currentChat?.participants?.find((p: any) => p._id !== currentUser?._id) || currentChat?.participants?.[0] || {};
-  const chatName = currentChat?.isGroup ? currentChat.name : (otherUser?.name || 'User');
-  const initials = chatName ? chatName.substring(0, 2).toUpperCase() : 'U';
+  const otherUser = currentChat?.participants?.find((p: any) => {
+    const pId = typeof p === 'string' ? p : (p?._id || p?.id);
+    return pId && pId !== myId;
+  }) || currentChat?.participants?.[0] || {};
+  const fallbackName = paramsRecipientName || paramsName || paramsParticipantName || (paramsHandle ? `@${paramsHandle.replace(/^@+/, '')}` : '');
+  const otherUserName = otherUser?.name || otherUser?.displayName || otherUser?.username || (otherUser?.handle ? `@${otherUser.handle.replace(/^@+/, '')}` : '');
+  const chatName = currentChat?.isGroup ? (currentChat.name || 'Group') : (otherUserName || fallbackName || 'User');
+  const initials = chatName && chatName !== 'User' ? chatName.substring(0, 2).toUpperCase() : (fallbackName && fallbackName !== 'User' ? fallbackName.substring(0, 2).toUpperCase() : 'U');
+  const avatarUrl = (!currentChat?.isGroup && (otherUser?.avatar || paramsRecipientAvatar)) || currentChat?.avatar;
   const isOnline = onlineUsers[otherUser?._id] || false;
   const isBlocked = currentUser?.blockedUsers?.includes(otherUser?._id) || false;
 
@@ -113,29 +160,116 @@ export default function DirectChatWindowScreen() {
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
+  // 1. Strict ObjectId validation & authoritative participant verification
   React.useEffect(() => {
-    if (!chatId) return;
+    let isCancelled = false;
+
+    // Strict ObjectId format validation: reject empty, non-hex, or route slugs (e.g., 'index')
+    if (!isValidObjectId(chatId)) {
+      setIsVerifying(false);
+      setIsVerified(false);
+      router.replace('/(tabs)/chats' as any);
+      return;
+    }
+
+    const myUserId = currentUser?._id || currentUser?.id;
+    if (!myUserId) {
+      // Fail-closed if authenticated user ID is unavailable
+      setIsVerifying(false);
+      setIsVerified(false);
+      router.replace('/(tabs)/chats' as any);
+      return;
+    }
+
+    const existing = conversations.find((c: any) => c._id === chatId);
+    if (existing && isUserParticipant(existing, myUserId)) {
+      if (!isCancelled) {
+        setIsVerified(true);
+        setIsVerifying(false);
+      }
+      return;
+    }
+
+    if (fetchedChat && fetchedChat._id === chatId && isUserParticipant(fetchedChat, myUserId)) {
+      if (!isCancelled) {
+        setIsVerified(true);
+        setIsVerifying(false);
+      }
+      return;
+    }
+
+    setIsVerifying(true);
+    setIsVerified(false);
+
+    // Unvalidated or freshly initiated chat: authoritative backend confirmation
+    axiosClient.get(`/chats/${chatId}`)
+      .then(res => {
+        if (isCancelled) return;
+        const c = res.data?.data?.chat || res.data?.chat || res.data?.data;
+        if (c && isValidObjectId(c._id) && isUserParticipant(c, myUserId)) {
+          setFetchedChat(c);
+          dispatch(fetchConversations());
+          setIsVerified(true);
+          setIsVerifying(false);
+        } else {
+          setIsVerified(false);
+          setIsVerifying(false);
+          showError('Conversation not found or access denied');
+          router.replace('/(tabs)/chats' as any);
+        }
+      })
+      .catch(err => {
+        if (isCancelled) return;
+        setIsVerified(false);
+        setIsVerifying(false);
+        const msg = err?.response?.data?.message || 'Conversation not found or access denied';
+        showError(msg);
+        router.replace('/(tabs)/chats' as any);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [chatId, currentUser?._id, currentUser?.id]);
+
+  // 2. Socket Room & Message Hydration: ONLY active after verification succeeds
+  React.useEffect(() => {
+    if (!isVerified || !isValidObjectId(chatId)) {
+      return;
+    }
+
+    const myUserId = currentUser?._id || currentUser?.id;
+
+    // Fetch messages for the verified conversation
     dispatch(fetchMessages(chatId as string));
 
     const socket = socketClient.getSocket();
     if (!socket) return;
 
-    socket.emit('chat:join', chatId);
+    const joinRoom = () => {
+      socket.emit('chat:join', chatId);
+    };
+
+    if (socket.connected) {
+      joinRoom();
+    } else {
+      socket.once('connect', joinRoom);
+    }
 
     const onNewMessage = (data: any) => {
       const msg = data.message ?? data;
       const msgChatId = data.chatId ?? msg.chat;
       if (msgChatId === chatId || !msgChatId) {
-        dispatch(messageReceived({ chatId: chatId as string, message: msg }));
-        // emit read receipt
-        if (msg._id && msg.sender?._id !== currentUser?._id) {
+        // Global socketEventBus handles SQLite persistence and store dispatch.
+        // Direct chat window sends read receipt for incoming counterpart messages.
+        if (msg._id && msg.sender?._id !== myUserId) {
           socket.emit('message:read', { messageId: msg._id, chatId });
         }
       }
     };
 
     const onTyping = (data: { chatId: string; isTyping: boolean; userId: string; userName?: string }) => {
-      if (data.chatId === chatId && data.userId !== currentUser?._id) {
+      if (data.chatId === chatId && data.userId !== myUserId) {
         dispatch(userTyping({ chatId: chatId as string, isTyping: data.isTyping, userName: data.userName }));
       }
     };
@@ -144,18 +278,21 @@ export default function DirectChatWindowScreen() {
     socket.on('chat:typing', onTyping);
 
     return () => {
+      socket.off('connect', joinRoom);
       socket.emit('chat:leave', chatId);
       socket.off('chat:message', onNewMessage);
       socket.off('chat:typing', onTyping);
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
-  }, [chatId, dispatch]);
+  }, [chatId, isVerified, currentUser?._id, currentUser?.id, dispatch]);
 
   const emitTyping = useCallback((isTyping: boolean) => {
+    if (!isVerified || !isValidObjectId(chatId)) return;
     socketClient.getSocket()?.emit('chat:typing', { chatId, isTyping });
-  }, [chatId]);
+  }, [chatId, isVerified]);
 
   const handleInputChange = (text: string) => {
+    if (!isVerified) return;
     setInputContent(text);
     emitTyping(true);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
@@ -163,11 +300,19 @@ export default function DirectChatWindowScreen() {
   };
 
   const handleSendMessage = () => {
-    if (!inputContent.trim()) return;
+    if (!isVerified || !inputContent.trim() || !isValidObjectId(chatId)) return;
+
+    const activeChat = conversations.find((c: any) => c._id === chatId) || fetchedChat;
+    const myUserId = currentUser?._id || currentUser?.id;
+    if (!activeChat || !isUserParticipant(activeChat, myUserId)) {
+      showError('Cannot send message to an unverified conversation');
+      return;
+    }
+
     emitTyping(false);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     
-    const isGroup = currentChat?.isGroup || currentChat?.type === 'group' || currentChat?.type === 'community';
+    const isGroup = activeChat?.isGroup || activeChat?.type === 'group' || activeChat?.type === 'community';
     if (isGroup) {
       dispatch(sendGroupMessage({ 
         groupId: chatId as string, 
@@ -185,6 +330,18 @@ export default function DirectChatWindowScreen() {
   };
 
   const handleAttachMedia = async () => {
+    if (!isVerified || !isValidObjectId(chatId)) {
+      showError('Cannot attach media to an unverified conversation');
+      return;
+    }
+
+    const activeChat = conversations.find((c: any) => c._id === chatId) || fetchedChat;
+    const myUserId = currentUser?._id || currentUser?.id;
+    if (!activeChat || !isUserParticipant(activeChat, myUserId)) {
+      showError('Cannot attach media to an unverified conversation');
+      return;
+    }
+
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -254,8 +411,12 @@ export default function DirectChatWindowScreen() {
         {/* User Info Pill */}
         <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} onPress={() => setProfilePanelVisible(true)}>
           <View style={{ position: 'relative' }}>
-            {otherUser?.avatar ? (
-              <Image source={{ uri: getFullAvatarUrl(otherUser.avatar) }} style={{ width: 44, height: 44, borderRadius: 22 }} />
+            {avatarUrl && !avatarLoadError ? (
+              <Image 
+                source={{ uri: getFullAvatarUrl(avatarUrl) }} 
+                style={{ width: 44, height: 44, borderRadius: 22 }} 
+                onError={() => setAvatarLoadError(true)}
+              />
             ) : (
               <View
                 style={{
@@ -336,8 +497,12 @@ export default function DirectChatWindowScreen() {
         </View>
       </View>
 
-      {/* Messages List or Blocked State */}
-      {isBlocked ? (
+      {/* Messages List or Verifying or Blocked State */}
+      {isVerifying ? (
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
+          <ActivityIndicator size="large" color="#3b82f6" />
+        </View>
+      ) : isBlocked ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: '#090d16' }}>
           <View style={{ 
             backgroundColor: '#1e293b', 
@@ -634,7 +799,11 @@ export default function DirectChatWindowScreen() {
               <ActivityIndicator size="small" color="#0d59f2" />
             </View>
           ) : (
-            <TouchableOpacity style={{ padding: 8 }} onPress={handleAttachMedia}>
+            <TouchableOpacity 
+              style={{ padding: 8, opacity: isVerified ? 1 : 0.4 }} 
+              onPress={handleAttachMedia}
+              disabled={!isVerified || isUploading}
+            >
               <Text style={{ fontSize: 20 }}>📎</Text>
             </TouchableOpacity>
           )}
@@ -643,8 +812,9 @@ export default function DirectChatWindowScreen() {
             ref={inputRef}
             value={inputContent}
             onChangeText={handleInputChange}
-            placeholder="Type a message..."
+            placeholder={!isVerified ? "Verifying conversation..." : "Type a message..."}
             placeholderTextColor={colors.textMuted}
+            editable={isVerified && !isBlocked}
             style={{
               flex: 1,
               backgroundColor: colors.inputBg,
@@ -655,18 +825,23 @@ export default function DirectChatWindowScreen() {
               paddingVertical: 12,
               color: colors.textPrimary,
               fontSize: 14,
+              opacity: isVerified ? 1 : 0.5,
             }}
           />
 
-          <TouchableOpacity style={{ padding: 8 }} onPress={() => setShowEmojiPicker(!showEmojiPicker)}>
+          <TouchableOpacity 
+            style={{ padding: 8, opacity: isVerified ? 1 : 0.4 }} 
+            onPress={() => isVerified && setShowEmojiPicker(!showEmojiPicker)}
+            disabled={!isVerified}
+          >
             <Text style={{ fontSize: 20 }}>😊</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={handleSendMessage}
-            disabled={!inputContent.trim()}
+            disabled={!isVerified || !inputContent.trim()}
             style={{
-              backgroundColor: inputContent.trim() ? '#0d59f2' : 'rgba(13, 89, 242, 0.3)',
+              backgroundColor: (isVerified && inputContent.trim()) ? '#0d59f2' : 'rgba(13, 89, 242, 0.3)',
               width: 44,
               height: 44,
               borderRadius: 22,
@@ -784,6 +959,11 @@ export default function DirectChatWindowScreen() {
                 <TouchableOpacity
                   style={{ padding: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)', flexDirection: 'row', alignItems: 'center', gap: 12 }}
                   onPress={() => {
+                    const myUserId = currentUser?._id || currentUser?.id;
+                    if (!isValidObjectId(item?._id) || !isUserParticipant(item, myUserId)) {
+                      showError('Cannot forward message to an unverified conversation');
+                      return;
+                    }
                     dispatch(sendMessage({ chatId: item._id, content: forwardingMessage.content }));
                     setForwardingMessage(null);
                     showSuccess('Message forwarded successfully.');
