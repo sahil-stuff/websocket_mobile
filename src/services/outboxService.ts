@@ -39,9 +39,22 @@ export function isPermanentError(errorMsg: string): boolean {
   );
 }
 
-class OutboxService {
+type SocketDeliveryOutcome =
+  | { kind: 'SERVER_ACCEPTED' }
+  | { kind: 'PERMANENT_FAILURE' }
+  | { kind: 'TRANSIENT_FAILURE' }
+  | { kind: 'FALLBACK_NEEDED' };
+
+interface ReconcilePendingEntry {
+  serverMessageId?: string;
+  clientMessageId: string;
+  chatId: string;
+}
+
+export class OutboxService {
   private isProcessing = false;
   private activeMessageLocks = new Set<string>();
+  private reconcilePendingMap = new Map<string, ReconcilePendingEntry>();
   private reduxStore?: Store;
   private uploadHandlerOverride?: (item: LocalOutboxItem) => Promise<{ mediaId: string; contentHash: string }>;
 
@@ -53,10 +66,29 @@ class OutboxService {
     this.uploadHandlerOverride = handler;
   }
 
+  private async safeUpdateOutboxItemStatus(
+    messageId: string,
+    status: 'LOCAL_PENDING' | 'SENDING' | 'SERVER_ACCEPTED' | 'RECIPIENT_PERSISTED' | 'FAILED',
+    errorMsg?: string | null,
+    nextAttemptAt?: number | null
+  ): Promise<boolean> {
+    try {
+      await updateOutboxItemStatus(messageId, status, errorMsg, nextAttemptAt);
+      return true;
+    } catch (err) {
+      console.error(`[OutboxService] Failed to persist outbox status '${status}' for ${messageId}:`, err);
+      return false;
+    }
+  }
+
   /**
    * Stage 1: Upload local media to Phase 6B Authenticated Media Gateway (/api/v1/media/upload)
    */
-  private async processStage1MediaUpload(item: LocalOutboxItem, activeStore?: Store): Promise<boolean> {
+  private async processStage1MediaUpload(
+    item: LocalOutboxItem,
+    activeStore?: Store,
+    failedPersistIds?: Set<string>
+  ): Promise<boolean> {
     const localUri = item.localMediaUri;
     if (!localUri) return true; // No local media to upload
 
@@ -152,7 +184,10 @@ class OutboxService {
       if (status === 401) {
         console.warn(`[OutboxService] 401 Unauthorized encountered during Stage 1 upload for ${item.messageId}. Pausing for session refresh.`);
         const nextAttempt = Date.now() + 5000;
-        await updateOutboxItemStatus(item.messageId, 'LOCAL_PENDING', '401 Unauthorized - waiting for auth refresh', nextAttempt);
+        const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'LOCAL_PENDING', '401 Unauthorized - waiting for auth refresh', nextAttempt);
+        if (!persisted) {
+          failedPersistIds?.add(item.messageId);
+        }
         if (activeStore) {
           activeStore.dispatch({
             type: 'chat/messageStatusUpdated',
@@ -164,7 +199,10 @@ class OutboxService {
 
       if (isPermanentError(errorMsg) || status === 400) {
         console.error(`[OutboxService] Permanent error in Stage 1 upload for ${item.messageId}:`, errorMsg);
-        await updateOutboxItemStatus(item.messageId, 'FAILED', errorMsg);
+        const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'FAILED', errorMsg);
+        if (!persisted) {
+          failedPersistIds?.add(item.messageId);
+        }
         if (activeStore) {
           activeStore.dispatch({
             type: 'chat/messageStatusUpdated',
@@ -176,7 +214,10 @@ class OutboxService {
 
       // Retryable network or 5xx error -> exponential backoff
       const nextAttempt = Date.now() + calculateBackoffMs(item.attemptCount + 1);
-      await updateOutboxItemStatus(item.messageId, 'LOCAL_PENDING', errorMsg, nextAttempt);
+      const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'LOCAL_PENDING', errorMsg, nextAttempt);
+      if (!persisted) {
+        failedPersistIds?.add(item.messageId);
+      }
       if (activeStore) {
         activeStore.dispatch({
           type: 'chat/messageStatusUpdated',
@@ -197,16 +238,20 @@ class OutboxService {
     }
 
     this.isProcessing = true;
+    const failedPersistIds = new Set<string>();
 
     try {
-      while (true) {
+      let shouldPauseLoop = false;
+      while (!shouldPauseLoop) {
         const items = await getPendingOutboxItems();
         if (!items || items.length === 0) {
           break;
         }
 
-        // Filter items that are not currently locked
-        const actionableItems = items.filter(item => !this.activeMessageLocks.has(item.messageId));
+        // Filter items that are not currently locked or failing persistence in this pass
+        const actionableItems = items.filter(
+          item => !this.activeMessageLocks.has(item.messageId) && !failedPersistIds.has(item.messageId)
+        );
         if (actionableItems.length === 0) {
           break;
         }
@@ -222,14 +267,39 @@ class OutboxService {
           this.activeMessageLocks.add(item.messageId);
 
           try {
+            // Reconcile items already accepted by the server whose local SQLite update previously failed
+            const pendingReconcile = this.reconcilePendingMap.get(item.messageId);
+            if (pendingReconcile) {
+              const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'SERVER_ACCEPTED');
+              if (persisted) {
+                this.reconcilePendingMap.delete(item.messageId);
+                if (activeStore) {
+                  activeStore.dispatch({
+                    type: 'chat/messageStatusUpdated',
+                    payload: {
+                      messageId: item.messageId,
+                      clientMessageId: pendingReconcile.clientMessageId,
+                      chatId: pendingReconcile.chatId,
+                      status: 'SERVER_ACCEPTED',
+                      serverMessageId: pendingReconcile.serverMessageId
+                    }
+                  });
+                }
+              } else {
+                failedPersistIds.add(item.messageId);
+              }
+              continue;
+            }
+
             // Check if item needs Stage 1 Media Upload
             const hasLocalMedia = item.localMediaUri && !item.mediaId;
             const isMediaStage = item.stage === 'MEDIA_UPLOAD' || hasLocalMedia;
 
             if (isMediaStage) {
-              const stage1Success = await this.processStage1MediaUpload(item, activeStore);
+              const stage1Success = await this.processStage1MediaUpload(item, activeStore, failedPersistIds);
               if (!stage1Success) {
                 // Stage 1 failed or scheduled for retry, pause loop
+                shouldPauseLoop = true;
                 break;
               }
             }
@@ -243,7 +313,10 @@ class OutboxService {
               payloadData = typeof currentItem.payload === 'string' ? JSON.parse(currentItem.payload) : currentItem.payload;
             } catch (e) {
               console.error(`[OutboxService] Corrupted outbox payload for ${currentItem.messageId}. Marking FAILED.`);
-              await updateOutboxItemStatus(currentItem.messageId, 'FAILED', 'Corrupted payload');
+              const persisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'FAILED', 'Corrupted payload');
+              if (!persisted) {
+                failedPersistIds.add(currentItem.messageId);
+              }
               if (activeStore) {
                 activeStore.dispatch({
                   type: 'chat/messageStatusUpdated',
@@ -253,105 +326,198 @@ class OutboxService {
               continue;
             }
 
+            if (!payloadData || typeof payloadData !== 'object') {
+              console.error(`[OutboxService] Invalid outbox payload object for ${currentItem.messageId}. Marking FAILED.`);
+              const persisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'FAILED', 'Invalid payload');
+              if (!persisted) {
+                failedPersistIds.add(currentItem.messageId);
+              }
+              if (activeStore) {
+                activeStore.dispatch({
+                  type: 'chat/messageStatusUpdated',
+                  payload: { messageId: currentItem.messageId, chatId: currentItem.chatId, status: 'FAILED' }
+                });
+              }
+              continue;
+            }
+
+            const clientMessageId = payloadData.clientMessageId || currentItem.messageId;
+            payloadData = {
+              ...payloadData,
+              clientMessageId
+            };
+
             // Stage 2: Socket.IO Message Delivery
             if (!isConnected) {
               console.log('[OutboxService] Socket disconnected. Attempting HTTP direct fallback for outbox item...');
-              const httpSuccess = await this.attemptHttpFallback(currentItem, payloadData, activeStore);
+              const httpSuccess = await this.attemptHttpFallback(currentItem, payloadData, activeStore, failedPersistIds);
               if (!httpSuccess) {
                 console.log('[OutboxService] HTTP fallback unavailable. Pausing Stage 2 outbox processing until reconnect.');
+                shouldPauseLoop = true;
                 break;
               }
               continue;
             }
 
             // Transition to SENDING state
-            await updateOutboxItemStatus(currentItem.messageId, 'SENDING');
+            const sendingPersisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'SENDING');
+            if (!sendingPersisted) {
+              failedPersistIds.add(currentItem.messageId);
+            }
             if (activeStore) {
               activeStore.dispatch({
                 type: 'chat/messageStatusUpdated',
-                payload: { messageId: currentItem.messageId, chatId: currentItem.chatId, status: 'SENDING' }
+                payload: { messageId: currentItem.messageId, clientMessageId, chatId: currentItem.chatId, status: 'SENDING' }
               });
             }
 
             // Attempt Socket.IO delivery with timeout callback
-            const deliverySuccess = await new Promise<boolean>((resolve) => {
+            const deliveryOutcome = await new Promise<SocketDeliveryOutcome>((resolve) => {
               let callbackFired = false;
 
               const timer = setTimeout(() => {
                 if (!callbackFired) {
                   callbackFired = true;
-                  resolve(false);
+                  resolve({ kind: 'FALLBACK_NEEDED' });
                 }
               }, 8000);
 
               try {
-                socket.emit('chat:message', payloadData, (response: any) => {
+                socket.emit('chat:message', payloadData, async (response: any) => {
                   if (callbackFired) return;
                   callbackFired = true;
                   clearTimeout(timer);
 
-                  if (response && response.success) {
-                    // SERVER_ACCEPTED
-                    updateOutboxItemStatus(currentItem.messageId, 'SERVER_ACCEPTED').then(() => {
+                  let serverAccepted = false;
+                  try {
+                    if (response && response.success) {
+                      serverAccepted = true;
+                      const serverMessageId =
+                        response.messageId || response.data?.message?._id || response._id;
+                      const persisted = await this.safeUpdateOutboxItemStatus(
+                        currentItem.messageId,
+                        'SERVER_ACCEPTED'
+                      );
+                      if (!persisted) {
+                        this.reconcilePendingMap.set(currentItem.messageId, {
+                          serverMessageId,
+                          clientMessageId,
+                          chatId: currentItem.chatId
+                        });
+                        failedPersistIds.add(currentItem.messageId);
+                      }
                       if (activeStore) {
                         activeStore.dispatch({
                           type: 'chat/messageStatusUpdated',
                           payload: {
                             messageId: currentItem.messageId,
+                            clientMessageId,
                             chatId: currentItem.chatId,
                             status: 'SERVER_ACCEPTED',
-                            serverMessageId: response.messageId
+                            serverMessageId
                           }
                         });
                       }
-                      resolve(true);
-                    });
-                  } else {
+                      resolve({ kind: 'SERVER_ACCEPTED' });
+                      return;
+                    }
+
                     const errorMsg = response?.error || 'Server rejected message';
                     if (isPermanentError(errorMsg)) {
-                      updateOutboxItemStatus(currentItem.messageId, 'FAILED', errorMsg).then(() => {
-                        if (activeStore) {
-                          activeStore.dispatch({
-                            type: 'chat/messageStatusUpdated',
-                            payload: { messageId: currentItem.messageId, chatId: currentItem.chatId, status: 'FAILED', error: errorMsg }
-                          });
+                      const persisted = await this.safeUpdateOutboxItemStatus(
+                        currentItem.messageId,
+                        'FAILED',
+                        errorMsg
+                      );
+                      if (!persisted) {
+                        failedPersistIds.add(currentItem.messageId);
+                      }
+                      if (activeStore) {
+                        activeStore.dispatch({
+                          type: 'chat/messageStatusUpdated',
+                          payload: {
+                            messageId: currentItem.messageId,
+                            clientMessageId,
+                            chatId: currentItem.chatId,
+                            status: 'FAILED',
+                            error: errorMsg
+                          }
+                        });
+                      }
+                      resolve({ kind: 'PERMANENT_FAILURE' });
+                      return;
+                    }
+
+                    const nextAttempt = Date.now() + calculateBackoffMs(currentItem.attemptCount + 1);
+                    const persisted = await this.safeUpdateOutboxItemStatus(
+                      currentItem.messageId,
+                      'LOCAL_PENDING',
+                      errorMsg,
+                      nextAttempt
+                    );
+                    if (!persisted) {
+                      failedPersistIds.add(currentItem.messageId);
+                    }
+                    if (activeStore) {
+                      activeStore.dispatch({
+                        type: 'chat/messageStatusUpdated',
+                        payload: {
+                          messageId: currentItem.messageId,
+                          clientMessageId,
+                          chatId: currentItem.chatId,
+                          status: 'LOCAL_PENDING',
+                          error: errorMsg
                         }
-                        resolve(false);
-                      });
-                    } else {
-                      const nextAttempt = Date.now() + calculateBackoffMs(currentItem.attemptCount + 1);
-                      updateOutboxItemStatus(currentItem.messageId, 'LOCAL_PENDING', errorMsg, nextAttempt).then(() => {
-                        if (activeStore) {
-                          activeStore.dispatch({
-                            type: 'chat/messageStatusUpdated',
-                            payload: { messageId: currentItem.messageId, chatId: currentItem.chatId, status: 'LOCAL_PENDING', error: errorMsg }
-                          });
-                        }
-                        resolve(false);
                       });
                     }
+                    resolve({ kind: 'TRANSIENT_FAILURE' });
+                  } catch (callbackErr) {
+                    console.error(
+                      `[OutboxService] Unexpected error in socket ack handler for ${currentItem.messageId}:`,
+                      callbackErr
+                    );
+                    resolve({ kind: serverAccepted ? 'SERVER_ACCEPTED' : 'TRANSIENT_FAILURE' });
                   }
                 });
               } catch (socketErr: any) {
                 if (!callbackFired) {
                   callbackFired = true;
                   clearTimeout(timer);
-                  resolve(false);
+                  resolve({ kind: 'FALLBACK_NEEDED' });
                 }
               }
             });
 
-            if (!deliverySuccess) {
-              // Socket delivery failed or timed out. Attempt HTTP fallback!
-              const httpSuccess = await this.attemptHttpFallback(currentItem, payloadData, activeStore);
+            if (deliveryOutcome.kind === 'FALLBACK_NEEDED') {
+              // Socket delivery timed out or emit threw. Attempt HTTP fallback!
+              const httpSuccess = await this.attemptHttpFallback(
+                currentItem,
+                payloadData,
+                activeStore,
+                failedPersistIds
+              );
               if (!httpSuccess) {
-                await updateOutboxItemStatus(currentItem.messageId, 'FAILED', 'Message delivery timed out');
+                const persisted = await this.safeUpdateOutboxItemStatus(
+                  currentItem.messageId,
+                  'FAILED',
+                  'Message delivery timed out'
+                );
+                if (!persisted) {
+                  failedPersistIds.add(currentItem.messageId);
+                }
                 if (activeStore) {
                   activeStore.dispatch({
                     type: 'chat/messageStatusUpdated',
-                    payload: { messageId: currentItem.messageId, chatId: currentItem.chatId, status: 'FAILED', error: 'Delivery timed out. Tap to retry.' }
+                    payload: {
+                      messageId: currentItem.messageId,
+                      clientMessageId,
+                      chatId: currentItem.chatId,
+                      status: 'FAILED',
+                      error: 'Delivery timed out. Tap to retry.'
+                    }
                   });
                 }
+                shouldPauseLoop = true;
                 break;
               }
             }
@@ -370,23 +536,43 @@ class OutboxService {
   /**
    * Direct HTTP fallback for message delivery when WebSockets are degraded or offline.
    */
-  private async attemptHttpFallback(currentItem: LocalOutboxItem, payloadData: any, activeStore?: Store): Promise<boolean> {
+  private async attemptHttpFallback(
+    currentItem: LocalOutboxItem,
+    payloadData: any,
+    activeStore?: Store,
+    failedPersistIds?: Set<string>
+  ): Promise<boolean> {
     try {
       if (!payloadData || typeof payloadData !== 'object') {
         return false;
       }
-      const res = await axiosClient.post(ENDPOINTS.CHAT.SEND, payloadData, { timeout: 6000 });
+      const clientMessageId = payloadData.clientMessageId || currentItem.messageId;
+      const requestPayload = {
+        ...payloadData,
+        clientMessageId
+      };
+      const res = await axiosClient.post(ENDPOINTS.CHAT.SEND, requestPayload, { timeout: 6000 });
       const serverMsg = res?.data?.data?.message || res?.data?.message;
-      if (res?.data?.success && serverMsg?._id) {
-        await updateOutboxItemStatus(currentItem.messageId, 'SERVER_ACCEPTED');
+      const serverMessageId = serverMsg?._id || res?.data?.messageId;
+      if (res?.data?.success && serverMessageId) {
+        const persisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'SERVER_ACCEPTED');
+        if (!persisted) {
+          this.reconcilePendingMap.set(currentItem.messageId, {
+            serverMessageId,
+            clientMessageId,
+            chatId: currentItem.chatId
+          });
+          failedPersistIds?.add(currentItem.messageId);
+        }
         if (activeStore) {
           activeStore.dispatch({
             type: 'chat/messageStatusUpdated',
             payload: {
               messageId: currentItem.messageId,
+              clientMessageId,
               chatId: currentItem.chatId,
               status: 'SERVER_ACCEPTED',
-              serverMessageId: serverMsg._id
+              serverMessageId
             }
           });
         }
@@ -405,7 +591,28 @@ class OutboxService {
    */
   public async retryMessage(messageId: string, store?: Store): Promise<void> {
     const activeStore = store || this.reduxStore;
-    await updateOutboxItemStatus(messageId, 'LOCAL_PENDING', null, Date.now());
+    const pendingReconcile = this.reconcilePendingMap.get(messageId);
+    if (pendingReconcile) {
+      const persisted = await this.safeUpdateOutboxItemStatus(messageId, 'SERVER_ACCEPTED');
+      if (persisted) {
+        this.reconcilePendingMap.delete(messageId);
+      }
+      if (activeStore) {
+        activeStore.dispatch({
+          type: 'chat/messageStatusUpdated',
+          payload: {
+            messageId,
+            clientMessageId: pendingReconcile.clientMessageId,
+            chatId: pendingReconcile.chatId,
+            status: 'SERVER_ACCEPTED',
+            serverMessageId: pendingReconcile.serverMessageId
+          }
+        });
+      }
+      return;
+    }
+
+    await this.safeUpdateOutboxItemStatus(messageId, 'LOCAL_PENDING', null, Date.now());
     if (activeStore) {
       activeStore.dispatch({
         type: 'chat/messageStatusUpdated',
@@ -422,6 +629,7 @@ class OutboxService {
   public resetStateForTesting(): void {
     this.isProcessing = false;
     this.activeMessageLocks.clear();
+    this.reconcilePendingMap.clear();
     this.uploadHandlerOverride = undefined;
   }
 }

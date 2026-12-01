@@ -12,6 +12,37 @@ try {
   // Graceful fallback for non-native test environments
 }
 
+let txMutex: Promise<void> = Promise.resolve();
+
+/**
+ * Serializes SQLite transactions on the shared expo-sqlite connection so
+ * concurrent callers cannot interleave BEGIN TRANSACTION / COMMIT / ROLLBACK.
+ */
+async function runInSerializedTransaction<T>(
+  database: any,
+  fn: () => Promise<T>,
+  onError?: (err: unknown) => void
+): Promise<T> {
+  const exec = async (): Promise<T> => {
+    await database.execAsync('BEGIN TRANSACTION;');
+    try {
+      const result = await fn();
+      await database.execAsync('COMMIT;');
+      return result;
+    } catch (err) {
+      await database.execAsync('ROLLBACK;').catch(() => {});
+      if (onError) onError(err);
+      throw err;
+    }
+  };
+  const run = txMutex.then(exec, exec);
+  txMutex = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
 export interface LocalMessage {
   id: string;
   chatId: string;
@@ -439,19 +470,18 @@ export async function saveMigrationBatchAtomic(
     return;
   }
 
-  try {
-    await database.execAsync('BEGIN TRANSACTION;');
+  await runInSerializedTransaction(
+    database,
+    async () => {
+      // Check if migration status is DELETED
+      const migrationCheck = (await database.getFirstAsync(
+        `SELECT status FROM migration_state WHERE chat_id = ?;`,
+        [chatId]
+      )) as any;
 
-    // Check if migration status is DELETED
-    const migrationCheck = (await database.getFirstAsync(
-      `SELECT status FROM migration_state WHERE chat_id = ?;`,
-      [chatId]
-    )) as any;
-
-    if (migrationCheck && migrationCheck.status === 'DELETED') {
-      await database.execAsync('ROLLBACK;').catch(() => {});
-      throw new Error('Chat migration aborted: Chat has been permanently deleted');
-    }
+      if (migrationCheck && migrationCheck.status === 'DELETED') {
+        throw new Error('Chat migration aborted: Chat has been permanently deleted');
+      }
 
     // Ensure parent conversation row exists to satisfy FOREIGN KEY constraint
     await database.runAsync(
@@ -506,13 +536,11 @@ export async function saveMigrationBatchAtomic(
         Date.now(),
       ]
     );
-
-    await database.execAsync('COMMIT;');
-  } catch (err) {
-    await database.execAsync('ROLLBACK;').catch(() => {});
-    console.error('[SQLite Database] Atomic batch transaction failed, rolled back:', err);
-    throw err;
-  }
+    },
+    (err) => {
+      console.error('[SQLite Database] Atomic batch transaction failed, rolled back:', err);
+    }
+  );
 }
 
 /**
@@ -524,10 +552,10 @@ export async function deleteLocalChatAtomic(chatId: string): Promise<void> {
   const database = await getDb();
   if (!database) return;
 
-  try {
-    await database.execAsync('BEGIN TRANSACTION;');
-
-    // Purge outbox items for this chat
+  await runInSerializedTransaction(
+    database,
+    async () => {
+      // Purge outbox items for this chat
     await database.runAsync(`DELETE FROM message_outbox WHERE chat_id = ?;`, [chatId]);
 
     // Purge messages for this chat
@@ -545,13 +573,11 @@ export async function deleteLocalChatAtomic(chatId: string): Promise<void> {
          updated_at = excluded.updated_at;`,
       [chatId, Date.now()]
     );
-
-    await database.execAsync('COMMIT;');
-  } catch (err) {
-    await database.execAsync('ROLLBACK;').catch(() => {});
-    console.error('[SQLite Database] Error executing deleteLocalChatAtomic:', err);
-    throw err;
-  }
+    },
+    (err) => {
+      console.error('[SQLite Database] Error executing deleteLocalChatAtomic:', err);
+    }
+  );
 }
 
 export async function setMigrationFailedState(chatId: string, errorMsg: string): Promise<void> {
@@ -583,10 +609,10 @@ export async function saveOutboundMessageAtomic(
     return;
   }
 
-  try {
-    await database.execAsync('BEGIN TRANSACTION;');
-
-    // 1. Ensure conversation row exists for foreign key constraint
+  await runInSerializedTransaction(
+    database,
+    async () => {
+      // 1. Ensure conversation row exists for foreign key constraint
     await database.runAsync(
       `INSERT OR IGNORE INTO conversations (id, last_timestamp, unread_count)
        VALUES (?, ?, 0);`,
@@ -646,13 +672,11 @@ export async function saveOutboundMessageAtomic(
         msg.timestamp || Date.now(),
       ]
     );
-
-    await database.execAsync('COMMIT;');
-  } catch (err) {
-    await database.execAsync('ROLLBACK;').catch(() => {});
-    console.error('[SQLite Database] Atomic outbound save transaction failed, rolled back:', err);
-    throw err;
-  }
+    },
+    (err) => {
+      console.error('[SQLite Database] Atomic outbound save transaction failed, rolled back:', err);
+    }
+  );
 }
 
 /**
@@ -712,10 +736,10 @@ export async function updateOutboxMediaUploadSuccess(
   const database = await getDb();
   if (!database) return;
 
-  try {
-    await database.execAsync('BEGIN TRANSACTION;');
-
-    const payloadStr = typeof updatedPayload === 'string' ? updatedPayload : JSON.stringify(updatedPayload);
+  await runInSerializedTransaction(
+    database,
+    async () => {
+      const payloadStr = typeof updatedPayload === 'string' ? updatedPayload : JSON.stringify(updatedPayload);
 
     await database.runAsync(
       `UPDATE message_outbox
@@ -737,12 +761,11 @@ export async function updateOutboxMediaUploadSuccess(
        WHERE id = ?;`,
       [mediaId, contentHash, canonicalMediaUrl, messageId]
     );
-
-    await database.execAsync('COMMIT;');
-  } catch (err) {
-    await database.execAsync('ROLLBACK;').catch(() => {});
-    console.error('[SQLite Database] Error updating outbox media upload success:', err);
-  }
+    },
+    (err) => {
+      console.error('[SQLite Database] Error updating outbox media upload success:', err);
+    }
+  ).catch(() => {});
 }
 
 /**
@@ -756,21 +779,36 @@ export async function updateOutboxItemStatus(
 ): Promise<void> {
   if (Platform.OS === 'web') return;
   const database = await getDb();
-  if (!database) return;
+  if (!database) {
+    throw new Error('SQLite database unavailable for updateOutboxItemStatus');
+  }
 
-  try {
-    await database.execAsync('BEGIN TRANSACTION;');
+  await runInSerializedTransaction(
+    database,
+    async () => {
+      const updateOutboxSql =
+      status === 'SENDING'
+        ? `UPDATE message_outbox
+           SET status = ?,
+               last_attempt_at = ?,
+               next_attempt_at = ?,
+               attempt_count = attempt_count + 1,
+               last_error = ?
+           WHERE message_id = ?;`
+        : `UPDATE message_outbox
+           SET status = ?,
+               last_attempt_at = ?,
+               next_attempt_at = ?,
+               last_error = ?
+           WHERE message_id = ?;`;
 
-    await database.runAsync(
-      `UPDATE message_outbox
-       SET status = ?,
-           last_attempt_at = ?,
-           next_attempt_at = ?,
-           attempt_count = attempt_count + 1,
-           last_error = ?
-       WHERE message_id = ?;`,
-      [status, Date.now(), nextAttemptAt || null, errorMsg || null, messageId]
-    );
+    await database.runAsync(updateOutboxSql, [
+      status,
+      Date.now(),
+      nextAttemptAt || null,
+      errorMsg || null,
+      messageId,
+    ]);
 
     await database.runAsync(
       `UPDATE messages
@@ -778,12 +816,11 @@ export async function updateOutboxItemStatus(
        WHERE id = ?;`,
       [status, messageId]
     );
-
-    await database.execAsync('COMMIT;');
-  } catch (err) {
-    await database.execAsync('ROLLBACK;').catch(() => {});
-    console.error('[SQLite Database] Error updating outbox item status:', err);
-  }
+    },
+    (err) => {
+      console.error('[SQLite Database] Error updating outbox item status:', err);
+    }
+  );
 }
 
 /**

@@ -8,11 +8,18 @@ try {
   Platform = require('react-native').Platform;
 } catch (e) {}
 
+let Device: any = {};
+try {
+  Device = require('expo-device');
+} catch (e) {}
+
 // Get API configuration from app.config.js extra
 const extra = Constants.expoConfig?.extra || {};
 
-// Determine if we're running on Android emulator
-const isAndroidEmulator = Platform.OS === 'android' && !Constants.isDevice;
+// Determine if we're running on Android emulator (prefer expo-device over deprecated Constants.isDevice)
+const isPhysicalDevice =
+  typeof Device.isDevice === 'boolean' ? Device.isDevice : Boolean(Constants.isDevice);
+const isAndroidEmulator = Platform.OS === 'android' && !isPhysicalDevice;
 
 // Helper to extract development host machine IP when running with Expo
 const getDevServerIp = (): string => {
@@ -34,7 +41,6 @@ const getDevServerIp = (): string => {
 const RENDER_API_URL = 'https://websocket-chat-app-docker.onrender.com/api';
 const RENDER_SOCKET_URL = 'https://websocket-chat-app-docker.onrender.com';
 
-// Check if we are running in production mode (release APK, standalone production build, etc.)
 const isProduction =
   process.env.APP_ENV === 'production' ||
   process.env.NODE_ENV === 'production' ||
