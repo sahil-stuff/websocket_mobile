@@ -80,6 +80,10 @@ class SocketClient {
     return this.socket;
   }
 
+  public isConnected(): boolean {
+    return !!(this.socket && this.socket.connected);
+  }
+
   public disconnect(): void {
     if (this.socket) {
       this.stopHeartbeat();

@@ -89,20 +89,30 @@ export default function IncomingCallModal() {
     const { registerIncomingCallListener } = require('../../core/socket/socketEventBus');
     registerIncomingCallListener(handleDirectCallIncoming, handleCallEnded);
 
-    // Fallback direct socket listeners if socket is already initialized
-    const socket = socketClient.getSocket();
-    if (socket) {
-      socket.on('call:incoming', handleDirectCallIncoming);
-      socket.on('call:ring', handleDirectCallIncoming);
-      socket.on('call:ended', handleCallEnded);
-      socket.on('call:rejected', handleCallEnded);
-      // Group call events — direct fallback
-      socket.on('group:call:incoming', handleGroupCallIncoming);
-      socket.on('group:call:ended', handleCallEnded);
-      socket.on('group:call:ring-cancelled', handleCallEnded);
-    }
+    const setupListeners = () => {
+      const socket = socketClient.getSocket();
+      if (socket) {
+        socket.off('call:incoming', handleDirectCallIncoming);
+        socket.off('call:ring', handleDirectCallIncoming);
+        socket.off('call:ended', handleCallEnded);
+        socket.off('call:rejected', handleCallEnded);
+        socket.off('group:call:incoming', handleGroupCallIncoming);
+        socket.off('group:call:ended', handleCallEnded);
+
+        socket.on('call:incoming', handleDirectCallIncoming);
+        socket.on('call:ring', handleDirectCallIncoming);
+        socket.on('call:ended', handleCallEnded);
+        socket.on('call:rejected', handleCallEnded);
+        socket.on('group:call:incoming', handleGroupCallIncoming);
+        socket.on('group:call:ended', handleCallEnded);
+      }
+    };
+
+    setupListeners();
+    const timer = setInterval(setupListeners, 3000);
 
     return () => {
+      clearInterval(timer);
       const s = socketClient.getSocket();
       if (s) {
         s.off('call:incoming', handleDirectCallIncoming);
@@ -111,7 +121,6 @@ export default function IncomingCallModal() {
         s.off('call:rejected', handleCallEnded);
         s.off('group:call:incoming', handleGroupCallIncoming);
         s.off('group:call:ended', handleCallEnded);
-        s.off('group:call:ring-cancelled', handleCallEnded);
       }
     };
   }, []);

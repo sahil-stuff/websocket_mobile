@@ -79,6 +79,31 @@ export function registerSocketEventBus(store: Store): void {
     console.warn('[SocketEventBus] Socket instance unavailable for event registration.');
     return;
   }
+
+  // Remove previously registered listeners to ensure idempotency across hot-reloads
+  socket.off('chat:message');
+  socket.off('chat:deleted');
+  socket.off('message:delivery_receipt');
+  socket.off('community:message');
+  socket.off('message:reaction-updated');
+  socket.off('message:edited');
+  socket.off('message:deleted-for-everyone');
+  socket.off('chat:typing');
+  socket.off('message:read');
+  socket.off('user:online');
+  socket.off('presence:friends:list');
+  socket.off('dating:like_received');
+  socket.off('dating:super_like_received');
+  socket.off('dating:match');
+  socket.off('user:offline');
+  socket.off('friend:request-received');
+  socket.off('friend:request-accepted');
+  socket.off('friend:removed');
+  socket.off('call:incoming');
+  socket.off('call:ring');
+  socket.off('call:accepted');
+  socket.off('connect');
+
   bindSocketListeners(socket, store);
   outboxService.setStore(store);
 

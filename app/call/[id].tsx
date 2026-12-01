@@ -40,7 +40,7 @@ export default function CallScreen() {
   }>();
   const id = params.id;
   const type = params.type || 'video';
-  const chatName = params.chatName || 'Unknown';
+  const chatName = params.chatName || 'Call';
   const avatarUrl = params.avatarUrl;
   const isVoiceChannel = params.isVoiceChannel;
   const mode = params.mode;
@@ -148,7 +148,7 @@ export default function CallScreen() {
     if (url.startsWith('http')) return url;
     // Ensure leading slash so path becomes: https://server.com/avatars/file.jpg
     const path = url.startsWith('/') ? url : `/${url}`;
-    return `${process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'https://websocket-chat-app-x7xr.onrender.com'}${path}`;
+    return `${process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'https://websocket-chat-app-docker.onrender.com'}${path}`;
   };
 
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
@@ -343,11 +343,6 @@ export default function CallScreen() {
           />
           <Text style={[styles.controlLabel, isMuted && { color: '#000' }]}>Mute</Text>
         </TouchableOpacity>
-
-      <TouchableOpacity onPress={() => router.push(`/call/breakout/${params.id}` as any)} style={styles.controlBtn}>
-        <MaterialIcons name="groups" size={24} color="#fff" />
-        <Text style={styles.controlLabel}>Breakout</Text>
-      </TouchableOpacity>
 
         <TouchableOpacity onPress={leaveCall} style={styles.endCallBtn}>
           <MaterialIcons name="call-end" size={30} color="#fff" />

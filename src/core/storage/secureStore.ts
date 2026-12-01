@@ -1,6 +1,23 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+let Platform: any = { OS: 'ios' };
+let SecureStore: any = null;
+let AsyncStorage: any = null;
 
+try {
+  Platform = require('react-native').Platform;
+} catch (e) {}
+
+try {
+  SecureStore = require('expo-secure-store');
+} catch (e) {}
+
+try {
+  AsyncStorage = require('@react-native-async-storage/async-storage').default;
+} catch (e) {}
+
+/**
+ * Production-grade Hardware KeyStore / Keychain wrapper.
+ * Uses expo-secure-store on iOS/Android and localStorage on Web.
+ */
 export async function setSecureItem(key: string, value: string): Promise<void> {
   try {
     if (Platform.OS === 'web') {
@@ -9,9 +26,10 @@ export async function setSecureItem(key: string, value: string): Promise<void> {
       }
       return;
     }
-    await AsyncStorage.setItem(key, value);
+    await SecureStore.setItemAsync(key, value);
   } catch (error) {
-    console.error(`[SecureStore/AsyncStorage] Error setting key "${key}":`, error);
+    console.warn(`[SecureStore] Fallback to AsyncStorage for "${key}":`, error);
+    await AsyncStorage.setItem(key, value);
   }
 }
 
@@ -23,10 +41,12 @@ export async function getSecureItem(key: string): Promise<string | null> {
       }
       return null;
     }
+    const val = await SecureStore.getItemAsync(key);
+    if (val !== null) return val;
     return await AsyncStorage.getItem(key);
   } catch (error) {
-    console.error(`[SecureStore/AsyncStorage] Error getting key "${key}":`, error);
-    return null;
+    console.warn(`[SecureStore] Fallback read from AsyncStorage for "${key}":`, error);
+    return await AsyncStorage.getItem(key);
   }
 }
 
@@ -38,8 +58,10 @@ export async function removeSecureItem(key: string): Promise<void> {
       }
       return;
     }
+    await SecureStore.deleteItemAsync(key);
     await AsyncStorage.removeItem(key);
   } catch (error) {
-    console.error(`[SecureStore/AsyncStorage] Error removing key "${key}":`, error);
+    console.warn(`[SecureStore] Error removing key "${key}":`, error);
+    await AsyncStorage.removeItem(key);
   }
 }

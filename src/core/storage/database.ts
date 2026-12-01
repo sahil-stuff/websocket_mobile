@@ -86,7 +86,16 @@ export async function getDb(): Promise<any> {
   if (testDb) return testDb;
   if (Platform.OS === 'web' || !SQLite) return null;
   if (!db) {
-    db = await SQLite.openDatabaseAsync('app_local_v1.db');
+    try {
+      if (typeof SQLite.openDatabaseAsync === 'function') {
+        db = await SQLite.openDatabaseAsync('app_local_v1.db');
+      } else if (typeof SQLite.openDatabase === 'function') {
+        db = SQLite.openDatabase('app_local_v1.db');
+      }
+    } catch (err) {
+      console.warn('[SQLite] openDatabaseAsync warning (using in-memory fallback):', err);
+      return null;
+    }
   }
   return db;
 }
@@ -121,6 +130,10 @@ export async function initDatabase(): Promise<void> {
         content TEXT,
         type TEXT DEFAULT 'text',
         media_url TEXT,
+        local_media_uri TEXT,
+        media_id TEXT,
+        content_hash TEXT,
+        media_upload_status TEXT DEFAULT 'NONE',
         status TEXT DEFAULT 'queued',
         timestamp INTEGER NOT NULL,
         FOREIGN KEY (chat_id) REFERENCES conversations (id) ON DELETE CASCADE
@@ -131,6 +144,10 @@ export async function initDatabase(): Promise<void> {
         chat_id TEXT NOT NULL,
         sender_id TEXT NOT NULL,
         payload TEXT NOT NULL,
+        local_media_uri TEXT,
+        media_id TEXT,
+        content_hash TEXT,
+        stage TEXT DEFAULT 'SOCKET_SEND',
         created_at INTEGER NOT NULL,
         status TEXT NOT NULL DEFAULT 'LOCAL_PENDING',
         attempt_count INTEGER NOT NULL DEFAULT 0,
@@ -168,6 +185,24 @@ export async function initDatabase(): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_media_cache_status ON local_media_cache (download_status);
       CREATE INDEX IF NOT EXISTS idx_media_cache_eviction ON local_media_cache (download_status, last_accessed_at ASC);
     `);
+
+    // Safe dynamic column migrations for existing databases
+    const safeAddColumn = async (table: string, colDef: string) => {
+      try {
+        await database.runAsync(`ALTER TABLE ${table} ADD COLUMN ${colDef};`);
+      } catch {
+        // Ignored: Column already exists
+      }
+    };
+
+    await safeAddColumn('messages', 'local_media_uri TEXT');
+    await safeAddColumn('messages', 'media_id TEXT');
+    await safeAddColumn('messages', 'content_hash TEXT');
+    await safeAddColumn('messages', 'media_upload_status TEXT DEFAULT \'NONE\'');
+    await safeAddColumn('message_outbox', 'local_media_uri TEXT');
+    await safeAddColumn('message_outbox', 'media_id TEXT');
+    await safeAddColumn('message_outbox', 'content_hash TEXT');
+    await safeAddColumn('message_outbox', 'stage TEXT DEFAULT \'SOCKET_SEND\'');
 
     // Migration: Safe ALTER TABLE for Phase 6C & Phase 6D fields
     const alterQueries = [
@@ -400,7 +435,9 @@ export async function saveMigrationBatchAtomic(
 ): Promise<void> {
   if (Platform.OS === 'web') return;
   const database = await getDb();
-  if (!database) throw new Error('Database not available');
+  if (!database) {
+    return;
+  }
 
   try {
     await database.execAsync('BEGIN TRANSACTION;');
@@ -542,7 +579,9 @@ export async function saveOutboundMessageAtomic(
 ): Promise<void> {
   if (Platform.OS === 'web') return;
   const database = await getDb();
-  if (!database) throw new Error('Database unavailable');
+  if (!database) {
+    return;
+  }
 
   try {
     await database.execAsync('BEGIN TRANSACTION;');

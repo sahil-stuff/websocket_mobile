@@ -28,48 +28,55 @@ const getDevServerIp = (): string => {
       return ip;
     }
   }
-  return '10.38.64.120';
+  return '';
 };
 
-const RENDER_API_URL = 'https://websocket-chat-app-x7xr.onrender.com/api';
-const RENDER_SOCKET_URL = 'https://websocket-chat-app-x7xr.onrender.com';
+const RENDER_API_URL = 'https://websocket-chat-app-docker.onrender.com/api';
+const RENDER_SOCKET_URL = 'https://websocket-chat-app-docker.onrender.com';
 
-const activeDevIp = getDevServerIp() || '10.38.64.120';
+// Check if we are running in production mode (release APK, standalone production build, etc.)
+const isProduction =
+  process.env.APP_ENV === 'production' ||
+  process.env.NODE_ENV === 'production' ||
+  (typeof __DEV__ !== 'undefined' && !__DEV__) ||
+  process.env.EXPO_PUBLIC_USE_RENDER === 'true';
+
+const activeDevIp = getDevServerIp();
 const hasLanIp = !!activeDevIp && activeDevIp !== 'localhost' && activeDevIp !== '127.0.0.1' && activeDevIp !== '10.0.2.2';
 
-export const CANDIDATE_API_URLS = Platform.OS === 'android'
-  ? (hasLanIp
+export const CANDIDATE_API_URLS = isProduction
+  ? [RENDER_API_URL]
+  : Platform.OS === 'android'
+    ? isAndroidEmulator
       ? [
-          `http://${activeDevIp}:4000/api`,
           'http://10.0.2.2:4000/api',
-          RENDER_API_URL,
+          ...(hasLanIp ? [`http://${activeDevIp}:4000/api`] : []),
         ]
       : [
-          'http://10.0.2.2:4000/api',
-          RENDER_API_URL,
-        ])
-  : [
-      `http://${activeDevIp}:4000/api`,
-      'http://localhost:4000/api',
-      RENDER_API_URL,
-    ];
+          'http://localhost:4000/api',
+          ...(hasLanIp ? [`http://${activeDevIp}:4000/api`] : []),
+        ]
+    : [
+        'http://localhost:4000/api',
+        ...(hasLanIp ? [`http://${activeDevIp}:4000/api`] : []),
+      ];
 
-export const CANDIDATE_SOCKET_URLS = Platform.OS === 'android'
-  ? (hasLanIp
+export const CANDIDATE_SOCKET_URLS = isProduction
+  ? [RENDER_SOCKET_URL]
+  : Platform.OS === 'android'
+    ? isAndroidEmulator
       ? [
-          `http://${activeDevIp}:4000`,
           'http://10.0.2.2:4000',
-          RENDER_SOCKET_URL,
+          ...(hasLanIp ? [`http://${activeDevIp}:4000`] : []),
         ]
       : [
-          'http://10.0.2.2:4000',
-          RENDER_SOCKET_URL,
-        ])
-  : [
-      `http://${activeDevIp}:4000`,
-      'http://localhost:4000',
-      RENDER_SOCKET_URL,
-    ];
+          'http://localhost:4000',
+          ...(hasLanIp ? [`http://${activeDevIp}:4000`] : []),
+        ]
+    : [
+        'http://localhost:4000',
+        ...(hasLanIp ? [`http://${activeDevIp}:4000`] : []),
+      ];
 
 let activeCandidateIndex = 0;
 
@@ -85,6 +92,10 @@ export const rotateToNextCandidateUrl = (): string => {
 };
 
 export const getApiBaseUrl = (): string => {
+  if (isProduction) {
+    return RENDER_API_URL;
+  }
+
   const envUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
   if (
     envUrl &&
@@ -107,6 +118,10 @@ export const getApiBaseUrl = (): string => {
 };
 
 export const getSocketServerUrl = (): string => {
+  if (isProduction) {
+    return RENDER_SOCKET_URL;
+  }
+
   const envUrl = process.env.EXPO_PUBLIC_SOCKET_SERVER_URL;
   if (
     envUrl &&
@@ -138,11 +153,19 @@ export const probeAndSelectActiveEndpoint = async (): Promise<string> => {
 
   probePromise = (async () => {
     try {
+      if (isProduction) {
+        activeCandidateIndex = 0;
+        API_BASE_URL = RENDER_API_URL;
+        SOCKET_SERVER_URL = RENDER_SOCKET_URL;
+        console.log(`[FastEndpointProbe] Production build mode active: locked to Render cloud backend (${API_BASE_URL})`);
+        return API_BASE_URL;
+      }
+
       // In local dev mode, keep primary local candidate unless unreachable
       const primaryUrl = CANDIDATE_API_URLS[0];
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const timeoutId = setTimeout(() => controller.abort(), 3000);
         const response = await fetch(`${primaryUrl}/health`, {
           method: 'GET',
           headers: { Accept: 'application/json' },
@@ -160,15 +183,12 @@ export const probeAndSelectActiveEndpoint = async (): Promise<string> => {
         // Local primary failed, probe local remaining candidates first
       }
 
-      // Filter local candidates (excluding remote Render fallback)
-      const localCandidates = CANDIDATE_API_URLS.filter(url => !url.includes('onrender.com'));
-
       const probeResults = await Promise.all(
-        localCandidates.map(async (url) => {
+        CANDIDATE_API_URLS.map(async (url) => {
           const index = CANDIDATE_API_URLS.indexOf(url);
           try {
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 4000);
+            const timeoutId = setTimeout(() => controller.abort(), 3000);
             const response = await fetch(`${url}/health`, {
               method: 'GET',
               headers: { Accept: 'application/json' },
@@ -189,14 +209,8 @@ export const probeAndSelectActiveEndpoint = async (): Promise<string> => {
         SOCKET_SERVER_URL = CANDIDATE_SOCKET_URLS[activeCandidateIndex];
         console.log(`[FastEndpointProbe] Locked onto local candidate ${working.index}: ${working.url}`);
       } else {
-        // Fallback to Render only if all local options failed
-        const renderIndex = CANDIDATE_API_URLS.indexOf(RENDER_API_URL);
-        if (renderIndex !== -1) {
-          activeCandidateIndex = renderIndex;
-          API_BASE_URL = CANDIDATE_API_URLS[activeCandidateIndex];
-          SOCKET_SERVER_URL = CANDIDATE_SOCKET_URLS[activeCandidateIndex];
-          console.log(`[FastEndpointProbe] Local backend unavailable. Using production fallback: ${API_BASE_URL}`);
-        }
+        // In local dev/testing, NEVER silently switch to Render!
+        console.warn(`[FastEndpointProbe] Local candidates unreachable (${CANDIDATE_API_URLS.join(', ')}). Retaining local dev target: ${CANDIDATE_API_URLS[0]}`);
       }
     } catch (e) {
       console.warn('[FastEndpointProbe] Error during probing:', e);
@@ -228,11 +242,13 @@ export const ENDPOINTS = {
     CHANGE_PASSWORD: '/auth/password/change',
     FORGOT_PASSWORD: '/auth/forgot-password',
     RESET_PASSWORD_QUESTIONS: '/auth/reset-password-questions',
+    RESET_PASSWORD_OTP: '/auth/reset-password-otp',
     SECURITY_QUESTIONS: '/auth/security-questions',
     PREDEFINED_SECURITY_QUESTIONS: '/auth/security-questions/predefined',
     SEND_OTP: '/auth/otp/send',
     VERIFY_OTP: '/auth/otp/verify',
     LOGIN_OTP: '/auth/otp/login',
+    GOOGLE_AUTH: '/auth/google',
     SETUP_2FA: '/auth/2fa/setup',
     VERIFY_2FA_SETUP: '/auth/2fa/verify-setup',
     DISABLE_2FA: '/auth/2fa/disable',
@@ -328,6 +344,8 @@ export const ENDPOINTS = {
     LIKE: (id: string) => `/posts/${id}/like`,
     DELETE: (id: string) => `/posts/${id}`,
     ARCHIVE: (id: string) => `/posts/${id}/archive`,
+    UNARCHIVE: (id: string) => `/posts/${id}/unarchive`,
+    ARCHIVED: '/posts/archived',
     HIDE: (id: string) => `/posts/${id}/hide`,
     REPORT: (id: string) => `/posts/${id}/report`,
     COMMENTS: (postId: string) => `/posts/${postId}/comments`,

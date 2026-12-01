@@ -52,7 +52,7 @@ export interface UseCallManagerReturn {
   isSpeakerOn: boolean;
   // Actions
   initiateCall: (recipientId: string, callType: 'audio' | 'video', chatId?: string) => Promise<void>;
-  joinCall: (callId: string) => Promise<void>;
+  joinCall: (callId: string, role?: CallRole) => Promise<void>;
   leaveCall: () => Promise<void>;
   endCall: () => Promise<void>;
   toggleMute: () => void;
@@ -61,6 +61,9 @@ export interface UseCallManagerReturn {
   switchCamera: () => void;
   clearError: () => void;
   changeRole: (newRole: CallRole) => Promise<void>;
+  updateParticipantRole: (targetUserId: string, newRole: CallRole) => void;
+  updateParticipantMute: (targetUserId: string, isMuted: boolean) => void;
+  kickParticipant: (targetUserId: string) => void;
   role: CallRole;
   moveTo?: (x: number, y: number) => void;
 }
@@ -114,7 +117,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     if (!eventCallId && !fromUser) return true;
     if (eventCallId && (eventCallId === callIdRef.current || eventCallId === initialCallIdRef.current)) return true;
     if (fromUser && recipientIdRef.current && fromUser === recipientIdRef.current) return true;
-    // Fallback: if event has a callId or fromUser and we have a call running, accept it
+    // Fallback: if we have an active call session or matching ID, accept the signaling
     if (callIdRef.current || initialCallIdRef.current) return true;
     return false;
   };
@@ -155,68 +158,183 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   useEffect(() => {
     if (!socket) return;
 
-    const handleUserJoined = (data: { userId: string; userName: string }) => {
-      if (data.userId === currentUser?._id) return;
+    const handleUserJoined = (data: any) => {
+      const uid = data.userId || data.user?._id || data.user?.id || (typeof data.user === 'string' ? data.user : null);
+      const uName = data.userName || data.user?.name || data.user?.displayName || data.user?.handle || 'Participant';
+      const uRole = data.role || data.user?.role || 'speaker';
+
+      if (!uid || uid === currentUser?._id) return;
+
       setCallState(prev => {
         const p = new Map(prev.participants);
-        // Don't overwrite an existing entry that already has a stream from ontrack
-        if (!p.has(data.userId)) {
-          p.set(data.userId, { userId: data.userId, userName: data.userName, hasVideo: true, hasAudio: true, isMuted: false, isVideoOff: false });
+        if (!p.has(uid)) {
+          p.set(uid, {
+            userId: uid,
+            userName: uName,
+            hasVideo: true,
+            hasAudio: true,
+            isMuted: false,
+            isVideoOff: false,
+            role: uRole
+          });
         } else {
-          // Merge name update without clobbering stream
-          const existing = p.get(data.userId)!;
-          p.set(data.userId, { ...existing, userName: data.userName });
+          const existing = p.get(uid)!;
+          p.set(uid, { ...existing, userName: uName, role: uRole });
+        }
+        return { ...prev, participants: p };
+      });
+
+      // Perfect negotiation: only the side with lexicographically greater userId sends the offer.
+      // This prevents offer collision when the backend sends voice:user-joined to both sides.
+      const myId = currentUser?._id || '';
+      const imPolite = myId > uid; // impolite = offer-maker, polite = answerer
+
+      if (RTCPeerConnection && !peerConnections.current.has(uid)) {
+        const pc = getOrCreatePC(uid);
+        if (pc && imPolite) {
+          (async () => {
+            try {
+              attachLocalTracks(pc, localStreamRef.current);
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              const targetCallId = callIdRef.current || callState.callId;
+              if (socket && targetCallId) {
+                if (isVoiceChannel) {
+                  socket.emit('voice:offer', { channelId: targetCallId, offer, targetUserId: uid });
+                } else {
+                  socket.emit('call:offer', { callId: targetCallId, offer, to: uid });
+                }
+              }
+            } catch (err) {
+              console.warn('[CallManager] Error creating WebRTC offer for peer:', uid, err);
+            }
+          })();
+        }
+      }
+    };
+
+    const handleUserLeft = (data: any) => {
+      const uid = data.userId || data.user?._id || data.user?.id || (typeof data.user === 'string' ? data.user : null);
+      if (!uid) return;
+      setCallState(prev => {
+        const p = new Map(prev.participants);
+        p.delete(uid);
+        return { ...prev, participants: p };
+      });
+      const pc = peerConnections.current.get(uid);
+      if (pc) { try { pc.close(); } catch {} peerConnections.current.delete(uid); }
+    };
+
+    const handleRoleUpdated = (data: any) => {
+      const targetId = data.userId || data.targetUserId || data.user?._id;
+      const nextRole = data.newRole || data.role || data.approvedRole;
+      if (!targetId || !nextRole) return;
+
+      if (targetId === currentUser?._id) {
+        setCallState(prev => ({ ...prev, role: nextRole }));
+      }
+
+      setCallState(prev => {
+        const p = new Map(prev.participants);
+        const existing = p.get(targetId);
+        if (existing) {
+          p.set(targetId, { ...existing, role: nextRole });
+        } else {
+          p.set(targetId, {
+            userId: targetId,
+            userName: data.userName || 'Participant',
+            hasVideo: true,
+            hasAudio: true,
+            isMuted: false,
+            isVideoOff: false,
+            role: nextRole
+          });
         }
         return { ...prev, participants: p };
       });
     };
 
-    const handleUserLeft = (data: { userId: string }) => {
+    const handleOffer = async (data: any) => {
+      // Backend sends: { fromUserId, offer, channelId } for voice channels
+      // Call flow sends: { callId, offer, from }
+      const from = data.from || data.fromUserId;
+      if (!from) return;
+      if (!isVoiceChannel && !isCallMatch(data.callId, from)) return;
       setCallState(prev => {
         const p = new Map(prev.participants);
-        p.delete(data.userId);
+        if (!p.has(from) && from !== currentUser?._id) {
+          p.set(from, {
+            userId: from,
+            userName: data.userName || 'Participant',
+            hasVideo: prev.callType === 'video',
+            hasAudio: true,
+            isMuted: false,
+            isVideoOff: prev.callType !== 'video'
+          });
+        }
+        return { ...prev, status: 'connected', participants: p };
+      });
+      startDurationTimer();
+      await handleIncomingOffer(from, data.offer);
+    };
+
+    const handleAnswer = async (data: any) => {
+      // Backend sends: { fromUserId, answer, channelId } for voice channels
+      // Call flow sends: { callId, answer, from }
+      const from = data.from || data.fromUserId;
+      if (!from) return;
+      if (!isVoiceChannel && !isCallMatch(data.callId, from)) return;
+      setCallState(prev => {
+        const p = new Map(prev.participants);
+        if (!p.has(from) && from !== currentUser?._id) {
+          p.set(from, {
+            userId: from,
+            userName: data.userName || 'Participant',
+            hasVideo: prev.callType === 'video',
+            hasAudio: true,
+            isMuted: false,
+            isVideoOff: prev.callType !== 'video'
+          });
+        }
+        if (prev.status !== 'connected') {
+          startDurationTimer();
+          return { ...prev, status: 'connected', participants: p };
+        }
         return { ...prev, participants: p };
       });
-      const pc = peerConnections.current.get(data.userId);
-      if (pc) { try { pc.close(); } catch {} peerConnections.current.delete(data.userId); }
-    };
-
-    const handleOffer = async (data: { callId: string; offer: any; from: string }) => {
-      if (!isCallMatch(data.callId, data.from)) return;
-      await handleIncomingOffer(data.from, data.offer);
-    };
-
-    const handleAnswer = async (data: { callId: string; answer: any; from: string }) => {
-      if (!isCallMatch(data.callId, data.from)) return;
-      const pc = peerConnections.current.get(data.from);
+      const pc = peerConnections.current.get(from);
       if (pc && RTCSessionDescription) {
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
         // Drain any queued ICE candidates now that remoteDescription is set
-        const queued = iceCandidateQueue.current.get(data.from) || [];
-        iceCandidateQueue.current.set(data.from, []);
+        const queued = iceCandidateQueue.current.get(from) || [];
+        iceCandidateQueue.current.set(from, []);
         for (const c of queued) {
           try { if (RTCIceCandidate) await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
         }
       }
     };
 
-    const handleIceCandidate = async (data: { callId: string; candidate: any; from: string }) => {
-      if (!isCallMatch(data.callId, data.from)) return;
-      const pc = peerConnections.current.get(data.from);
+    const handleIceCandidate = async (data: any) => {
+      // Backend sends: { fromUserId, candidate, channelId } for voice channels
+      // Call flow sends: { callId, candidate, from }
+      const from = data.from || data.fromUserId;
+      if (!from) return;
+      if (!isVoiceChannel && !isCallMatch(data.callId, from)) return;
+      const pc = peerConnections.current.get(from);
       if (!RTCIceCandidate) return;
       if (pc && pc.remoteDescription) {
         try { await pc.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch {}
         // Drain queue
-        const queued = iceCandidateQueue.current.get(data.from) || [];
-        iceCandidateQueue.current.set(data.from, []);
+        const queued = iceCandidateQueue.current.get(from) || [];
+        iceCandidateQueue.current.set(from, []);
         for (const c of queued) {
           try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
         }
       } else {
         // Queue candidate until remoteDescription is available
-        const queue = iceCandidateQueue.current.get(data.from) || [];
+        const queue = iceCandidateQueue.current.get(from) || [];
         queue.push(data.candidate);
-        iceCandidateQueue.current.set(data.from, queue);
+        iceCandidateQueue.current.set(from, queue);
       }
     };
 
@@ -233,20 +351,69 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       }
     };
 
-    const handleJoined = (data: { callId: string }) => {
-      if (isVoiceChannel && (!callIdRef.current || data.callId === callIdRef.current)) {
-        setCallState(prev => ({ ...prev, status: 'connected' }));
+    const handleJoined = (data: any) => {
+      if (isVoiceChannel) {
+        setCallState(prev => {
+          const p = new Map(prev.participants);
+          const rawParticipants = data?.participants || [];
+          const connectedUsers = data?.connectedUsers || [];
+
+          [...rawParticipants, ...connectedUsers].forEach((item: any) => {
+            const uid = item.userId || item.user?._id || item.user?.id || (typeof item.user === 'string' ? item.user : null) || item._id;
+            const uName = item.userName || item.user?.name || item.user?.displayName || item.user?.handle || 'Participant';
+            const uRole = item.role || 'speaker';
+
+            if (uid && uid !== currentUser?._id && uid !== 'me') {
+              if (!p.has(uid)) {
+                p.set(uid, {
+                  userId: uid,
+                  userName: uName,
+                  hasVideo: true,
+                  hasAudio: true,
+                  isMuted: false,
+                  isVideoOff: false,
+                  role: uRole
+                });
+              } else {
+                const existing = p.get(uid)!;
+                p.set(uid, { ...existing, userName: uName, role: uRole });
+              }
+            }
+          });
+
+          return { ...prev, status: 'connected', participants: p };
+        });
         startDurationTimer();
       }
     };
 
     const handleCallAccepted = async (data: { callId?: string; recipientId?: string; from?: string; acceptedBy?: string }) => {
       if (!isVoiceChannel) {
-        setCallState(prev => ({ ...prev, status: 'connected' }));
+        const acceptedById = data?.acceptedBy || data?.from || recipientIdRef.current;
+        const myId = currentUser?._id;
+        // Only the caller (whose currentUser._id is NOT acceptedById) creates the WebRTC offer.
+        // If myId === acceptedById, I am the accepter — I transition to 'connected' status and wait for caller's offer.
+        const isCaller = acceptedById && myId && acceptedById !== myId;
+        const targetUser = isCaller ? acceptedById : (myId && recipientIdRef.current !== myId ? recipientIdRef.current : null);
+
+        setCallState(prev => {
+          const p = new Map(prev.participants);
+          const peerId = targetUser || acceptedById;
+          if (peerId && !p.has(peerId) && peerId !== myId) {
+            p.set(peerId, {
+              userId: peerId,
+              userName: 'Participant',
+              hasVideo: prev.callType === 'video',
+              hasAudio: true,
+              isMuted: false,
+              isVideoOff: prev.callType !== 'video'
+            });
+          }
+          return { ...prev, status: 'connected', participants: p };
+        });
         startDurationTimer();
 
-        const targetUser = data?.acceptedBy || data?.recipientId || data?.from || recipientIdRef.current;
-        if (targetUser && RTCPeerConnection) {
+        if (isCaller && targetUser && RTCPeerConnection) {
           try {
             const pc = getOrCreatePC(targetUser);
             if (pc) {
@@ -281,18 +448,44 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       });
     };
 
-    const handleAudioToggled = (data: { userId: string; enabled: boolean }) => {
+    const handleAudioToggled = (data: any) => {
+      const uid = data.userId || data.targetUserId;
+      const isMuted = data.isMuted !== undefined ? data.isMuted : !data.enabled;
+      if (!uid) return;
+
+      if (uid === currentUser?._id) {
+        setCallState(prev => ({ ...prev, isMuted }));
+      }
+
       setCallState(prev => {
         const p = new Map(prev.participants);
-        const part = p.get(data.userId);
-        if (part) p.set(data.userId, { ...part, hasAudio: data.enabled, isMuted: !data.enabled });
+        const part = p.get(uid);
+        if (part) p.set(uid, { ...part, hasAudio: !isMuted, isMuted });
         return { ...prev, participants: p };
       });
     };
 
+    // Applies the computed distance-based gain to the actual remote WebRTC audio
+    // track (react-native-webrtc's nonstandard MediaStreamTrack._setVolume), so
+    // spatial position genuinely changes what you hear instead of only the UI label.
+    const applyDistanceVolume = (stream: any, vol: number) => {
+      if (!stream || typeof stream.getAudioTracks !== 'function') return;
+      if (roomMode !== 'SPATIAL') {
+        vol = 1;
+      }
+      try {
+        stream.getAudioTracks().forEach((track: any) => {
+          if (typeof track._setVolume === 'function') track._setVolume(vol);
+          track.enabled = true;
+        });
+      } catch (e) {
+        console.warn('[CallManager] Failed to apply distance-based volume:', e);
+      }
+    };
+
     const handleMoveMade = (data: { userId: string; x: number; y: number }) => {
       setCallState(prev => {
-        const MAX_DISTANCE = 300;
+        const MAX_DISTANCE = 450; // Match SpatialRoomView canvas max distance
         if (data.userId === currentUser?._id) {
           const newLocalPos = { x: data.x, y: data.y };
           const p = new Map(prev.participants);
@@ -300,7 +493,9 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
             if (part.position) {
               const dist = Math.sqrt(Math.pow(part.position.x - newLocalPos.x, 2) + Math.pow(part.position.y - newLocalPos.y, 2));
               const vol = Math.max(0, 1 - dist / MAX_DISTANCE);
-              p.set(id, { ...part, volume: vol, isMuted: dist > 200 });
+              // Only mute if truly at max range (>= MAX_DISTANCE), not at 200px
+              applyDistanceVolume(part.stream, vol);
+              p.set(id, { ...part, volume: vol, isMuted: dist >= MAX_DISTANCE });
             }
           });
           return { ...prev, localPosition: newLocalPos, participants: p };
@@ -310,48 +505,69 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
           if (!part) return prev;
           
           const newPos = { x: data.x, y: data.y };
-          const dist = Math.sqrt(Math.pow(newPos.x - prev.localPosition.x, 2) + Math.pow(newPos.y - prev.localPosition.y, 2));
+          const localPos = prev.localPosition || { x: 0, y: 0 };
+          const dist = Math.sqrt(Math.pow(newPos.x - localPos.x, 2) + Math.pow(newPos.y - localPos.y, 2));
           const vol = Math.max(0, 1 - dist / MAX_DISTANCE);
           
-          p.set(data.userId, { ...part, position: newPos, volume: vol, isMuted: dist > 200 });
+          // Only mute if truly at max range (>= MAX_DISTANCE), not at 200px
+          applyDistanceVolume(part.stream, vol);
+          p.set(data.userId, { ...part, position: newPos, volume: vol, isMuted: dist >= MAX_DISTANCE });
           return { ...prev, participants: p };
         }
       });
     };
 
-    if (isVoiceChannel && roomMode === 'SPATIAL') {
+    // Always register spatial:move-made when isVoiceChannel — the SpatialRoomView
+    // uses roomModeState locally, and the hook must be ready for when it switches.
+    if (isVoiceChannel) {
       socket.on('spatial:move-made', handleMoveMade);
     }
 
     socket.on(isVoiceChannel ? 'voice:user-joined' : 'call:user-joined', handleUserJoined);
+    socket.on('voice-channel:user-joined', handleUserJoined);
     socket.on(isVoiceChannel ? 'voice:user-left' : 'call:user-left', handleUserLeft);
+    socket.on('voice-channel:user-left', handleUserLeft);
+    socket.on('voice:role-updated', handleRoleUpdated);
+    socket.on('voice:access-granted', handleRoleUpdated);
+    socket.on('voice:participant-promoted', handleRoleUpdated);
+    socket.on('voice:participant-demoted', handleRoleUpdated);
+    socket.on('voice:user-role-changed', handleRoleUpdated);
     socket.on(isVoiceChannel ? 'voice:offer' : 'call:offer', handleOffer);
     socket.on(isVoiceChannel ? 'voice:answer' : 'call:answer', handleAnswer);
     socket.on(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', handleIceCandidate);
     socket.on(isVoiceChannel ? 'channel:ended' : 'call:ended', handleCallEnded);
-    socket.on(isVoiceChannel ? 'voice-channel:user-joined' : 'call:joined', handleJoined);
+    socket.on(isVoiceChannel ? 'voice:joined' : 'call:joined', handleJoined);
     socket.on('call:accepted', handleCallAccepted);
     socket.on('call:rejected', handleCallRejected);
     socket.on('call:initiated', handleCallInitiated);
     socket.on(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
     socket.on(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
+    socket.on('voice:participant-muted', handleAudioToggled);
 
     return () => {
       if (isVoiceChannel && roomMode === 'SPATIAL') {
         socket.off('spatial:move-made', handleMoveMade);
       }
       socket.off(isVoiceChannel ? 'voice:user-joined' : 'call:user-joined', handleUserJoined);
+      socket.off('voice-channel:user-joined', handleUserJoined);
       socket.off(isVoiceChannel ? 'voice:user-left' : 'call:user-left', handleUserLeft);
+      socket.off('voice-channel:user-left', handleUserLeft);
+      socket.off('voice:role-updated', handleRoleUpdated);
+      socket.off('voice:access-granted', handleRoleUpdated);
+      socket.off('voice:participant-promoted', handleRoleUpdated);
+      socket.off('voice:participant-demoted', handleRoleUpdated);
+      socket.off('voice:user-role-changed', handleRoleUpdated);
       socket.off(isVoiceChannel ? 'voice:offer' : 'call:offer', handleOffer);
       socket.off(isVoiceChannel ? 'voice:answer' : 'call:answer', handleAnswer);
       socket.off(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', handleIceCandidate);
       socket.off(isVoiceChannel ? 'channel:ended' : 'call:ended', handleCallEnded);
-      socket.off(isVoiceChannel ? 'voice-channel:user-joined' : 'call:joined', handleJoined);
+      socket.off(isVoiceChannel ? 'voice:joined' : 'call:joined', handleJoined);
       socket.off('call:accepted', handleCallAccepted);
       socket.off('call:rejected', handleCallRejected);
       socket.off('call:initiated', handleCallInitiated);
       socket.off(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
       socket.off(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
+      socket.off('voice:participant-muted', handleAudioToggled);
     };
   }, [socket, callState.callId, currentUser?._id]);
 
@@ -382,16 +598,42 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       pc = new RTCPeerConnection(ICE_SERVERS);
       pc.onicecandidate = (event: any) => {
         if (event.candidate && socket && callIdRef.current) {
-          socket.emit(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', {
-            callId: callIdRef.current,
-            candidate: event.candidate.toJSON(),
-            to: participantId,
-          });
+          if (isVoiceChannel) {
+            socket.emit('voice:ice-candidate', {
+              channelId: callIdRef.current,
+              candidate: event.candidate.toJSON(),
+              targetUserId: participantId,
+            });
+          } else {
+            socket.emit('call:ice-candidate', {
+              callId: callIdRef.current,
+              candidate: event.candidate.toJSON(),
+              to: participantId,
+            });
+          }
         }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        console.log(`[WebRTC] ICE state with ${participantId}: ${pc.iceConnectionState}`);
+        if (pc.iceConnectionState === 'failed') {
+          console.warn('[WebRTC] ICE failed — TURN server may be needed or unreachable');
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        console.log(`[WebRTC] Connection state with ${participantId}: ${pc.connectionState}`);
       };
       pc.ontrack = (event: any) => {
         const incomingStream = (event.streams && event.streams[0]) ? event.streams[0] : null;
         const incomingTrack = event.track;
+
+        // Explicitly enable the track so audio plays
+        if (incomingTrack) {
+          incomingTrack.enabled = true;
+          console.log(`[WebRTC] Received ${incomingTrack.kind} track from ${participantId}, enabled=${incomingTrack.enabled}`);
+        }
+
         setCallState(prev => {
           const p = new Map(prev.participants);
           const existing = p.get(participantId);
@@ -412,18 +654,34 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
           }
 
           const finalStream = stream || incomingStream;
+
+          // Apply distance-based gain only in spatial mode; full volume in standard rooms
+          if (incomingTrack?.kind === 'audio' && typeof finalStream?.getAudioTracks === 'function') {
+            const isSpatial = roomMode === 'SPATIAL';
+            const MAX_DISTANCE = 450;
+            const localPos = prev.localPosition || { x: 0, y: 0 };
+            const pos = existing?.position;
+            const vol = (isSpatial && pos)
+              ? Math.max(0.1, 1 - Math.sqrt(Math.pow(pos.x - localPos.x, 2) + Math.pow(pos.y - localPos.y, 2)) / MAX_DISTANCE)
+              : 1;
+            try {
+              finalStream.getAudioTracks().forEach((track: any) => {
+                if (typeof track._setVolume === 'function') track._setVolume(vol);
+                track.enabled = true;
+              });
+            } catch (e) {}
+          }
+
           const updated = {
             ...(existing || { userId: participantId, userName: 'Participant', isMuted: false, isVideoOff: false }),
             stream: finalStream,
-            hasVideo: true,
-            hasAudio: true,
+            hasVideo: incomingTrack?.kind === 'video',
+            hasAudio: incomingTrack?.kind === 'audio',
           };
           p.set(participantId, updated);
-          return { ...prev, participants: p };
+          return { ...prev, status: 'connected', participants: p };
         });
-
-        // Drain any queued ICE candidates now that we'll soon have remoteDescription
-        // (actual drain happens in handleIceCandidate after setRemoteDescription)
+        startDurationTimer();
       };
 
       // Immediately attach local stream tracks if already acquired
@@ -444,10 +702,12 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       peerConnections.current.set(participantId, pc);
     }
     return pc;
-  }, [socket]);
+  }, [socket, startDurationTimer]);
 
   const handleIncomingOffer = useCallback(async (from: string, offer: any) => {
     if (!RTCSessionDescription || !RTCPeerConnection) return;
+    setCallState(prev => ({ ...prev, status: 'connected' }));
+    startDurationTimer();
     const pc = getOrCreatePC(from);
     if (!pc) return;
     // Ensure local tracks attached (getOrCreatePC already does this, but belt-and-suspenders)
@@ -465,9 +725,14 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     await pc.setLocalDescription(answer);
     const targetCallId = callIdRef.current || callState.callId;
     if (socket && targetCallId) {
-      socket.emit(isVoiceChannel ? 'voice:answer' : 'call:answer', { callId: targetCallId, answer, to: from });
+      if (isVoiceChannel) {
+        // Backend expects: { channelId, answer, targetUserId }
+        socket.emit('voice:answer', { channelId: targetCallId, answer, targetUserId: from });
+      } else {
+        socket.emit('call:answer', { callId: targetCallId, answer, to: from });
+      }
     }
-  }, [getOrCreatePC, socket, callState.callId, attachLocalTracks]);
+  }, [getOrCreatePC, socket, callState.callId, attachLocalTracks, startDurationTimer]);
 
   const getUserMedia = useCallback(async (type: 'audio' | 'video', role: CallRole = 'speaker') => {
     if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') return null;
@@ -508,7 +773,20 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   const initiateCall = useCallback(async (recipientId: string, type: 'audio' | 'video', chatId?: string) => {
     if (!currentUser) throw new Error('Not authenticated');
     recipientIdRef.current = recipientId;
-    setCallState(prev => ({ ...prev, status: 'connecting', callType: type, error: null }));
+    setCallState(prev => {
+      const p = new Map(prev.participants);
+      if (!p.has(recipientId)) {
+        p.set(recipientId, {
+          userId: recipientId,
+          userName: 'Participant',
+          hasVideo: type === 'video',
+          hasAudio: true,
+          isMuted: false,
+          isVideoOff: type !== 'video'
+        });
+      }
+      return { ...prev, status: 'connecting', callType: type, error: null, participants: p };
+    });
     try {
       await configureAudioMode();
       const localStream = await getUserMedia(type);
@@ -538,14 +816,20 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     try {
       await configureAudioMode();
       if (!isVoiceChannel) { await axiosClient.post(ENDPOINTS.CALLS.JOIN(joinCallId)); }
-      const localStream = await getUserMedia(callState.callType, actualRole);
-      if (localStream) {
-        localStreamRef.current = localStream;
-        setCallState(prev => ({ ...prev, localStream }));
+      try {
+        const localStream = await getUserMedia(callState.callType, actualRole);
+        if (localStream) {
+          localStreamRef.current = localStream;
+          setCallState(prev => ({ ...prev, localStream }));
+        }
+      } catch (mediaErr) {
+        console.warn('[CallManager] Audio stream capture warning on dev/emulator:', mediaErr);
       }
+
       if (isVoiceChannel) {
         socket?.emit('voice-channel:join-room', joinCallId);
-        setCallState(prev => ({ ...prev, status: 'connected' }));
+        socket?.emit('voice:join', { channelId: joinCallId });
+        setCallState(prev => ({ ...prev, status: 'connected', error: null }));
         startDurationTimer();
       } else {
         socket?.emit('call:accept', { callId: joinCallId });
@@ -564,12 +848,15 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     const { callId: currentCallId } = callState;
     cleanup();
     if (currentCallId) {
-      // The backend call:leave handler now emits call:ended to all participants,
-      // updates the call log, and creates the chat message — no REST call needed.
-      socket?.emit('call:leave', { callId: currentCallId });
+      if (isVoiceChannel) {
+        socket?.emit('voice:leave', { roomId: currentCallId, channelId: currentCallId });
+        socket?.emit('voice-channel:leave-room', currentCallId);
+      } else {
+        socket?.emit('call:leave', { callId: currentCallId });
+      }
     }
     setCallState(prev => ({ ...prev, status: 'ended', callId: null }));
-  }, [callState.callId, socket, cleanup]);
+  }, [callState.callId, socket, cleanup, isVoiceChannel]);
 
   const toggleMute = useCallback(() => {
     const { localStream, callId: currentCallId } = callState;
@@ -580,10 +867,14 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         track.enabled = !track.enabled;
         const muted = !track.enabled;
         setCallState(prev => ({ ...prev, isMuted: muted }));
-        socket?.emit('call:toggle-audio', { callId: currentCallId, enabled: track.enabled });
+        if (isVoiceChannel) {
+          socket?.emit('voice:mute-status', { channelId: currentCallId, isMuted: muted });
+        } else {
+          socket?.emit('call:toggle-audio', { callId: currentCallId, enabled: track.enabled });
+        }
       }
     } catch {}
-  }, [callState.localStream, callState.callId, socket]);
+  }, [callState.localStream, callState.callId, socket, isVoiceChannel]);
 
   const toggleVideo = useCallback(() => {
     const { localStream, callId: currentCallId } = callState;
@@ -594,13 +885,21 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         track.enabled = !track.enabled;
         const videoOff = !track.enabled;
         setCallState(prev => ({ ...prev, isVideoOff: videoOff }));
-        socket?.emit('call:toggle-video', { callId: currentCallId, enabled: track.enabled });
+        if (isVoiceChannel) {
+          socket?.emit('voice:video-status', { channelId: currentCallId, isVideoEnabled: !videoOff });
+        } else {
+          socket?.emit('call:toggle-video', { callId: currentCallId, enabled: track.enabled });
+        }
       }
     } catch {}
-  }, [callState.localStream, callState.callId, socket]);
+  }, [callState.localStream, callState.callId, socket, isVoiceChannel]);
 
   const toggleSpeaker = useCallback(() => {
-    setCallState(prev => ({ ...prev, isSpeakerOn: !prev.isSpeakerOn }));
+    setCallState(prev => {
+      const nextSpeaker = !prev.isSpeakerOn;
+      configureAudioMode(nextSpeaker);
+      return { ...prev, isSpeakerOn: nextSpeaker };
+    });
   }, []);
 
   const switchCamera = useCallback(async () => {
@@ -657,15 +956,27 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
               const offer = await pc.createOffer();
               await pc.setLocalDescription(offer);
               if (socket && callState.callId) {
-                socket.emit(isVoiceChannel ? 'voice:offer' : 'call:offer', {
-                  callId: callState.callId,
-                  offer,
-                  to: participantId
-                });
+                if (isVoiceChannel) {
+                  socket.emit('voice:offer', {
+                    channelId: callState.callId,
+                    offer,
+                    targetUserId: participantId
+                  });
+                } else {
+                  socket.emit('call:offer', {
+                    callId: callState.callId,
+                    offer,
+                    to: participantId
+                  });
+                }
               }
             } catch(e) {}
           });
-          socket?.emit('call:toggle-audio', { callId: callState.callId, enabled: true });
+          socket?.emit(isVoiceChannel ? 'voice:toggle-audio' : 'call:toggle-audio', {
+            callId: callState.callId,
+            channelId: callState.callId,
+            enabled: true
+          });
           if (callState.callType === 'video') {
             socket?.emit('call:toggle-video', { callId: callState.callId, enabled: true });
           }
@@ -673,6 +984,44 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       }
     }
   }, [callState.role, callState.localStream, callState.callType, callState.callId, socket, getUserMedia]);
+
+  const updateParticipantRole = useCallback((targetUserId: string, newRole: CallRole) => {
+    if (targetUserId === currentUser?._id) {
+      changeRole(newRole);
+    }
+    setCallState(prev => {
+      const p = new Map(prev.participants);
+      const existing = p.get(targetUserId);
+      if (existing) {
+        p.set(targetUserId, { ...existing, role: newRole });
+      }
+      return { ...prev, participants: p };
+    });
+  }, [currentUser?._id, changeRole]);
+
+  const updateParticipantMute = useCallback((targetUserId: string, isMuted: boolean) => {
+    if (targetUserId === currentUser?._id) {
+      setCallState(prev => ({ ...prev, isMuted }));
+    }
+    setCallState(prev => {
+      const p = new Map(prev.participants);
+      const existing = p.get(targetUserId);
+      if (existing) {
+        p.set(targetUserId, { ...existing, isMuted, hasAudio: !isMuted });
+      }
+      return { ...prev, participants: p };
+    });
+  }, [currentUser?._id]);
+
+  const kickParticipant = useCallback((targetUserId: string) => {
+    setCallState(prev => {
+      const p = new Map(prev.participants);
+      p.delete(targetUserId);
+      return { ...prev, participants: p };
+    });
+    const pc = peerConnections.current.get(targetUserId);
+    if (pc) { try { pc.close(); } catch {} peerConnections.current.delete(targetUserId); }
+  }, []);
 
   return {
     state: {
@@ -701,6 +1050,9 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     switchCamera,
     clearError,
     changeRole,
+    updateParticipantRole,
+    updateParticipantMute,
+    kickParticipant,
     role: callState.role,
     moveTo,
   };

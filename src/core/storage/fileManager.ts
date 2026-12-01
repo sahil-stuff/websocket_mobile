@@ -52,10 +52,24 @@ export async function saveAtomicJson(filename: string, data: any): Promise<boole
       encoding: FileSystem.EncodingType.UTF8,
     });
 
-    await FileSystem.moveAsync({
-      from: tempUri,
-      to: finalUri,
-    });
+    try {
+      // On Android, moveAsync fails if target file already exists
+      const existing = await FileSystem.getInfoAsync(finalUri);
+      if (existing.exists) {
+        await FileSystem.deleteAsync(finalUri, { idempotent: true });
+      }
+
+      await FileSystem.moveAsync({
+        from: tempUri,
+        to: finalUri,
+      });
+    } catch (_) {
+      // Fallback: direct write if moveAsync encounters a filesystem lock/concurrency collision
+      await FileSystem.writeAsStringAsync(finalUri, jsonString, {
+        encoding: FileSystem.EncodingType.UTF8,
+      });
+      await FileSystem.deleteAsync(tempUri, { idempotent: true }).catch(() => {});
+    }
 
     return true;
   } catch (err) {

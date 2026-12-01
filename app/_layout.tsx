@@ -71,6 +71,9 @@ function AppInitializer() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="settings" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)/login" />
+        <Stack.Screen name="(auth)/register" />
+        <Stack.Screen name="(auth)/otp-verify" />
+        <Stack.Screen name="(auth)/biometric-unlock" />
         <Stack.Screen name="call/[id]" options={{ presentation: 'fullScreenModal' }} />
       </Stack>
     </>

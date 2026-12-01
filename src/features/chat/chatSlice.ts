@@ -119,6 +119,7 @@ export const fetchMessages = createAsyncThunk(
 
 import { saveOutboundMessageAtomic } from '../../core/storage/database';
 import { outboxService } from '../../services/outboxService';
+import { socketClient } from '../../core/socket/socketClient';
 
 export function generateClientMessageId(): string {
   const timestamp = Date.now().toString(36);
@@ -181,7 +182,11 @@ export const sendMessage = createAsyncThunk(
       };
 
       // 1. Atomic Local SQLite Save (messages + message_outbox)
-      await saveOutboundMessageAtomic(localMsg, payload);
+      try {
+        await saveOutboundMessageAtomic(localMsg, payload);
+      } catch (dbErr) {
+        console.warn('[chatSlice] SQLite local write non-fatal warning:', dbErr);
+      }
 
       // 2. Immediate UI update
       const uiMessage = {
@@ -201,12 +206,34 @@ export const sendMessage = createAsyncThunk(
       dispatch(chatSlice.actions.messageReceived({ chatId: messageData.chatId, message: uiMessage }));
 
       // 3. Trigger outbox delivery processor in background
-      outboxService.processOutbox().catch((err) => console.warn('[chatSlice] Outbox process warning:', err));
+      outboxService.processOutbox().catch((err) => {
+        console.warn('[chatSlice] Outbox process warning, attempting direct fallback:', err);
+        const socket = socketClient.getSocket();
+        if (socket && socket.connected && !isLocalFile) {
+          socket.emit('chat:message', payload);
+        } else if (!isLocalFile) {
+          axiosClient.post(ENDPOINTS.CHAT.SEND, payload).catch((e) => {
+            console.warn('[chatSlice] Direct send fallback warning:', e?.message);
+          });
+        }
+      });
 
       return uiMessage;
     } catch (err: any) {
       console.error('[chatSlice] Error in local-first sendMessage:', err);
       return rejectWithValue(err.message || 'Failed to persist local outbound message');
+    }
+  }
+);
+
+export const retrySendMessage = createAsyncThunk(
+  'chat/retrySendMessage',
+  async (messageId: string, { dispatch, rejectWithValue }) => {
+    try {
+      await outboxService.retryMessage(messageId);
+      return messageId;
+    } catch (err: any) {
+      return rejectWithValue(err.message || 'Failed to retry message delivery');
     }
   }
 );
@@ -239,23 +266,68 @@ export const chatSlice = createSlice({
         // Update existing message properties (e.g. serverMessageId, status)
         Object.assign(exists, msg);
       }
+
+      // Synchronize latest message preview to conversation list
+      if (Array.isArray(state.conversations) && chatId) {
+        const convIndex = state.conversations.findIndex((c: any) => c._id === chatId || c.id === chatId);
+        const lastMsgObj = {
+          _id: msgId,
+          content: msg.content || (msg.type === 'image' ? '📷 Photo' : (msg.type === 'video' ? '🎥 Video' : (msg.type === 'audio' ? '🎵 Audio' : 'Message'))),
+          type: msg.type || 'text',
+          sender: msg.sender,
+          createdAt: msg.createdAt || new Date().toISOString(),
+          attachments: msg.attachments
+        };
+        const messageTimestamp = msg.createdAt || new Date().toISOString();
+
+        if (convIndex !== -1) {
+          const conv = state.conversations[convIndex];
+          conv.lastMessage = lastMsgObj;
+          conv.lastMessageAt = messageTimestamp;
+          // Float active conversation to top
+          if (convIndex > 0) {
+            state.conversations.splice(convIndex, 1);
+            state.conversations.unshift(conv);
+          }
+        }
+      }
     },
     messageStatusUpdated: (
       state,
-      action: PayloadAction<{ messageId: string; chatId: string; status: string; serverMessageId?: string; error?: string }>
+      action: PayloadAction<{ messageId: string; chatId?: string; status: string; serverMessageId?: string; error?: string | null }>
     ) => {
-      const { messageId, chatId, status, serverMessageId } = action.payload;
-      const chatMessages = state.messagesByChat[chatId];
-      if (chatMessages) {
-        const msg = chatMessages.find((m: any) => 
+      const { messageId, chatId, status, serverMessageId, error } = action.payload;
+
+      const updateMsg = (msg: any) => {
+        msg.status = status;
+        if (serverMessageId) {
+          msg.serverMessageId = serverMessageId;
+        }
+        if (error !== undefined) {
+          msg.error = error;
+        }
+      };
+
+      if (chatId && state.messagesByChat[chatId]) {
+        const msg = state.messagesByChat[chatId].find((m: any) => 
           m._id === messageId || 
           m.clientMessageId === messageId || 
           (serverMessageId && m._id === serverMessageId)
         );
-        if (msg) {
-          msg.status = status;
-          if (serverMessageId) {
-            msg.serverMessageId = serverMessageId;
+        if (msg) updateMsg(msg);
+      } else {
+        for (const cId of Object.keys(state.messagesByChat)) {
+          const list = state.messagesByChat[cId];
+          if (Array.isArray(list)) {
+            const msg = list.find((m: any) => 
+              m._id === messageId || 
+              m.clientMessageId === messageId || 
+              (serverMessageId && m._id === serverMessageId)
+            );
+            if (msg) {
+              updateMsg(msg);
+              break;
+            }
           }
         }
       }
