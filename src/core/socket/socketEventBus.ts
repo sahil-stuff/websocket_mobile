@@ -546,7 +546,14 @@ export function registerSocketEventBus(store: Store): void {
 
   // 13. Auth token expiry
   socket.on('auth:token-expired', () => {
-    store.dispatch({ type: 'auth/tokenExpired' });
+    try {
+      const { performCoordinatedLogout } = require('../api/axiosClient');
+      performCoordinatedLogout(() => store.dispatch({ type: 'auth/tokenExpired' })).catch(() => {
+        store.dispatch({ type: 'auth/tokenExpired' });
+      });
+    } catch {
+      store.dispatch({ type: 'auth/tokenExpired' });
+    }
   });
 
   // 14. Whiteboard Events

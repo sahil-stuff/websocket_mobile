@@ -1,7 +1,8 @@
 import { configureStore, combineReducers } from '@reduxjs/toolkit';
 import { 
   persistStore, 
-  persistReducer, 
+  persistReducer,
+  createTransform,
   FLUSH, 
   REHYDRATE, 
   PAUSE, 
@@ -10,7 +11,7 @@ import {
   REGISTER 
 } from 'redux-persist';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import authReducer from '../features/auth/authSlice';
+import authReducer, { AuthState, sanitizeUserForPersistence } from '../features/auth/authSlice';
 import chatReducer from '../features/chat/chatSlice';
 import locationReducer from '../features/location/locationSlice';
 import postReducer from '../features/post/postSlice';
@@ -25,10 +26,31 @@ import groupReducer from '../features/groups/groupSlice';
 import storyReducer from '../features/stories/storySlice';
 import settingsReducer from '../features/settings/settingsSlice';
 
+/**
+ * P0-SEC: Never persist JWT tokens, 2FA secrets, or trust persisted isAuthenticated
+ * in unencrypted AsyncStorage. Credentials live exclusively in SecureStore, and
+ * cold-start routing waits for explicit SecureStore hydration/validation.
+ */
+export const authPersistenceTransform = createTransform<AuthState, Partial<AuthState>>(
+  (inboundState) => ({
+    user: sanitizeUserForPersistence(inboundState?.user ?? null),
+  }),
+  (outboundState) => ({
+    user: sanitizeUserForPersistence(outboundState?.user ?? null),
+    token: null,
+    isAuthenticated: false,
+    isHydrated: false,
+    isLoading: false,
+    error: null,
+  }),
+  { whitelist: ['auth'] }
+);
+
 const persistConfig = {
   key: 'root',
   storage: AsyncStorage,
   whitelist: ['auth', 'settings'],
+  transforms: [authPersistenceTransform],
 };
 
 const rootReducer = combineReducers({

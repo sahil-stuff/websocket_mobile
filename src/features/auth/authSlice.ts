@@ -26,10 +26,11 @@ export interface User {
   isTwoFactorEnabled?: boolean;
 }
 
-interface AuthState {
+export interface AuthState {
   user: User | null;
   token: string | null;
   isAuthenticated: boolean;
+  isHydrated: boolean;
   isLoading: boolean;
   error: string | null;
 }
@@ -38,9 +39,25 @@ const initialState: AuthState = {
   user: null,
   token: null,
   isAuthenticated: false,
+  isHydrated: false,
   isLoading: false,
   error: null,
 };
+
+/**
+ * Strip sensitive credential fields (such as 2FA secret) before persisting
+ * user metadata to unencrypted AsyncStorage.
+ */
+export function sanitizeUserForPersistence(user: User | null): User | null {
+  if (!user) return null;
+  const sanitized: User = { ...user };
+  if (sanitized.twoFactorAuth) {
+    sanitized.twoFactorAuth = {
+      enabled: Boolean(sanitized.twoFactorAuth.enabled),
+    };
+  }
+  return sanitized;
+}
 
 export const authSlice = createSlice({
   name: 'auth',
@@ -53,6 +70,7 @@ export const authSlice = createSlice({
       state.user = action.payload.user;
       state.token = action.payload.token;
       state.isAuthenticated = true;
+      state.isHydrated = true;
       state.isLoading = false;
       state.error = null;
     },
@@ -60,8 +78,12 @@ export const authSlice = createSlice({
       state.user = null;
       state.token = null;
       state.isAuthenticated = false;
+      state.isHydrated = true;
       state.isLoading = false;
       state.error = null;
+    },
+    setAuthHydrated: (state, action: PayloadAction<boolean>) => {
+      state.isHydrated = action.payload;
     },
     updateUser: (state, action: PayloadAction<Partial<User>>) => {
       if (state.user) {
@@ -95,9 +117,10 @@ export const authSlice = createSlice({
       state.user = null;
       state.token = null;
       state.isAuthenticated = false;
+      state.isHydrated = true;
     },
   },
 });
 
-export const { setCredentials, logout, updateUser, setLoading, setError, tokenExpired } = authSlice.actions;
+export const { setCredentials, logout, updateUser, setLoading, setError, tokenExpired, setAuthHydrated } = authSlice.actions;
 export default authSlice.reducer;

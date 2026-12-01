@@ -17,51 +17,57 @@ try {
 /**
  * Production-grade Hardware KeyStore / Keychain wrapper.
  * Uses expo-secure-store on iOS/Android and localStorage on Web.
+ * Never silently downgrades native credential storage to plaintext AsyncStorage.
  */
 export async function setSecureItem(key: string, value: string): Promise<void> {
-  try {
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(key, value);
-      }
-      return;
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(key, value);
     }
-    await SecureStore.setItemAsync(key, value);
-  } catch (error) {
-    console.warn(`[SecureStore] Fallback to AsyncStorage for "${key}":`, error);
-    await AsyncStorage.setItem(key, value);
+    return;
   }
+  if (!SecureStore || typeof SecureStore.setItemAsync !== 'function') {
+    throw new Error(`[SecureStore] Native SecureStore unavailable for key "${key}"`);
+  }
+  await SecureStore.setItemAsync(key, value);
 }
 
 export async function getSecureItem(key: string): Promise<string | null> {
-  try {
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        return window.localStorage.getItem(key);
-      }
-      return null;
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage.getItem(key);
     }
-    const val = await SecureStore.getItemAsync(key);
-    if (val !== null) return val;
-    return await AsyncStorage.getItem(key);
+    return null;
+  }
+  if (!SecureStore || typeof SecureStore.getItemAsync !== 'function') {
+    return null;
+  }
+  try {
+    return await SecureStore.getItemAsync(key);
   } catch (error) {
-    console.warn(`[SecureStore] Fallback read from AsyncStorage for "${key}":`, error);
-    return await AsyncStorage.getItem(key);
+    console.warn(`[SecureStore] Failed to read key "${key}" from SecureStore:`, error);
+    return null;
   }
 }
 
 export async function removeSecureItem(key: string): Promise<void> {
-  try {
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.removeItem(key);
-      }
-      return;
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(key);
     }
-    await SecureStore.deleteItemAsync(key);
-    await AsyncStorage.removeItem(key);
+    return;
+  }
+  try {
+    if (SecureStore && typeof SecureStore.deleteItemAsync === 'function') {
+      await SecureStore.deleteItemAsync(key);
+    }
   } catch (error) {
     console.warn(`[SecureStore] Error removing key "${key}":`, error);
-    await AsyncStorage.removeItem(key);
+  }
+  // Clean up any legacy AsyncStorage copy from older builds
+  if (AsyncStorage && typeof AsyncStorage.removeItem === 'function') {
+    try {
+      await AsyncStorage.removeItem(key);
+    } catch {}
   }
 }
