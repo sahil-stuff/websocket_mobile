@@ -80,48 +80,78 @@ export default function IncomingCallModal() {
       });
     };
 
-    // Call ended/cancelled remotely
-    const handleCallEnded = () => {
-      setIncomingCall(null);
+    // Call ended/declined remotely — dismiss only if callId matches or none specified
+    const handleCallEnded = (data?: any) => {
+      const endedCallId = data?.callId || data?.id;
+      setIncomingCall((prev) => {
+        if (!prev) return null;
+        if (!endedCallId || prev.callId === endedCallId) {
+          return null;
+        }
+        return prev;
+      });
     };
 
-    // Register with global socket event bus callback listener
+    // Call cancelled (1:1 glare or caller cancel)
+    const handleCallCancelled = (data?: any) => {
+      const cancelledCallId = data?.callId || data?.id;
+      setIncomingCall((prev) => {
+        if (!prev || prev.isGroup) return prev;
+        if (!cancelledCallId || prev.callId === cancelledCallId) {
+          return null;
+        }
+        return prev;
+      });
+    };
+
+    // Group call ring cancelled before answer
+    const handleGroupRingCancelled = (data?: any) => {
+      const cancelledCallId = data?.callId;
+      const cancelledGroupId = data?.groupId;
+      setIncomingCall((prev) => {
+        if (!prev || !prev.isGroup) return prev;
+        if (
+          (cancelledCallId && prev.callId === cancelledCallId) ||
+          (cancelledGroupId && prev.groupId === cancelledGroupId)
+        ) {
+          return null;
+        }
+        return prev;
+      });
+    };
+
+    // Register with global socket event bus callback listener (survives socket reconnects)
     const { registerIncomingCallListener } = require('../../core/socket/socketEventBus');
     registerIncomingCallListener(handleDirectCallIncoming, handleCallEnded);
 
-    const setupListeners = () => {
-      const socket = socketClient.getSocket();
-      if (socket) {
-        socket.off('call:incoming', handleDirectCallIncoming);
-        socket.off('call:ring', handleDirectCallIncoming);
-        socket.off('call:ended', handleCallEnded);
-        socket.off('call:rejected', handleCallEnded);
-        socket.off('group:call:incoming', handleGroupCallIncoming);
-        socket.off('group:call:ended', handleCallEnded);
-
-        socket.on('call:incoming', handleDirectCallIncoming);
-        socket.on('call:ring', handleDirectCallIncoming);
-        socket.on('call:ended', handleCallEnded);
-        socket.on('call:rejected', handleCallEnded);
-        socket.on('group:call:incoming', handleGroupCallIncoming);
-        socket.on('group:call:ended', handleCallEnded);
-      }
+    const socket = socketClient.getSocket();
+    const attachDirect = (s: any) => {
+      if (!s) return;
+      s.on('call:incoming', handleDirectCallIncoming);
+      s.on('call:ended', handleCallEnded);
+      s.on('call:cancelled', handleCallCancelled);
+      s.on('group:call:incoming', handleGroupCallIncoming);
+      s.on('group:call:ended', handleCallEnded);
+      s.on('group:call:ring-cancelled', handleGroupRingCancelled);
     };
 
-    setupListeners();
-    const timer = setInterval(setupListeners, 3000);
+    const detachDirect = (s: any) => {
+      if (!s) return;
+      s.off('call:incoming', handleDirectCallIncoming);
+      s.off('call:ended', handleCallEnded);
+      s.off('call:cancelled', handleCallCancelled);
+      s.off('group:call:incoming', handleGroupCallIncoming);
+      s.off('group:call:ended', handleCallEnded);
+      s.off('group:call:ring-cancelled', handleGroupRingCancelled);
+    };
+
+    if (socket) {
+      attachDirect(socket);
+    }
 
     return () => {
-      clearInterval(timer);
       const s = socketClient.getSocket();
-      if (s) {
-        s.off('call:incoming', handleDirectCallIncoming);
-        s.off('call:ring', handleDirectCallIncoming);
-        s.off('call:ended', handleCallEnded);
-        s.off('call:rejected', handleCallEnded);
-        s.off('group:call:incoming', handleGroupCallIncoming);
-        s.off('group:call:ended', handleCallEnded);
-      }
+      if (s) detachDirect(s);
     };
   }, []);
 

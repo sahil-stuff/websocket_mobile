@@ -108,16 +108,24 @@ export default function CallScreen() {
     })
   ).current;
 
-  // Auto-initiate or auto-join call
+  const hasJoinedRef = useRef(false);
+
+  // Auto-initiate or auto-join call (guard against duplicate joinCall on mode === 'accept')
   useEffect(() => {
     if (callStatus === 'idle') {
       if (mode === 'initiate' && recipientId) {
+        hasJoinedRef.current = false;
         initiateCall(recipientId, type, id).catch(() => {});
-      } else if (id) {
-        joinCall(id).catch(() => {});
+      } else if (id && !hasJoinedRef.current) {
+        hasJoinedRef.current = true;
+        joinCall(id).catch(() => {
+          hasJoinedRef.current = false;
+        });
       }
+    } else {
+      hasJoinedRef.current = false;
     }
-  }, [id, callStatus, mode, recipientId]);
+  }, [id, callStatus, mode, recipientId, type, initiateCall, joinCall]);
 
   // Navigate back when call ends/fails
   useEffect(() => {

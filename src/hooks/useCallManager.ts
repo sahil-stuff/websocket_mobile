@@ -20,6 +20,42 @@ import {
 
 export type CallRole = 'host' | 'co-host' | 'speaker' | 'listener';
 
+export interface StrictCallMatchContext {
+  isVoiceChannel: boolean;
+  activeCallId: string | null;
+  initialCallId: string | null;
+  recipientId: string | null;
+}
+
+export interface StrictCallMatchEvent {
+  eventCallId?: string;
+  fromUser?: string;
+  channelId?: string;
+}
+
+/**
+ * Pure helper to strictly match incoming socket events to the active call.
+ * - Voice channels: match only if event has no channelId or channelId matches activeCallId.
+ * - 1:1 calls: if eventCallId provided, it MUST match activeCallId OR initialCallId (never fall back to fromUser).
+ * - 1:1 calls: if eventCallId absent, match only if fromUser matches recipientId.
+ * - NEVER return true when both eventCallId and fromUser are missing.
+ */
+export function isStrictCallMatch(
+  context: StrictCallMatchContext,
+  event: StrictCallMatchEvent
+): boolean {
+  if (context.isVoiceChannel) {
+    return !event.channelId || event.channelId === context.activeCallId;
+  }
+  if (event.eventCallId !== undefined) {
+    return event.eventCallId === context.activeCallId || event.eventCallId === context.initialCallId;
+  }
+  if (event.fromUser !== undefined) {
+    return Boolean(event.fromUser && context.recipientId && event.fromUser === context.recipientId);
+  }
+  return false;
+}
+
 export interface CallParticipant {
   userId: string;
   userName: string;
@@ -113,13 +149,16 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
 
   // Helper to verify if an incoming socket event belongs to this active call
   const isCallMatch = (eventCallId?: string, fromUser?: string): boolean => {
-    if (isVoiceChannel) return true;
-    if (!eventCallId && !fromUser) return true;
-    if (eventCallId && (eventCallId === callIdRef.current || eventCallId === initialCallIdRef.current)) return true;
-    if (fromUser && recipientIdRef.current && fromUser === recipientIdRef.current) return true;
-    // Fallback: if we have an active call session or matching ID, accept the signaling
-    if (callIdRef.current || initialCallIdRef.current) return true;
-    return false;
+    return isStrictCallMatch(
+      {
+        isVoiceChannel,
+        activeCallId: callIdRef.current,
+        initialCallId: initialCallIdRef.current,
+        recipientId: recipientIdRef.current,
+      },
+      // For voice channels, isStrictCallMatch expects channelId property
+      isVoiceChannel ? { channelId: eventCallId, fromUser } : { eventCallId, fromUser }
+    );
   };
 
   // ─── Duration timer ──────────────────────────────────────────────────────
@@ -142,17 +181,39 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       clearInterval(durationInterval.current);
       durationInterval.current = null;
     }
+    if (localStreamRef.current) {
+      try { localStreamRef.current.getTracks().forEach((t: any) => t.stop()); } catch {}
+      localStreamRef.current = null;
+    }
     // Stop all local media tracks AND nullify the stream in state
     setCallState(prev => {
       if (prev.localStream) {
         try { prev.localStream.getTracks().forEach((t: any) => t.stop()); } catch {}
       }
-      return { ...prev, localStream: null };
+      // Stop remote participant stream tracks safely
+      if (prev.participants) {
+        prev.participants.forEach((participant: any) => {
+          if (participant.stream && typeof participant.stream.getTracks === 'function') {
+            try {
+              participant.stream.getTracks().forEach((t: any) => t.stop());
+            } catch {}
+          }
+        });
+      }
+      // Clear participants Map and nullify localStream
+      return { ...prev, localStream: null, participants: new Map() };
     });
     peerConnections.current.forEach(pc => { try { pc.close(); } catch {} });
     peerConnections.current.clear();
+    iceCandidateQueue.current.clear();
     callIdRef.current = null;
+    initialCallIdRef.current = null;
+    recipientIdRef.current = null;
   }, []);
+
+  useEffect(() => {
+    return () => cleanup();
+  }, [cleanup]);
 
   // ─── Socket events ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -338,10 +399,22 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       }
     };
 
-    const handleCallEnded = (data: { callId?: string; duration?: number }) => {
-      if (!isCallMatch(data?.callId)) return;
+    const handleCallEnded = (data: { callId?: string; channelId?: string; duration?: number; reason?: string }) => {
+      // For voice channels, backend sends channelId; for 1:1 calls, it sends callId
+      const eventCallId = isVoiceChannel ? data?.channelId : data?.callId;
+      if (!isCallMatch(eventCallId)) return;
       cleanup();
-      setCallState(prev => ({ ...prev, status: 'ended', duration: data?.duration || 0 }));
+      if (data?.reason === 'declined') {
+        setCallState(prev => ({ ...prev, status: 'ended', error: 'Call declined' }));
+      } else {
+        setCallState(prev => ({ ...prev, status: 'ended', duration: data?.duration || 0 }));
+      }
+    };
+
+    const handleCallCancelled = (data: { callId?: string; message?: string }) => {
+      if (isVoiceChannel || !isCallMatch(data?.callId)) return;
+      cleanup();
+      setCallState(prev => ({ ...prev, status: 'ended', error: data?.message || 'Call cancelled' }));
     };
 
     const handleCallInitiated = (data: { callId?: string; status?: string }) => {
@@ -389,6 +462,9 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
 
     const handleCallAccepted = async (data: { callId?: string; recipientId?: string; from?: string; acceptedBy?: string }) => {
       if (!isVoiceChannel) {
+        // Validate callId match before modifying state or creating WebRTC offer
+        if (!isCallMatch(data?.callId)) return;
+        
         const acceptedById = data?.acceptedBy || data?.from || recipientIdRef.current;
         const myId = currentUser?._id;
         // Only the caller (whose currentUser._id is NOT acceptedById) creates the WebRTC offer.
@@ -540,12 +616,15 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     socket.on('call:accepted', handleCallAccepted);
     socket.on('call:rejected', handleCallRejected);
     socket.on('call:initiated', handleCallInitiated);
+    if (!isVoiceChannel) {
+      socket.on('call:cancelled', handleCallCancelled);
+    }
     socket.on(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
     socket.on(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
     socket.on('voice:participant-muted', handleAudioToggled);
 
     return () => {
-      if (isVoiceChannel && roomMode === 'SPATIAL') {
+      if (isVoiceChannel) {
         socket.off('spatial:move-made', handleMoveMade);
       }
       socket.off(isVoiceChannel ? 'voice:user-joined' : 'call:user-joined', handleUserJoined);
@@ -565,6 +644,9 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       socket.off('call:accepted', handleCallAccepted);
       socket.off('call:rejected', handleCallRejected);
       socket.off('call:initiated', handleCallInitiated);
+      if (!isVoiceChannel) {
+        socket.off('call:cancelled', handleCallCancelled);
+      }
       socket.off(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
       socket.off(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
       socket.off('voice:participant-muted', handleAudioToggled);
