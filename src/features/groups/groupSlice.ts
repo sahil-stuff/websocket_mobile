@@ -82,12 +82,16 @@ export const joinGroup = createAsyncThunk(
 export const sendGroupMessage = createAsyncThunk(
   'groups/sendMessage',
   async (
-    { groupId, content, type = 'text', replyTo }: { groupId: string; content: string; type?: string; replyTo?: string },
+    { groupId, content, type = 'text', replyTo, fileUrl }: { groupId: string; content: string; type?: string; replyTo?: string; fileUrl?: string },
     { rejectWithValue }
   ) => {
     try {
       const body: any = { content, type };
       if (replyTo) body.replyTo = replyTo;
+      if (fileUrl) {
+        body.fileUrl = fileUrl;
+        body.attachments = [{ type: type === 'video' ? 'video' : 'image', url: fileUrl }];
+      }
       const res = await axiosClient.post(ENDPOINTS.GROUPS.SEND_MESSAGE(groupId), body);
       const message = res.data?.data?.message || res.data?.data || res.data;
       return { groupId, message };

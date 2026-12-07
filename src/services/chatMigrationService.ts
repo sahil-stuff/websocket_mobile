@@ -18,7 +18,9 @@ import { axiosClient } from '../core/api/axiosClient';
 /**
  * Pure JavaScript SHA-256 implementation for cross-platform checksum verification
  */
-export function sha256Hex(ascii: string): string {
+export function sha256Hex(input: string): string {
+  // Convert any UTF-8 string to 8-bit byte string to match crypto.createHash('sha256')
+  let ascii = unescape(encodeURIComponent(input));
   function rightRotate(value: number, amount: number) {
     return (value >>> amount) | (value << (32 - amount));
   }
@@ -199,7 +201,7 @@ export async function migrateChatHistory(
     let cursor: string | null = state?.nextCursor || null;
 
     while (true) {
-      let url = `/api/messages/migrate?chatId=${encodeURIComponent(chatId)}&limit=100`;
+      let url = `/messages/migrate?chatId=${encodeURIComponent(chatId)}&limit=100`;
       if (cursor) {
         url += `&cursor=${encodeURIComponent(cursor)}`;
       }

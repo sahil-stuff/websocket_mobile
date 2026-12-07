@@ -17,3 +17,16 @@ ios/
 .env.local
 .env.development
 .env.*.local
+
+# Orchestrator Local Engine State & Runtime Artifacts
+.orchestrator/
+orchestration/*.db
+orchestration/*.db-wal
+orchestration/*.db-shm
+orchestration/output/
+orchestration/dist/
+*.log
+
+# Design & Audit Documents
+documents/
+

@@ -5,7 +5,7 @@ import { logout, updateUser } from '../../src/features/auth/authSlice';
 import { RootState } from '../../src/store';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { axiosClient } from '../../src/core/api/axiosClient';
+import { axiosClient, performCoordinatedLogout } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
 import { useAlert } from '../../src/context/AlertContext';
 import { 
@@ -143,8 +143,7 @@ export default function SettingsScreen() {
       cancelText: 'Cancel',
       isDestructive: true,
       onConfirm: async () => {
-        await removeSecureItem('accessToken');
-        dispatch(logout());
+        await performCoordinatedLogout(() => dispatch(logout()));
         router.replace('/(auth)/login' as any);
       }
     });

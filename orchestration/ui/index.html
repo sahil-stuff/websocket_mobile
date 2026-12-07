@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ASTRA Engineering Command Center</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <div>
+          <h1>ASTRA</h1>
+          <p class="subtitle">Engineering Cockpit</p>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Five operational surfaces">
+        <button type="button" class="nav-item" data-nav="command-center" aria-current="page">1. Command Center</button>
+        <button type="button" class="nav-item" data-nav="roadmap">2. Roadmap &amp; DAG</button>
+        <button type="button" class="nav-item" data-nav="executions">3. Agent Workspace</button>
+        <button type="button" class="nav-item" data-nav="team-skills">4. Team &amp; Skills Studio</button>
+        <button type="button" class="nav-item" data-nav="workflow-gov">5. Workflow &amp; Governance</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="sse-badge" class="badge badge-info">Connecting...</div>
+        <div id="supervisor-badge" class="badge">SUPERVISOR: NONE</div>
+        <div id="control-mode-badge" class="badge">MODE: —</div>
+        <button type="button" id="btn-theme" class="btn btn-sm">Theme: auto</button>
+      </div>
+    </aside>
+
+    <div class="content-wrap">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h2 id="page-title">Command Center</h2>
+          <p id="page-subtitle" class="muted">Live autonomous engineering operations, queue eligibility, and health</p>
+        </div>
+
+        <div class="search-wrap">
+          <input type="search" id="global-search" placeholder="Search milestones, roles, execs, conv IDs, ADRs..." aria-label="Global read-only search">
+          <div id="search-results" class="search-dropdown" hidden></div>
+        </div>
+
+        <div class="controls-bar">
+          <button type="button" id="btn-start" class="btn btn-primary">Start / Step</button>
+          <button type="button" id="btn-step-batch" class="btn">Step Batch</button>
+          <button type="button" id="btn-pause" class="btn">Pause</button>
+          <button type="button" id="btn-resume" class="btn">Resume</button>
+          <button type="button" id="btn-stop-after" class="btn">Stop After Current</button>
+          <button type="button" id="btn-recover" class="btn">Run Recovery</button>
+        </div>
+      </header>
+
+      <div id="toast-banner" class="toast" role="status" aria-live="polite" hidden></div>
+
+      <main class="main-shell">
+        <!-- SURFACE 1: COMMAND CENTER -->
+        <section id="view-command-center" class="view-section">
+          <div id="attention-bar" class="attention-stack"></div>
+
+          <section class="card" id="recommendation-card" style="margin-bottom:16px;" aria-label="Engineering Manager Recommended Next Work">
+            <div class="section-head wrap-head">
+              <div>
+                <h3>Engineering Manager — Recommended Next Work</h3>
+                <p id="recommendation-subtitle" class="muted">Evaluating roadmap dependencies, impact, blockers, and safety...</p>
+              </div>
+              <div class="controls-bar">
+                <button type="button" id="btn-reeval-priority" class="btn btn-sm">Re-evaluate</button>
+                <button type="button" id="btn-start-recommended" class="btn btn-primary btn-sm">Start Recommended Work</button>
+              </div>
+            </div>
+            <div id="recommendation-body"></div>
+          </section>
+
+          <section class="card health-strip" aria-label="ASTRA Engineering Health">
+            <div class="section-head">
+              <h3>ASTRA Engineering Health (Persisted Scope: <code>ASTRA-%</code>)</h3>
+              <span id="health-origin-summary" class="muted">Loading origins...</span>
+            </div>
+            <div class="health-grid" id="health-grid"></div>
+          </section>
+
+          <div class="lanes-grid">
+            <section class="card lane-col">
+              <div class="section-head">
+                <h3>Active &amp; In-Flight</h3>
+                <span id="lane-active-count" class="badge badge-info">0</span>
+              </div>
+              <div id="lane-active" class="compact-list"></div>
+            </section>
+
+            <section class="card lane-col">
+              <div class="section-head">
+                <h3>Ready &amp; Queued</h3>
+                <span id="lane-queue-count" class="badge">0</span>
+              </div>
+              <div id="lane-queue" class="compact-list"></div>
+            </section>
+
+            <section class="card lane-col">
+              <div class="section-head">
+                <h3>Completed vs Verified</h3>
+                <span id="lane-done-count" class="badge badge-ok">0</span>
+              </div>
+              <div id="lane-done" class="compact-list"></div>
+            </section>
+          </div>
+
+          <section class="card" style="margin-top:16px;">
+            <div class="section-head">
+              <h3>Live Engineering Activity</h3>
+              <span id="activity-count" class="muted">0 events</span>
+            </div>
+            <ul class="activity-feed" id="cc-activity-feed"></ul>
+          </section>
+        </section>
+
+        <!-- SURFACE 2: ROADMAP & DAG -->
+        <section id="view-roadmap" class="view-section" hidden>
+          <div class="card" style="margin-bottom:16px;">
+            <div class="section-head wrap-head">
+              <div>
+                <h3>ASTRA Milestone Dependency Graph</h3>
+                <p id="roadmap-reconcile" class="muted">Loading reconciled roadmap...</p>
+              </div>
+              <div class="chip-list">
+                <span class="badge badge-ok">COMPLETED</span>
+                <span class="badge badge-info">VERIFIED (Awaiting Formal Gates)</span>
+                <span class="badge badge-warn">READY / IN_PROGRESS</span>
+                <span class="badge badge-err">BLOCKED (P1.03 ADR-01..08)</span>
+              </div>
+            </div>
+            <div id="dag-container" class="dag-scroll"></div>
+          </div>
+
+          <div class="card">
+            <div class="section-head wrap-head">
+              <h3 id="milestones-caption">Milestones &amp; Tasks</h3>
+              <div class="filter-bar">
+                <select id="milestone-scope" aria-label="Filter by scope">
+                  <option value="astra">ASTRA Roadmap (32)</option>
+                  <option value="legacy">Legacy Batches (20)</option>
+                  <option value="all">All Database Tasks (52)</option>
+                </select>
+                <input type="search" id="milestone-search" placeholder="Filter ID, title, batch..." aria-label="Filter milestones">
+                <select id="milestone-filter" aria-label="Filter by status">
+                  <option value="ALL">All States</option>
+                  <option value="IN_PROGRESS">In Progress / Testing</option>
+                  <option value="REVIEWING">Awaiting Review</option>
+                  <option value="READY">Ready</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="BLOCKED">Blocked</option>
+                  <option value="FAILED">Failed</option>
+                  <option value="VERIFIED">Verified</option>
+                  <option value="COMPLETED">Completed</option>
+                </select>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="milestones-caption" class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Title</th>
+                    <th>Batch</th>
+                    <th>State</th>
+                    <th>Stage</th>
+                    <th>Gates</th>
+                    <th>Retries</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="milestones-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="workspace-root" style="margin-top:16px;"></div>
+        </section>
+
+        <!-- SURFACE 3: AGENT WORKSPACE & EXECUTIONS -->
+        <section id="view-executions" class="view-section" hidden>
+          <div class="split-grid" style="margin-bottom:16px;">
+            <section class="card">
+              <div class="section-head">
+                <h3>Pending Host Dispatches (<code>AWAITING_HOST_DISPATCH</code>)</h3>
+                <span id="pending-dispatch-count" class="badge badge-warn">0</span>
+              </div>
+              <div id="pending-dispatches-list" class="compact-list"></div>
+            </section>
+
+            <section class="card">
+              <div class="section-head">
+                <h3>Active Host Subagents (<code>CONFIRMED_RUNNING</code>)</h3>
+                <span id="active-dispatch-count" class="badge badge-info">0</span>
+              </div>
+              <div id="active-dispatches-list" class="compact-list"></div>
+            </section>
+          </div>
+
+          <section class="card" style="margin-bottom:16px;">
+            <div class="section-head">
+              <h3>Quarantined &amp; Unconfirmed Executions</h3>
+              <span id="quarantined-dispatch-count" class="badge badge-err">0</span>
+            </div>
+            <div id="quarantined-dispatches-list" class="compact-list"></div>
+          </section>
+
+          <section class="card">
+            <div class="section-head wrap-head">
+              <h3 id="exec-table-caption">Execution History &amp; Specialist Activity</h3>
+              <div class="filter-bar">
+                <select id="exec-origin-filter" aria-label="Filter by execution origin">
+                  <option value="ALL">All Origins</option>
+                  <option value="REAL_SUBAGENT">Real Subagent</option>
+                  <option value="SIMULATED">Simulated</option>
+                  <option value="CLI_OR_INTERRUPTED">CLI / Interrupted</option>
+                </select>
+                <select id="exec-status-filter" aria-label="Filter by execution status">
+                  <option value="ALL">All Outcomes</option>
+                  <option value="SUCCEEDED">Succeeded</option>
+                  <option value="FAILED">Failed</option>
+                  <option value="RUNNING">Running</option>
+                </select>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="exec-table-caption" class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Exec</th>
+                    <th>Task</th>
+                    <th>Role / Stage</th>
+                    <th>Origin</th>
+                    <th>Conversation ID</th>
+                    <th>Status</th>
+                    <th>Duration</th>
+                    <th>Inspect</th>
+                  </tr>
+                </thead>
+                <tbody id="executions-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- SURFACE 4: TEAM & SKILLS STUDIO -->
+        <section id="view-team-skills" class="view-section" hidden>
+          <div class="studio-grid">
+            <section>
+              <h3 style="margin-bottom:10px;">Specialist Roles (14)</h3>
+              <div class="team-grid" id="team-grid"></div>
+            </section>
+            <section class="card">
+              <div class="section-head wrap-head">
+                <div>
+                  <h3 id="skills-caption">Skills Library</h3>
+                  <p class="muted">Skills require <code>APPROVED</code> security review before assignment.</p>
+                </div>
+                <button type="button" id="btn-discover-skills" class="btn btn-primary btn-sm">Rescan Disk</button>
+              </div>
+              <input type="search" id="skills-search" placeholder="Filter skills..." aria-label="Filter skills" style="width:100%; margin-bottom:10px;">
+              <div tabindex="0" role="region" aria-labelledby="skills-caption" class="table-wrapper">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Skill</th>
+                      <th>Review</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="skills-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- SURFACE 5: WORKFLOW & GOVERNANCE -->
+        <section id="view-workflow-gov" class="view-section" hidden>
+          <div class="split-grid" style="margin-bottom:16px;">
+            <section class="card">
+              <h3>Human Approval Inbox (Distinct from Retries)</h3>
+              <p class="muted" style="margin:4px 0 10px;">Governance blockers and unreviewed skills requiring human decision.</p>
+              <div id="approval-inbox-list" class="compact-list"></div>
+            </section>
+
+            <section class="card">
+              <h3>Operational Failed-Task Retries</h3>
+              <p class="muted" style="margin:4px 0 10px;">Tasks exceeding automatic retry caps (not governance approvals).</p>
+              <div id="operational-retries-list" class="compact-list"></div>
+            </section>
+          </div>
+
+          <div class="split-grid" style="margin-bottom:16px;">
+            <form id="workflow-form" class="card form-grid">
+              <h3>Workflow Policy (Consumed by <code>AutonomousConductor</code>)</h3>
+              <div class="pipeline-strip" id="pipeline-strip"></div>
+              <div class="form-row">
+                <label for="wf-autonomy">Autonomy Mode</label>
+                <select id="wf-autonomy" name="autonomy_mode">
+                  <option value="AUTONOMOUS">AUTONOMOUS</option>
+                  <option value="SUPERVISED">SUPERVISED</option>
+                  <option value="STRICT_GATED">STRICT_GATED</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="wf-retries">Max Correction Retries (0–5)</label>
+                <input type="number" id="wf-retries" name="max_retries" min="0" max="5" required>
+              </div>
+              <div class="form-row">
+                <label for="wf-timeout">Default Execution Timeout (ms)</label>
+                <input type="number" id="wf-timeout" name="default_timeout_ms" min="10000" max="600000" step="5000" required>
+              </div>
+              <div class="form-row">
+                <label for="wf-concurrent">Max Concurrent Tasks (1–4)</label>
+                <input type="number" id="wf-concurrent" name="max_concurrent_tasks" min="1" max="4" required>
+              </div>
+              <div class="chip-list">
+                <span class="badge badge-ok">Code Review: LOCKED</span>
+                <span class="badge badge-ok">QA &amp; Regression: LOCKED</span>
+                <span class="badge badge-ok">Diff Policy: LOCKED</span>
+                <span class="badge badge-ok">No Commit/Push: LOCKED</span>
+              </div>
+              <div>
+                <button type="submit" class="btn btn-primary">Save Workflow Policy</button>
+              </div>
+            </form>
+
+            <section class="card">
+              <h3>Orchestrator Decision History (Persisted)</h3>
+              <p class="muted" style="margin:4px 0 10px;">Engineering Manager decisions recorded in <code>orchestrator_decisions</code>.</p>
+              <ul class="activity-feed" id="decisions-feed"></ul>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Structured Native Modal Execution Inspector -->
+  <dialog id="exec-inspector" aria-labelledby="exec-inspector-title">
+    <div class="dialog-header">
+      <h1 id="exec-inspector-title">Execution Inspector</h1>
+      <form method="dialog">
+        <button type="submit" value="close" class="btn btn-sm" autofocus>Close</button>
+      </form>
+    </div>
+    <div id="exec-inspector-body" class="dialog-body"></div>
+  </dialog>
+
+  <!-- Native Confirmation Dialog -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <div class="dialog-header">
+      <h1 id="confirm-dialog-title">Confirm Action</h1>
+    </div>
+    <div class="dialog-body">
+      <p id="confirm-dialog-message"></p>
+      <form method="dialog" class="controls-bar" style="justify-content:flex-end;">
+        <button type="submit" value="cancel" class="btn" autofocus>Cancel</button>
+        <button type="submit" value="confirm" class="btn btn-primary">Confirm</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>

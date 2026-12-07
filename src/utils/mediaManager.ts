@@ -104,7 +104,11 @@ export async function processAndRouteMedia(
     });
 
     const responseData = res.data?.data || res.data;
-    const uploadedUrl = responseData?.url || responseData?.fileUrl || responseData?.filePath || responseData;
+    const uploadedUrl = responseData?.url || responseData?.fileUrl || responseData?.filePath || (typeof responseData === 'string' ? responseData : null);
+
+    if (!uploadedUrl || typeof uploadedUrl !== 'string' || uploadedUrl.startsWith('file://')) {
+      throw new Error('Server returned invalid uploaded media URL');
+    }
 
     return {
       url: uploadedUrl,
@@ -112,12 +116,8 @@ export async function processAndRouteMedia(
       type: detectedType,
       fileName,
     };
-  } catch (uploadErr) {
-    console.warn('[MediaManager] Fallback upload error, using local device path...', uploadErr);
-    return {
-      url: fileUri,
-      provider: 'p2p_local',
-      type: detectedType,
-    };
+  } catch (uploadErr: any) {
+    console.error('[MediaManager] Upload error:', uploadErr?.response?.data || uploadErr.message);
+    throw new Error(uploadErr?.response?.data?.message || uploadErr.message || 'Failed to upload media file to server');
   }
 }

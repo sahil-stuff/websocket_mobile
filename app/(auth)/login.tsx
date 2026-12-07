@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDispatch } from 'react-redux';
 import { setCredentials } from '../../src/features/auth/authSlice';
+import { activateAccountSession } from '../../src/core/auth/sessionLifecycle';
 import { setSecureItem } from '../../src/core/storage/secureStore';
 import { theme } from '../../src/theme/tokens';
 import { authApi } from '../../src/services/api';
@@ -11,6 +12,7 @@ import { ENDPOINTS } from '../../src/core/api/endpoints';
 import { useToast } from '../../src/context/ToastContext';
 import ModalWrapper from '../../src/components/ui/ModalWrapper';
 import { OTPVerificationModal } from '../../src/components/auth/OTPVerificationModal';
+import { GoogleAuthButton } from '../../src/components/auth/GoogleAuthButton';
 import { MaterialIcons } from '@expo/vector-icons';
 
 export default function LoginScreen() {
@@ -33,7 +35,10 @@ export default function LoginScreen() {
 
   // Forgot Password Modal State
   const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotMethod, setForgotMethod] = useState<'otp' | 'questions'>('otp');
   const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtpCode, setForgotOtpCode] = useState('');
+  const [forgotOtpSent, setForgotOtpSent] = useState(false);
   const [forgotStep, setForgotStep] = useState<'email' | 'questions'>('email');
   const [forgotQuestions, setForgotQuestions] = useState<string[]>([]);
   const [forgotAnswers, setForgotAnswers] = useState<string[]>([]);
@@ -46,6 +51,9 @@ export default function LoginScreen() {
 
   const handleOpenForgotModal = () => {
     setForgotEmail((email || phoneOrEmail).trim());
+    setForgotMethod('otp');
+    setForgotOtpCode('');
+    setForgotOtpSent(false);
     setForgotStep('email');
     setForgotQuestions([]);
     setForgotAnswers([]);
@@ -125,6 +133,72 @@ export default function LoginScreen() {
     }
   };
 
+  const handleSendForgotOtp = async () => {
+    if (!forgotEmail.trim()) {
+      setForgotMsg('Please enter your account email address.');
+      setForgotIsError(true);
+      return;
+    }
+    setForgotLoading(true);
+    setForgotMsg('');
+    setForgotIsError(false);
+    try {
+      const res = await axiosClient.post(ENDPOINTS.AUTH.SEND_OTP, {
+        target: forgotEmail.trim(),
+        type: 'email'
+      });
+      setForgotOtpSent(true);
+      setForgotMsg(res.data?.message || 'Verification OTP sent to your email! Enter the 6-digit code and your new password.');
+      setForgotIsError(false);
+    } catch (err: any) {
+      setForgotMsg(err.response?.data?.message || 'Failed to send OTP to email.');
+      setForgotIsError(true);
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPasswordWithOtp = async () => {
+    if (!forgotOtpCode || forgotOtpCode.trim().length < 6) {
+      setForgotMsg('Please enter the full 6-digit OTP code.');
+      setForgotIsError(true);
+      return;
+    }
+    if (!forgotNewPassword || !forgotConfirmPassword) {
+      setForgotMsg('Please enter and confirm your new password.');
+      setForgotIsError(true);
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setForgotMsg('Passwords do not match.');
+      setForgotIsError(true);
+      return;
+    }
+    if (forgotNewPassword.length < 6) {
+      setForgotMsg('New password must be at least 6 characters.');
+      setForgotIsError(true);
+      return;
+    }
+
+    setForgotLoading(true);
+    setForgotMsg('');
+    setForgotIsError(false);
+    try {
+      await axiosClient.post(ENDPOINTS.AUTH.RESET_PASSWORD_OTP, {
+        email: forgotEmail.trim(),
+        otp: forgotOtpCode.trim(),
+        newPassword: forgotNewPassword
+      });
+      showSuccess('Password reset successfully! You can now log in.');
+      setShowForgotModal(false);
+    } catch (err: any) {
+      setForgotMsg(err.response?.data?.message || err.response?.data?.error || 'Failed to reset password with OTP.');
+      setForgotIsError(true);
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
   const handleSendLoginOtp = async () => {
     const target = email.trim();
     if (!target) {
@@ -139,7 +213,11 @@ export default function LoginScreen() {
       });
       setOtpTarget(target);
       setShowOtpModal(true);
-      showSuccess(res.data?.message || 'OTP code sent to your email address!');
+      if (res.data?.channel === 'console_sandbox' || res.data?.message?.includes('123456') || res.data?.sandbox) {
+        showSuccess('Test Mode: Enter bypass code 123456 to verify.');
+      } else {
+        showSuccess(res.data?.message || 'OTP code sent to your email address!');
+      }
     } catch (err: any) {
       showError(err.response?.data?.message || 'Failed to send OTP code.');
     } finally {
@@ -166,9 +244,9 @@ export default function LoginScreen() {
       const { socketClient } = await import('../../src/core/socket/socketClient');
       const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
       const { store: reduxStore } = await import('../../src/store');
+      await activateAccountSession(user, token, dispatch);
       socketClient.connect(token);
       registerSocketEventBus(reduxStore);
-      dispatch(setCredentials({ user, token }));
       showSuccess('Logged in via OTP successfully!');
       router.replace('/(tabs)' as any);
     }
@@ -200,9 +278,9 @@ export default function LoginScreen() {
         const { socketClient } = await import('../../src/core/socket/socketClient');
         const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
         const { store: reduxStore } = await import('../../src/store');
+        await activateAccountSession(user, token, dispatch);
         socketClient.connect(token);
         registerSocketEventBus(reduxStore);
-        dispatch(setCredentials({ user, token }));
         setShow2FALoginModal(false);
         showSuccess('2FA Verification successful!');
         router.replace('/(tabs)' as any);
@@ -240,9 +318,9 @@ export default function LoginScreen() {
       const { socketClient } = await import('../../src/core/socket/socketClient');
       const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
       const { store: reduxStore } = await import('../../src/store');
+      await activateAccountSession(user, token, dispatch);
       socketClient.connect(token);
       registerSocketEventBus(reduxStore);
-      dispatch(setCredentials({ user, token }));
       router.replace('/(tabs)' as any);
     } catch (err: any) {
       console.error('Login error:', err);
@@ -259,7 +337,11 @@ export default function LoginScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.innerContainer}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         {/* Branding Logo Card */}
         <View style={styles.brandingBox}>
           <View style={styles.logoBadge}>
@@ -305,8 +387,13 @@ export default function LoginScreen() {
               <TouchableOpacity 
                 style={styles.eyeIconContainer}
                 onPress={() => setShowPassword(!showPassword)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Text style={styles.eyeIconText}>{showPassword ? '🙈' : '👁️'}</Text>
+                <MaterialIcons
+                  name={showPassword ? 'visibility-off' : 'visibility'}
+                  size={20}
+                  color="#94a3b8"
+                />
               </TouchableOpacity>
             </View>
           </View>
@@ -355,6 +442,16 @@ export default function LoginScreen() {
               </Text>
             )}
           </TouchableOpacity>
+
+          {/* Divider */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 6 }}>
+            <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />
+            <Text style={{ color: '#64748b', fontSize: 11, marginHorizontal: 12, fontWeight: '600' }}>OR</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />
+          </View>
+
+          {/* Google Sign In CTA */}
+          <GoogleAuthButton mode="signin" />
         </View>
 
         {/* Biometric Link */}
@@ -372,79 +469,52 @@ export default function LoginScreen() {
             <Text style={styles.registerLink}>Sign Up</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </ScrollView>
 
       {/* Forgot Password Modal */}
       <ModalWrapper
         visible={showForgotModal}
-        title={forgotStep === 'email' ? "Forgot Password" : "Verify Security Questions"}
+        title="Reset Account Password"
         onClose={() => setShowForgotModal(false)}
       >
-        {forgotStep === 'email' ? (
-          <View>
-            <Text style={{ color: '#94a3b8', fontSize: 13, marginBottom: 14 }}>
-              Enter your account email address to retrieve your security questions:
+        {/* Method Toggle: Email OTP vs Security Questions */}
+        <View style={{ flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, padding: 3, marginBottom: 14 }}>
+          <TouchableOpacity
+            onPress={() => { setForgotMethod('otp'); setForgotMsg(''); }}
+            style={{
+              flex: 1,
+              paddingVertical: 8,
+              borderRadius: 8,
+              backgroundColor: forgotMethod === 'otp' ? '#3b82f6' : 'transparent',
+              alignItems: 'center'
+            }}
+          >
+            <Text style={{ color: forgotMethod === 'otp' ? '#fff' : '#94a3b8', fontSize: 13, fontWeight: '600' }}>
+              ✉️ Email OTP
             </Text>
-            <TextInput
-              style={{
-                backgroundColor: 'rgba(255,255,255,0.06)',
-                borderColor: 'rgba(255,255,255,0.12)',
-                borderWidth: 1,
-                borderRadius: 12,
-                paddingHorizontal: 14,
-                paddingVertical: 12,
-                color: '#fff',
-                fontSize: 14,
-                marginBottom: 14
-              }}
-              placeholder="name@domain.com"
-              placeholderTextColor="#64748b"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={forgotEmail}
-              onChangeText={setForgotEmail}
-            />
-            {forgotMsg !== '' && (
-              <Text style={{ color: forgotIsError ? '#ef4444' : '#10b981', fontSize: 13, marginBottom: 12, textAlign: 'center' }}>
-                {forgotMsg}
-              </Text>
-            )}
-            <TouchableOpacity
-              onPress={handleFetchQuestions}
-              disabled={forgotLoading}
-              style={{
-                backgroundColor: '#3b82f6',
-                paddingVertical: 12,
-                borderRadius: 12,
-                alignItems: 'center',
-                marginTop: 4
-              }}
-            >
-              {forgotLoading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>Continue</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <View>
-            <TouchableOpacity
-              onPress={() => { setForgotStep('email'); setForgotMsg(''); }}
-              style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 4 }}
-            >
-              <MaterialIcons name="arrow-back" size={18} color="#3b82f6" />
-              <Text style={{ color: '#3b82f6', fontSize: 13, fontWeight: '600' }}>Change Email</Text>
-            </TouchableOpacity>
-
-            <Text style={{ color: '#94a3b8', fontSize: 12, marginBottom: 12 }}>
-              Answer security questions for <Text style={{ color: '#fff', fontWeight: 'bold' }}>{forgotEmail}</Text>:
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => { setForgotMethod('questions'); setForgotMsg(''); }}
+            style={{
+              flex: 1,
+              paddingVertical: 8,
+              borderRadius: 8,
+              backgroundColor: forgotMethod === 'questions' ? '#3b82f6' : 'transparent',
+              alignItems: 'center'
+            }}
+          >
+            <Text style={{ color: forgotMethod === 'questions' ? '#fff' : '#94a3b8', fontSize: 13, fontWeight: '600' }}>
+              🔐 Security Questions
             </Text>
+          </TouchableOpacity>
+        </View>
 
-            {forgotQuestions.map((q, idx) => (
-              <View key={idx} style={{ marginBottom: 12 }}>
-                <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600', marginBottom: 4 }}>
-                  Q{idx + 1}: {q}
+        {forgotMethod === 'otp' ? (
+          <View>
+            {!forgotOtpSent ? (
+              <View>
+                <Text style={{ color: '#94a3b8', fontSize: 13, marginBottom: 14 }}>
+                  Enter your account email address. We will send a 6-digit verification code to reset your password:
                 </Text>
                 <TextInput
                   style={{
@@ -455,89 +525,319 @@ export default function LoginScreen() {
                     paddingHorizontal: 14,
                     paddingVertical: 12,
                     color: '#fff',
-                    fontSize: 14
+                    fontSize: 14,
+                    marginBottom: 14
                   }}
-                  placeholder="Your Answer"
+                  placeholder="name@domain.com"
                   placeholderTextColor="#64748b"
-                  value={forgotAnswers[idx] || ''}
-                  onChangeText={(val) => {
-                    const updated = [...forgotAnswers];
-                    updated[idx] = val;
-                    setForgotAnswers(updated);
-                  }}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  value={forgotEmail}
+                  onChangeText={setForgotEmail}
                 />
+                {forgotMsg !== '' && (
+                  <Text style={{ color: forgotIsError ? '#ef4444' : '#10b981', fontSize: 13, marginBottom: 12, textAlign: 'center' }}>
+                    {forgotMsg}
+                  </Text>
+                )}
+                <TouchableOpacity
+                  onPress={handleSendForgotOtp}
+                  disabled={forgotLoading}
+                  style={{
+                    backgroundColor: '#3b82f6',
+                    paddingVertical: 12,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                    marginTop: 4
+                  }}
+                >
+                  {forgotLoading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>Send 6-Digit OTP</Text>
+                  )}
+                </TouchableOpacity>
               </View>
-            ))}
+            ) : (
+              <View>
+                <TouchableOpacity
+                  onPress={() => { setForgotOtpSent(false); setForgotMsg(''); }}
+                  style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 4 }}
+                >
+                  <MaterialIcons name="arrow-back" size={18} color="#3b82f6" />
+                  <Text style={{ color: '#3b82f6', fontSize: 13, fontWeight: '600' }}>Change Email</Text>
+                </TouchableOpacity>
 
-            <View style={{ position: 'relative', marginTop: 4, marginBottom: 12 }}>
-              <TextInput
-                style={{
-                  backgroundColor: 'rgba(255,255,255,0.06)',
-                  borderColor: 'rgba(255,255,255,0.12)',
-                  borderWidth: 1,
-                  borderRadius: 12,
-                  paddingHorizontal: 14,
-                  paddingVertical: 12,
-                  paddingRight: 44,
-                  color: '#fff',
-                  fontSize: 14
-                }}
-                placeholder="New Password (min 8 chars)"
-                placeholderTextColor="#64748b"
-                secureTextEntry={!showForgotNewPass}
-                value={forgotNewPassword}
-                onChangeText={setForgotNewPassword}
-              />
-              <TouchableOpacity
-                onPress={() => setShowForgotNewPass(!showForgotNewPass)}
-                style={{ position: 'absolute', right: 12, height: '100%', justifyContent: 'center' }}
-              >
-                <MaterialIcons name={showForgotNewPass ? 'visibility' : 'visibility-off'} size={20} color="#64748b" />
-              </TouchableOpacity>
-            </View>
+                <Text style={{ color: '#94a3b8', fontSize: 12, marginBottom: 12 }}>
+                  Enter the 6-digit code sent to <Text style={{ color: '#fff', fontWeight: 'bold' }}>{forgotEmail}</Text> and your new password:
+                </Text>
 
-            <TextInput
-              style={{
-                backgroundColor: 'rgba(255,255,255,0.06)',
-                borderColor: 'rgba(255,255,255,0.12)',
-                borderWidth: 1,
-                borderRadius: 12,
-                paddingHorizontal: 14,
-                paddingVertical: 12,
-                color: '#fff',
-                fontSize: 14,
-                marginBottom: 12
-              }}
-              placeholder="Confirm New Password"
-              placeholderTextColor="#64748b"
-              secureTextEntry={!showForgotNewPass}
-              value={forgotConfirmPassword}
-              onChangeText={setForgotConfirmPassword}
-            />
+                <TextInput
+                  style={{
+                    backgroundColor: 'rgba(255,255,255,0.06)',
+                    borderColor: 'rgba(255,255,255,0.12)',
+                    borderWidth: 1,
+                    borderRadius: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    color: '#60a5fa',
+                    fontSize: 20,
+                    fontWeight: 'bold',
+                    letterSpacing: 6,
+                    textAlign: 'center',
+                    marginBottom: 14
+                  }}
+                  placeholder="------"
+                  placeholderTextColor="#64748b"
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  value={forgotOtpCode}
+                  onChangeText={setForgotOtpCode}
+                />
 
-            {forgotMsg !== '' && (
-              <Text style={{ color: forgotIsError ? '#ef4444' : '#10b981', fontSize: 13, marginBottom: 12, textAlign: 'center' }}>
-                {forgotMsg}
-              </Text>
+                <View style={{ position: 'relative', marginBottom: 12 }}>
+                  <TextInput
+                    style={{
+                      backgroundColor: 'rgba(255,255,255,0.06)',
+                      borderColor: 'rgba(255,255,255,0.12)',
+                      borderWidth: 1,
+                      borderRadius: 12,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                      paddingRight: 44,
+                      color: '#fff',
+                      fontSize: 14
+                    }}
+                    placeholder="New Password (min 6 chars)"
+                    placeholderTextColor="#64748b"
+                    secureTextEntry={!showForgotNewPass}
+                    value={forgotNewPassword}
+                    onChangeText={setForgotNewPassword}
+                  />
+                  <TouchableOpacity
+                    onPress={() => setShowForgotNewPass(!showForgotNewPass)}
+                    style={{ position: 'absolute', right: 12, height: '100%', justifyContent: 'center' }}
+                  >
+                    <MaterialIcons name={showForgotNewPass ? 'visibility' : 'visibility-off'} size={20} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+
+                <TextInput
+                  style={{
+                    backgroundColor: 'rgba(255,255,255,0.06)',
+                    borderColor: 'rgba(255,255,255,0.12)',
+                    borderWidth: 1,
+                    borderRadius: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    color: '#fff',
+                    fontSize: 14,
+                    marginBottom: 12
+                  }}
+                  placeholder="Confirm New Password"
+                  placeholderTextColor="#64748b"
+                  secureTextEntry={!showForgotNewPass}
+                  value={forgotConfirmPassword}
+                  onChangeText={setForgotConfirmPassword}
+                />
+
+                {forgotMsg !== '' && (
+                  <Text style={{ color: forgotIsError ? '#ef4444' : '#10b981', fontSize: 13, marginBottom: 12, textAlign: 'center' }}>
+                    {forgotMsg}
+                  </Text>
+                )}
+
+                <TouchableOpacity
+                  onPress={handleResetPasswordWithOtp}
+                  disabled={forgotLoading}
+                  style={{
+                    backgroundColor: '#3b82f6',
+                    paddingVertical: 12,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                    marginTop: 4
+                  }}
+                >
+                  {forgotLoading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>Reset Password</Text>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={handleSendForgotOtp}
+                  disabled={forgotLoading}
+                  style={{ marginTop: 12, alignItems: 'center' }}
+                >
+                  <Text style={{ color: '#94a3b8', fontSize: 12 }}>Didn't receive code? <Text style={{ color: '#3b82f6' }}>Resend OTP</Text></Text>
+                </TouchableOpacity>
+              </View>
             )}
+          </View>
+        ) : (
+          /* Security Questions Flow */
+          <View>
+            {forgotStep === 'email' ? (
+              <View>
+                <Text style={{ color: '#94a3b8', fontSize: 13, marginBottom: 14 }}>
+                  Enter your account email address to retrieve your security questions:
+                </Text>
+                <TextInput
+                  style={{
+                    backgroundColor: 'rgba(255,255,255,0.06)',
+                    borderColor: 'rgba(255,255,255,0.12)',
+                    borderWidth: 1,
+                    borderRadius: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    color: '#fff',
+                    fontSize: 14,
+                    marginBottom: 14
+                  }}
+                  placeholder="name@domain.com"
+                  placeholderTextColor="#64748b"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  value={forgotEmail}
+                  onChangeText={setForgotEmail}
+                />
+                {forgotMsg !== '' && (
+                  <Text style={{ color: forgotIsError ? '#ef4444' : '#10b981', fontSize: 13, marginBottom: 12, textAlign: 'center' }}>
+                    {forgotMsg}
+                  </Text>
+                )}
+                <TouchableOpacity
+                  onPress={handleFetchQuestions}
+                  disabled={forgotLoading}
+                  style={{
+                    backgroundColor: '#3b82f6',
+                    paddingVertical: 12,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                    marginTop: 4
+                  }}
+                >
+                  {forgotLoading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>Continue to Questions</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View>
+                <TouchableOpacity
+                  onPress={() => { setForgotStep('email'); setForgotMsg(''); }}
+                  style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 4 }}
+                >
+                  <MaterialIcons name="arrow-back" size={18} color="#3b82f6" />
+                  <Text style={{ color: '#3b82f6', fontSize: 13, fontWeight: '600' }}>Change Email</Text>
+                </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={handleResetPassword}
-              disabled={forgotLoading}
-              style={{
-                backgroundColor: '#3b82f6',
-                paddingVertical: 12,
-                borderRadius: 12,
-                alignItems: 'center',
-                marginTop: 4
-              }}
-            >
-              {forgotLoading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>Reset Password</Text>
-              )}
-            </TouchableOpacity>
+                <Text style={{ color: '#94a3b8', fontSize: 12, marginBottom: 12 }}>
+                  Answer security questions for <Text style={{ color: '#fff', fontWeight: 'bold' }}>{forgotEmail}</Text>:
+                </Text>
+
+                {forgotQuestions.map((q, idx) => (
+                  <View key={idx} style={{ marginBottom: 12 }}>
+                    <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600', marginBottom: 4 }}>
+                      Q{idx + 1}: {q}
+                    </Text>
+                    <TextInput
+                      style={{
+                        backgroundColor: 'rgba(255,255,255,0.06)',
+                        borderColor: 'rgba(255,255,255,0.12)',
+                        borderWidth: 1,
+                        borderRadius: 12,
+                        paddingHorizontal: 14,
+                        paddingVertical: 12,
+                        color: '#fff',
+                        fontSize: 14
+                      }}
+                      placeholder="Your Answer"
+                      placeholderTextColor="#64748b"
+                      value={forgotAnswers[idx] || ''}
+                      onChangeText={(val) => {
+                        const updated = [...forgotAnswers];
+                        updated[idx] = val;
+                        setForgotAnswers(updated);
+                      }}
+                    />
+                  </View>
+                ))}
+
+                <View style={{ position: 'relative', marginTop: 4, marginBottom: 12 }}>
+                  <TextInput
+                    style={{
+                      backgroundColor: 'rgba(255,255,255,0.06)',
+                      borderColor: 'rgba(255,255,255,0.12)',
+                      borderWidth: 1,
+                      borderRadius: 12,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                      paddingRight: 44,
+                      color: '#fff',
+                      fontSize: 14
+                    }}
+                    placeholder="New Password (min 8 chars)"
+                    placeholderTextColor="#64748b"
+                    secureTextEntry={!showForgotNewPass}
+                    value={forgotNewPassword}
+                    onChangeText={setForgotNewPassword}
+                  />
+                  <TouchableOpacity
+                    onPress={() => setShowForgotNewPass(!showForgotNewPass)}
+                    style={{ position: 'absolute', right: 12, height: '100%', justifyContent: 'center' }}
+                  >
+                    <MaterialIcons name={showForgotNewPass ? 'visibility' : 'visibility-off'} size={20} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+
+                <TextInput
+                  style={{
+                    backgroundColor: 'rgba(255,255,255,0.06)',
+                    borderColor: 'rgba(255,255,255,0.12)',
+                    borderWidth: 1,
+                    borderRadius: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    color: '#fff',
+                    fontSize: 14,
+                    marginBottom: 12
+                  }}
+                  placeholder="Confirm New Password"
+                  placeholderTextColor="#64748b"
+                  secureTextEntry={!showForgotNewPass}
+                  value={forgotConfirmPassword}
+                  onChangeText={setForgotConfirmPassword}
+                />
+
+                {forgotMsg !== '' && (
+                  <Text style={{ color: forgotIsError ? '#ef4444' : '#10b981', fontSize: 13, marginBottom: 12, textAlign: 'center' }}>
+                    {forgotMsg}
+                  </Text>
+                )}
+
+                <TouchableOpacity
+                  onPress={handleResetPassword}
+                  disabled={forgotLoading}
+                  style={{
+                    backgroundColor: '#3b82f6',
+                    paddingVertical: 12,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                    marginTop: 4
+                  }}
+                >
+                  {forgotLoading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>Reset Password</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         )}
       </ModalWrapper>
@@ -612,6 +912,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.colors.bg.base,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 36,
+    gap: 20,
   },
   innerContainer: {
     flex: 1,
@@ -706,7 +1013,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   eyeIconContainer: {
-    padding: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },

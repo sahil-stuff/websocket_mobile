@@ -9,7 +9,7 @@
  */
 
 import * as FileSystem from 'expo-file-system';
-import crypto from 'crypto';
+import { sha256BytesHex } from '../core/auth/sessionLifecycle';
 import {
   saveLocalMediaCacheRecord,
   getLocalMediaCacheRecord,
@@ -23,8 +23,21 @@ import {
   LocalMediaCacheRecord
 } from '../core/storage/database';
 import { SOCKET_SERVER_URL } from '../core/api/endpoints';
+import { getAccountMediaCacheDir, MEDIA_CACHE_DIR as BASE_MEDIA_CACHE_DIR } from '../core/storage/fileManager';
+import { getSessionContext, isSessionCurrent, registerWorker } from '../core/auth/sessionLifecycle';
 
-const MEDIA_CACHE_DIR = `${FileSystem.documentDirectory}AppStorage/media-cache/`;
+function sanitizePathSegment(segment: string, fallback: string): string {
+  const cleaned = String(segment || '').replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.{2,}/g, '_');
+  return cleaned || fallback;
+}
+
+function resolveActiveMediaCacheDir(capturedAccountId?: string | null): string {
+  const accountId = capturedAccountId ?? getSessionContext().accountId;
+  if (accountId) {
+    return getAccountMediaCacheDir(accountId);
+  }
+  return BASE_MEDIA_CACHE_DIR;
+}
 
 export interface MediaCachePolicyConfig {
   maxCacheSizeBytes: number;      // Default: 500 MB (524,288,000 bytes)
@@ -174,17 +187,19 @@ class MediaCacheService {
   }
 
   /**
-   * Ensure cache directory exists
+   * Ensure cache directory exists for the active (or captured) account
    */
-  private async ensureCacheDir(): Promise<void> {
+  private async ensureCacheDir(capturedAccountId?: string | null): Promise<string> {
+    const cacheDir = resolveActiveMediaCacheDir(capturedAccountId);
     try {
-      const info = await FileSystem.getInfoAsync(MEDIA_CACHE_DIR);
+      const info = await FileSystem.getInfoAsync(cacheDir);
       if (!info.exists) {
-        await FileSystem.makeDirectoryAsync(MEDIA_CACHE_DIR, { intermediates: true });
+        await FileSystem.makeDirectoryAsync(cacheDir, { intermediates: true });
       }
     } catch (err) {
       // Ignore if directory exists
     }
+    return cacheDir;
   }
 
   // --- LRU Eviction Engine (Phase 7B.5) ---
@@ -196,6 +211,11 @@ class MediaCacheService {
       return { evictedCount: 0, reclaimedBytes: 0 };
     }
 
+    const { accountId: capturedAccountId, generation: capturedGen } = getSessionContext();
+    const dbOpts = capturedAccountId
+      ? { expectedAccountId: capturedAccountId, expectedSessionGeneration: capturedGen }
+      : undefined;
+
     this.isEvictionRunning = true;
     let totalReclaimedBytes = 0;
     let totalEvictedCount = 0;
@@ -205,19 +225,22 @@ class MediaCacheService {
       let batchCount = 0;
 
       while (totalReclaimedBytes < requiredBytes && batchCount < 5) {
+        if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) break;
         batchCount++;
-        const candidates = await getDbEvictionCandidates(50, ageLimit);
+        const candidates = await getDbEvictionCandidates(50, ageLimit, dbOpts);
         if (!candidates || candidates.length === 0) break;
 
         let processedInBatch = 0;
 
         for (const candidate of candidates) {
           if (totalReclaimedBytes >= requiredBytes) break;
+          if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) break;
 
           const mediaId = candidate.mediaId;
 
           // Acquire per-media operation lock
           const reclaimed = await this.withMediaOpLock(mediaId, async () => {
+            if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) return 0;
             // console.log('[DEBUG] evict check:', mediaId, 'isActive:', this.isMediaActive(mediaId), 'registry:', Array.from(this.activeMediaRegistry));
             // 1. Re-check active media status inside lock
             if (this.isMediaActive(mediaId)) return 0;
@@ -226,7 +249,7 @@ class MediaCacheService {
             if (this.activeDownloadLocks.has(mediaId)) return 0;
 
             // 3. Re-read SQLite record
-            const fresh = await getLocalMediaCacheRecord(mediaId);
+            const fresh = await getLocalMediaCacheRecord(mediaId, dbOpts);
             if (!fresh || fresh.downloadStatus !== 'CACHED') return 0;
             if (fresh.localCacheUri !== candidate.localCacheUri) return 0;
 
@@ -239,7 +262,7 @@ class MediaCacheService {
             const info = await FileSystem.getInfoAsync(candidate.localCacheUri);
             if (!info.exists) {
               // Missing file reconciliation
-              await markMediaAsNotCached(mediaId, 'Reconciled missing file during eviction');
+              await markMediaAsNotCached(mediaId, 'Reconciled missing file during eviction', dbOpts);
               return 0;
             }
 
@@ -247,6 +270,7 @@ class MediaCacheService {
 
             // 5. Unlink physical disk file
             try {
+              if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) return 0;
               await FileSystem.deleteAsync(candidate.localCacheUri, { idempotent: true });
             } catch (unlinkErr) {
               console.error(`[MediaCacheService] Failed to delete file for ${mediaId}:`, unlinkErr);
@@ -261,7 +285,7 @@ class MediaCacheService {
             }
 
             // 7. Update SQLite to NOT_CACHED
-            await markMediaAsNotCached(mediaId, 'Evicted by LRU policy');
+            await markMediaAsNotCached(mediaId, 'Evicted by LRU policy', dbOpts);
 
             return itemSize;
           });
@@ -286,7 +310,9 @@ class MediaCacheService {
 
   // --- Cache Budget Enforcement ---
   public async enforceCacheBudget(): Promise<{ evictedCount: number; reclaimedBytes: number }> {
-    const stats = await getCacheSummaryStats();
+    const { accountId, generation } = getSessionContext();
+    const dbOpts = accountId ? { expectedAccountId: accountId, expectedSessionGeneration: generation } : undefined;
+    const stats = await getCacheSummaryStats(dbOpts);
     if (stats.totalSizeBytes > this.policyConfig.maxCacheSizeBytes) {
       const overageBytes = stats.totalSizeBytes - this.policyConfig.maxCacheSizeBytes;
       return await this.evictMediaCandidates(overageBytes);
@@ -318,17 +344,20 @@ class MediaCacheService {
 
   // --- Startup Missing-File Reconciliation ---
   public async reconcileMissingCacheFiles(): Promise<number> {
-    const records = await getAllCachedMediaRecords();
+    const { accountId, generation } = getSessionContext();
+    const dbOpts = accountId ? { expectedAccountId: accountId, expectedSessionGeneration: generation } : undefined;
+    const records = await getAllCachedMediaRecords(dbOpts);
     let reconciledCount = 0;
     for (const r of records) {
+      if (accountId && !isSessionCurrent(accountId, generation)) break;
       try {
         const info = await FileSystem.getInfoAsync(r.localCacheUri);
         if (!info.exists) {
-          await markMediaAsNotCached(r.mediaId, 'Reconciled missing file on startup');
+          await markMediaAsNotCached(r.mediaId, 'Reconciled missing file on startup', dbOpts);
           reconciledCount++;
         }
       } catch (e) {
-        await markMediaAsNotCached(r.mediaId, 'Reconciled missing file on startup');
+        await markMediaAsNotCached(r.mediaId, 'Reconciled missing file on startup', dbOpts);
         reconciledCount++;
       }
     }
@@ -337,18 +366,22 @@ class MediaCacheService {
 
   // --- Physical Orphan & .tmp Cleanup ---
   public async cleanupOrphanCacheFiles(): Promise<{ deletedCount: number; freedBytes: number }> {
+    const { accountId: capturedAccountId, generation: capturedGen } = getSessionContext();
     try {
-      await this.ensureCacheDir();
-      const dirInfo = await FileSystem.getInfoAsync(MEDIA_CACHE_DIR);
+      const cacheDir = await this.ensureCacheDir(capturedAccountId);
+      const dirInfo = await FileSystem.getInfoAsync(cacheDir);
       if (!dirInfo.exists) return { deletedCount: 0, freedBytes: 0 };
 
-      const files = await FileSystem.readDirectoryAsync(MEDIA_CACHE_DIR);
+      const files = await FileSystem.readDirectoryAsync(cacheDir);
       const now = Date.now();
       let deletedCount = 0;
       let freedBytes = 0;
 
       for (const file of files) {
-        const filePath = `${MEDIA_CACHE_DIR}${file}`;
+        if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+          break;
+        }
+        const filePath = `${cacheDir}${file}`;
         try {
           const stat = await FileSystem.getInfoAsync(filePath);
           if (!stat.exists || stat.isDirectory) continue;
@@ -402,8 +435,10 @@ class MediaCacheService {
         err.code = 'MAX_SINGLE_FILE_SIZE_EXCEEDED';
         err.statusCode = 413;
 
-        const ext = extension || (mimeType?.split('/')?.[1]) || 'png';
-        const finalCachePath = `${MEDIA_CACHE_DIR}${mediaId}.${ext}`;
+        const cacheDir = await this.ensureCacheDir(getSessionContext().accountId);
+        const safeMediaId = sanitizePathSegment(mediaId, 'media');
+        const ext = sanitizePathSegment(extension || (mimeType?.split('/')?.[1]) || 'png', 'png');
+        const finalCachePath = `${cacheDir}${safeMediaId}.${ext}`;
         await saveLocalMediaCacheRecord({
           mediaId,
           contentHash: expectedContentHash || null,
@@ -418,12 +453,17 @@ class MediaCacheService {
         throw err;
       }
 
-      await this.ensureCacheDir();
+      const { accountId: capturedAccountId, generation: capturedGen } = getSessionContext();
+      const dbOpts = capturedAccountId
+        ? { expectedAccountId: capturedAccountId, expectedSessionGeneration: capturedGen }
+        : undefined;
+      const cacheDir = await this.ensureCacheDir(capturedAccountId);
 
       // 1. Check SQLite cache record & local disk file
-      const existingRecord = await getLocalMediaCacheRecord(mediaId);
-      const ext = extension || (mimeType?.split('/')?.[1]) || 'png';
-      const finalCachePath = `${MEDIA_CACHE_DIR}${mediaId}.${ext}`;
+      const existingRecord = await getLocalMediaCacheRecord(mediaId, dbOpts);
+      const safeMediaId = sanitizePathSegment(mediaId, 'media');
+      const ext = sanitizePathSegment(extension || (mimeType?.split('/')?.[1]) || 'png', 'png');
+      const finalCachePath = `${cacheDir}${safeMediaId}.${ext}`;
 
       if (existingRecord && existingRecord.downloadStatus === 'CACHED') {
         try {
@@ -454,7 +494,7 @@ class MediaCacheService {
           lastError: errorMsg,
           createdAt: Date.now(),
           lastAccessedAt: Date.now(),
-        });
+        }, dbOpts);
         throw err;
       }
 
@@ -463,9 +503,9 @@ class MediaCacheService {
         return await this.activeDownloadLocks.get(mediaId)!;
       }
 
-      // 3. Create download execution task
-      const downloadTask = (async () => {
-        const tempPath = `${MEDIA_CACHE_DIR}${mediaId}.tmp`;
+      // 3. Create download execution task (registered in WorkerRegistry if session active)
+      const executeDownload = async () => {
+        const tempPath = `${cacheDir}${safeMediaId}.tmp`;
 
         // Save initial DOWNLOADING state to SQLite
         await saveLocalMediaCacheRecord({
@@ -476,7 +516,7 @@ class MediaCacheService {
           downloadStatus: 'DOWNLOADING',
           createdAt: Date.now(),
           lastAccessedAt: Date.now(),
-        });
+        }, dbOpts);
 
         try {
           let downloadedBuffer: Buffer | null = null;
@@ -536,16 +576,25 @@ class MediaCacheService {
             }
           }
 
-          // 4. SHA-256 Checksum Integrity Verification
-          await updateLocalMediaCacheStatus(mediaId, 'VERIFYING');
+          if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+            throw new Error('Media download superseded by session change');
+          }
 
-          const calculatedHash = crypto.createHash('sha256').update(downloadedBuffer!).digest('hex');
+          // 4. SHA-256 Checksum Integrity Verification
+          await updateLocalMediaCacheStatus(mediaId, 'VERIFYING', undefined, undefined, dbOpts);
+
+          const calculatedHash = sha256BytesHex(new Uint8Array(downloadedBuffer!));
 
           if (expectedContentHash && calculatedHash !== expectedContentHash) {
             // Hash Mismatch → Delete temporary file immediately & mark PERMANENT_FAILURE
             try { await FileSystem.deleteAsync(tempPath, { idempotent: true }); } catch (e) { /* ignore */ }
-            await updateLocalMediaCacheStatus(mediaId, 'PERMANENT_FAILURE', tempPath, 'SHA-256 checksum mismatch');
+            await updateLocalMediaCacheStatus(mediaId, 'PERMANENT_FAILURE', tempPath, 'SHA-256 checksum mismatch', dbOpts);
             throw new Error(`SHA-256 checksum mismatch. Expected: ${expectedContentHash}, Got: ${calculatedHash}`);
+          }
+
+          if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+            try { await FileSystem.deleteAsync(tempPath, { idempotent: true }); } catch (e) { /* ignore */ }
+            throw new Error('Media download superseded by session change');
           }
 
           // 5. Atomic Rename / Move from .tmp to final cache path
@@ -566,7 +615,7 @@ class MediaCacheService {
             downloadStatus: 'CACHED',
             createdAt: Date.now(),
             lastAccessedAt: Date.now(),
-          });
+          }, dbOpts);
 
           // Post-download budget enforcement check
           this.enforceCacheBudget().catch(() => {});
@@ -581,22 +630,35 @@ class MediaCacheService {
           const statusCode = err?.statusCode || err?.response?.status;
           const errCode = err?.code;
 
+          if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+            throw err;
+          }
           if (errCode === 'MAX_SINGLE_FILE_SIZE_EXCEEDED' || errorMsg.includes('MAX_SINGLE_FILE_SIZE_EXCEEDED')) {
             console.error(`[MediaCacheService] Max single file size exceeded for ${mediaId}:`, errorMsg);
-            await updateLocalMediaCacheStatus(mediaId, 'PERMANENT_FAILURE', finalCachePath, errorMsg);
+            await updateLocalMediaCacheStatus(mediaId, 'PERMANENT_FAILURE', finalCachePath, errorMsg, dbOpts);
           } else if (errCode === 'STORAGE_FULL' || errorMsg.includes('ENOSPC') || errorMsg.includes('storage') || errorMsg.includes('disk full')) {
             console.error(`[MediaCacheService] Low disk space / STORAGE_FULL for ${mediaId}:`, errorMsg);
-            await updateLocalMediaCacheStatus(mediaId, 'STORAGE_FULL', finalCachePath, errorMsg);
+            await updateLocalMediaCacheStatus(mediaId, 'STORAGE_FULL', finalCachePath, errorMsg, dbOpts);
           } else if (statusCode === 401 || statusCode === 403 || errorMsg.includes('checksum mismatch') || statusCode === 400) {
             console.error(`[MediaCacheService] Permanent error downloading ${mediaId}:`, errorMsg);
-            await updateLocalMediaCacheStatus(mediaId, 'PERMANENT_FAILURE', finalCachePath, errorMsg);
+            await updateLocalMediaCacheStatus(mediaId, 'PERMANENT_FAILURE', finalCachePath, errorMsg, dbOpts);
           } else {
             console.warn(`[MediaCacheService] Transient error downloading ${mediaId}:`, errorMsg);
-            await updateLocalMediaCacheStatus(mediaId, 'TRANSIENT_FAILURE', finalCachePath, errorMsg);
+            await updateLocalMediaCacheStatus(mediaId, 'TRANSIENT_FAILURE', finalCachePath, errorMsg, dbOpts);
           }
           throw err;
         }
-      })();
+      };
+
+      const downloadTask = (capturedAccountId
+        ? registerWorker(`mediaCache:${mediaId}`, capturedGen, async () => {
+            const res = await executeDownload();
+            if (!isSessionCurrent(capturedAccountId, capturedGen)) {
+              throw new Error('Media download superseded by session change');
+            }
+            return res;
+          })
+        : executeDownload()) as Promise<{ localCacheUri: string; isCached: boolean }>;
 
       this.activeDownloadLocks.set(mediaId, downloadTask);
 
@@ -608,13 +670,17 @@ class MediaCacheService {
     });
   }
 
-  public resetLocksForTesting(): void {
+  public resetForAccountSwitch(): void {
     this.activeDownloadLocks.clear();
     this.mediaOperationLocks.clear();
     this.activeMediaRegistry.clear();
     this.lastAccessedUpdates.clear();
-    this.policyConfig = { ...DEFAULT_MEDIA_CACHE_POLICY };
     this.isEvictionRunning = false;
+  }
+
+  public resetLocksForTesting(): void {
+    this.resetForAccountSwitch();
+    this.policyConfig = { ...DEFAULT_MEDIA_CACHE_POLICY };
   }
 }
 

@@ -11,17 +11,16 @@
       "bundleIdentifier": "com.websocket.app"
     },
     "android": {
-      "package": "com.websocket.superapp",
+      "package": "com.websocket.app",
       "versionCode": 2,
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION"
-      ],
-      "config": {
-        "googleMaps": {
-          "apiKey": "AIzaSyDummyKeyForDevelopmentPurposesOnly123"
-        }
-      }
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -37,7 +36,20 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow WebSocket Mobile to use your location for 3D Maps, Places, and Geofencing."
+          "locationAlwaysAndWhenInUsePermission": "Allow WebSocket Mobile to use your location for 3D Maps, Places, and Geofencing.",
+          "isAndroidBackgroundLocationEnabled": true
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow WebSocket Mobile to access your camera for video calls, meetings, and dating profile creation."
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Allow WebSocket Mobile to access your microphone for voice channels and calls."
         }
       ]
     ],

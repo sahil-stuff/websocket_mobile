@@ -4,6 +4,7 @@ import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { SOCKET_SERVER_URL } from '../../core/api/endpoints';
+import { getMediaUrl } from '../../utils/mediaUtils';
 import { RootState } from '../../store';
 import { useUserProfileNavigation } from '../../hooks/useUserProfileNavigation';
 
@@ -24,7 +25,14 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
   const [activeTab, setActiveTab] = useState('Media');
   
   const messages = useSelector((state: RootState) => (state.chat as any).messagesByChat?.[chatId] || EMPTY_ARRAY);
-  const mediaMessages = messages.filter(m => m.type === 'image' || m.type === 'video');
+  const mediaMessages = messages.filter((m: any) => {
+    if (!m) return false;
+    return (
+      m.type === 'image' ||
+      m.type === 'video' ||
+      Boolean(m.fileUrl || m.mediaUrl || m.local_media_uri || m.attachments?.[0]?.url)
+    );
+  });
 
   if (!user) return null;
 
@@ -58,8 +66,9 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
           <View style={styles.profileSection}>
             {user.avatar ? (
               <Image 
-                source={{ uri: typeof user.avatar === 'string' && user.avatar.startsWith('http') ? user.avatar : `${SOCKET_SERVER_URL}/${user.avatar}` }} 
+                source={{ uri: getMediaUrl(user.avatar) }} 
                 style={styles.avatar} 
+                resizeMode="cover"
               />
             ) : (
               <View style={[styles.avatar, { backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }]}>
@@ -68,7 +77,7 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
                 </Text>
               </View>
             )}
-            <Text style={styles.name}>{user.name || 'Unknown User'}</Text>
+            <Text style={styles.name}>{user.name || user.displayName || user.username || (user.handle ? `@${user.handle.replace(/^@+/, '')}` : 'User')}</Text>
             <Text style={styles.username}>@{user.handle || user.username || user.name?.toLowerCase().replace(/\s/g, '_')}</Text>
           </View>
 
@@ -99,9 +108,13 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
             {activeTab === 'Media' && (
               <View style={styles.mediaGrid}>
                 {mediaMessages.length > 0 ? (
-                  mediaMessages.map((msg, idx) => (
-                    <Image key={idx} source={{ uri: typeof msg.fileUrl === 'string' && msg.fileUrl.startsWith('http') ? msg.fileUrl : `${SOCKET_SERVER_URL}/${msg.fileUrl}` }} style={styles.mediaItem} />
-                  ))
+                  mediaMessages.map((msg: any, idx: number) => {
+                    const rawUrl = msg.fileUrl || msg.mediaUrl || msg.local_media_uri || msg.attachments?.[0]?.url || (typeof msg.content === 'string' && msg.content.startsWith('http') ? msg.content : '');
+                    const resolvedUri = getMediaUrl(rawUrl);
+                    return (
+                      <Image key={idx} source={{ uri: resolvedUri }} style={styles.mediaItem} resizeMode="cover" />
+                    );
+                  })
                 ) : (
                   <Text style={{ color: '#64748b', fontStyle: 'italic', padding: 20 }}>No media shared yet.</Text>
                 )}
@@ -164,6 +177,7 @@ const styles = StyleSheet.create({
     height: 100,
     borderRadius: 50,
     marginBottom: 16,
+    overflow: 'hidden',
   },
   name: {
     color: '#f8fafc',

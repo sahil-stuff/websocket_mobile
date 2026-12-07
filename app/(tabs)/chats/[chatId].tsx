@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../../../src/store';
-import { fetchMessages, fetchConversations, sendMessage, messageDeleted, reactionUpdated, messageReceived, userTyping } from '../../../src/features/chat/chatSlice';
+import { fetchMessages, fetchConversations, sendMessage, retrySendMessage, messageDeleted, reactionUpdated, messageReceived, userTyping } from '../../../src/features/chat/chatSlice';
 import { sendGroupMessage } from '../../../src/features/groups/groupSlice';
 import MessageActionMenu from '../../../src/components/chat/MessageActionMenu';
 import ChatProfilePanel from '../../../src/components/chat/ChatProfilePanel';
@@ -37,6 +37,40 @@ const isUserParticipant = (chat: any, myUserId?: string): boolean => {
       : (p?._id || p?.id || p?.userId || p?.user?._id || p?.user?.id);
     return typeof pId === 'string' && pId.trim() === normalizedMyId;
   });
+};
+
+const renderMessageStatusIcon = (item: any, onRetry?: (msg: any) => void) => {
+  const status = String(item?.status || '').toLowerCase();
+  const isRead = item?.read === true || status === 'read';
+  const ageMs = item?.createdAt ? (Date.now() - new Date(item.createdAt).getTime()) : 0;
+  const isTimeout = (status === 'local_pending' || status === 'sending') && ageMs > 10000;
+
+  if (status === 'failed' || isTimeout) {
+    return (
+      <TouchableOpacity
+        onPress={(e) => {
+          e.stopPropagation?.();
+          if (onRetry) onRetry(item);
+        }}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, paddingVertical: 1, backgroundColor: 'rgba(239, 68, 68, 0.15)', borderRadius: 6 }}
+      >
+        <MaterialIcons name="error-outline" size={13} color="#ef4444" />
+        <Text style={{ color: '#ef4444', fontSize: 10, fontWeight: 'bold' }}>Retry</Text>
+      </TouchableOpacity>
+    );
+  }
+  if (status === 'local_pending' || status === 'sending') {
+    return <MaterialIcons name="access-time" size={13} color="rgba(255,255,255,0.5)" />;
+  }
+  if (isRead) {
+    return <MaterialIcons name="done-all" size={14} color="#38bdf8" />;
+  }
+  if (status === 'delivered' || status === 'recipient_persisted') {
+    return <MaterialIcons name="done-all" size={14} color="rgba(255,255,255,0.7)" />;
+  }
+  // Default for sent / server_accepted
+  return <MaterialIcons name="done" size={14} color="rgba(255,255,255,0.7)" />;
 };
 
 export default function DirectChatWindowScreen() {
@@ -74,8 +108,30 @@ export default function DirectChatWindowScreen() {
   const [isVerified, setIsVerified] = useState(false);
   const [isVerifying, setIsVerifying] = useState(true);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
+  const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>({});
   const flatListRef = useRef<FlatList>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [isSocketConnected, setIsSocketConnected] = useState(socketClient.isConnected());
+  const [, setStatusTick] = useState(0);
+
+  React.useEffect(() => {
+    const checkConnection = () => {
+      setIsSocketConnected(socketClient.isConnected());
+      setStatusTick(t => t + 1);
+    };
+    checkConnection();
+    const interval = setInterval(checkConnection, 3000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleRetryMessage = useCallback((item: any) => {
+    const id = item.clientMessageId || item._id || item.id;
+    if (id) {
+      item.createdAt = new Date().toISOString();
+      dispatch(retrySendMessage(id));
+      showInfo('Retrying message delivery...');
+    }
+  }, [dispatch, showInfo]);
 
   const handleJumpToMessage = (targetId: string) => {
     if (!targetId || !reversedMessages.length) return;
@@ -383,7 +439,7 @@ export default function DirectChatWindowScreen() {
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 10 : 48,
+          paddingTop: Platform.OS === 'android' ? Math.max(StatusBar.currentHeight || 0, 36) + 12 : 48,
           paddingBottom: 14,
           paddingHorizontal: 16,
           backgroundColor: colors.headerBg,
@@ -414,7 +470,8 @@ export default function DirectChatWindowScreen() {
             {avatarUrl && !avatarLoadError ? (
               <Image 
                 source={{ uri: getFullAvatarUrl(avatarUrl) }} 
-                style={{ width: 44, height: 44, borderRadius: 22 }} 
+                style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: 'transparent', overflow: 'hidden' }} 
+                resizeMode="cover"
                 onError={() => setAvatarLoadError(true)}
               />
             ) : (
@@ -497,6 +554,16 @@ export default function DirectChatWindowScreen() {
         </View>
       </View>
 
+      {/* Real-time Connection Status Banner */}
+      {!isSocketConnected && (
+        <View style={{ backgroundColor: '#dc2626', paddingVertical: 4, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <MaterialIcons name="cloud-off" size={13} color="#ffffff" />
+          <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: 'bold' }}>
+            Connecting to server... (offline mode)
+          </Text>
+        </View>
+      )}
+
       {/* Messages List or Verifying or Blocked State */}
       {isVerifying ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
@@ -538,6 +605,7 @@ export default function DirectChatWindowScreen() {
           initialNumToRender={15}
           maxToRenderPerBatch={10}
           windowSize={11}
+          keyboardShouldPersistTaps="handled"
           removeClippedSubviews={Platform.OS === 'android'}
           contentContainerStyle={{ padding: 16, gap: 14 }}
           renderItem={({ item, index }: { item: any; index: number }) => {
@@ -638,7 +706,7 @@ export default function DirectChatWindowScreen() {
                         ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                         : 'Now'}
                     </Text>
-                    {isMe && <MaterialIcons name="done-all" size={14} color="#94a3b8" />}
+                    {isMe && renderMessageStatusIcon(item, handleRetryMessage)}
                   </View>
                 </TouchableOpacity>
               );
@@ -687,13 +755,34 @@ export default function DirectChatWindowScreen() {
                       </Text>
                     </TouchableOpacity>
                   )}
+                  {(() => {
+                    const rawMedia = item.fileUrl || item.mediaUrl || item.local_media_uri || (item.attachments && item.attachments[0]?.url) || (item.type === 'image' && item.content?.startsWith('http') ? item.content : '');
+                    if (!rawMedia) return null;
+                    const msgId = item._id || (item as any).id || `${item.createdAt}`;
+                    if (failedMediaIds[msgId]) {
+                      return (
+                        <View style={{ width: 220, height: 120, borderRadius: 12, backgroundColor: isMe ? 'rgba(0,0,0,0.2)' : '#1e293b', justifyContent: 'center', alignItems: 'center', marginBottom: 6, borderWidth: 1, borderColor: isMe ? 'rgba(255,255,255,0.15)' : '#334155' }}>
+                          <MaterialIcons name="broken-image" size={32} color={isMe ? '#e0e7ff' : '#94a3b8'} />
+                          <Text style={{ color: isMe ? '#e0e7ff' : '#94a3b8', fontSize: 12, marginTop: 4 }}>Image unavailable</Text>
+                        </View>
+                      );
+                    }
+                    return (
+                      <Image
+                        source={{ uri: getMediaUrl(rawMedia) }}
+                        style={{ width: 220, height: 160, borderRadius: 12, marginBottom: 6, backgroundColor: isMe ? 'rgba(0,0,0,0.15)' : '#1e293b' }}
+                        resizeMode="cover"
+                        onError={() => setFailedMediaIds(prev => ({ ...prev, [msgId]: true }))}
+                      />
+                    );
+                  })()}
                   <Text style={{ color: '#f8fafc', fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
                   
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 4, gap: 4 }}>
                     <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>
                       {item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Now'}
                     </Text>
-                    {isMe && <MaterialIcons name="done-all" size={14} color="rgba(255,255,255,0.6)" />}
+                    {isMe && renderMessageStatusIcon(item, handleRetryMessage)}
                   </View>
                   {item.reactions && item.reactions.length > 0 && (
                     <View style={{
@@ -710,7 +799,6 @@ export default function DirectChatWindowScreen() {
             
             return (
               <View>
-                {messageBubble}
                 {showDateBadge && (
                   <View style={{ alignItems: 'center', marginTop: 16, marginBottom: 8 }}>
                     <View style={{ backgroundColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 }}>
@@ -720,6 +808,7 @@ export default function DirectChatWindowScreen() {
                     </View>
                   </View>
                 )}
+                {messageBubble}
               </View>
             );
           }}

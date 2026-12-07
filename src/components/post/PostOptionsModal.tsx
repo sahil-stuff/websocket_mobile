@@ -15,6 +15,7 @@ interface PostOptionsModalProps {
   onClose: () => void;
   onPostDeleted?: (postId: string) => void;
   onPostArchived?: (postId: string) => void;
+  onPostUnarchived?: (postId: string) => void;
   onPostHidden?: (postId: string) => void;
   onOpenReportModal?: (postId: string) => void;
 }
@@ -26,6 +27,7 @@ export default function PostOptionsModal({
   onClose,
   onPostDeleted,
   onPostArchived,
+  onPostUnarchived,
   onPostHidden,
   onOpenReportModal,
 }: PostOptionsModalProps) {
@@ -79,6 +81,28 @@ export default function PostOptionsModal({
           }
         } catch (err: any) {
           showError(err.response?.data?.message || err.message || 'Error archiving post.');
+        }
+      },
+    });
+  };
+
+  const handleUnarchive = () => {
+    onClose();
+    showConfirm({
+      title: 'Unarchive Post',
+      message: 'Restore this post? It will appear again on your profile and the public feed.',
+      confirmText: 'Unarchive',
+      onConfirm: async () => {
+        try {
+          const res = await axiosClient.patch(ENDPOINTS.POSTS.UNARCHIVE(postId));
+          if (res.data?.success) {
+            showSuccess('Post Unarchived', 'The post was restored.');
+            if (onPostUnarchived) onPostUnarchived(postId);
+          } else {
+            showError(res.data?.message || 'Failed to unarchive post.');
+          }
+        } catch (err: any) {
+          showError(err.response?.data?.message || err.message || 'Error unarchiving post.');
         }
       },
     });
@@ -159,12 +183,21 @@ export default function PostOptionsModal({
               <Text style={[s.optionText, { color: colors.textPrimary }]}>Share Post</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={s.optionItem} onPress={handleArchive} activeOpacity={0.7}>
-              <View style={[s.iconBox, { backgroundColor: 'rgba(245,158,11,0.12)' }]}>
-                <MaterialIcons name="archive" size={18} color="#f59e0b" />
-              </View>
-              <Text style={[s.optionText, { color: colors.textPrimary }]}>Archive Post</Text>
-            </TouchableOpacity>
+            {post?.status === 'archived' ? (
+              <TouchableOpacity style={s.optionItem} onPress={handleUnarchive} activeOpacity={0.7}>
+                <View style={[s.iconBox, { backgroundColor: 'rgba(34,197,94,0.12)' }]}>
+                  <MaterialIcons name="unarchive" size={18} color="#22c55e" />
+                </View>
+                <Text style={[s.optionText, { color: colors.textPrimary }]}>Unarchive Post</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={s.optionItem} onPress={handleArchive} activeOpacity={0.7}>
+                <View style={[s.iconBox, { backgroundColor: 'rgba(245,158,11,0.12)' }]}>
+                  <MaterialIcons name="archive" size={18} color="#f59e0b" />
+                </View>
+                <Text style={[s.optionText, { color: colors.textPrimary }]}>Archive Post</Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity style={s.optionItem} onPress={handleDelete} activeOpacity={0.7}>
               <View style={[s.iconBox, { backgroundColor: 'rgba(239,68,68,0.12)' }]}>

@@ -1,5 +1,4 @@
 import { getSecureItem, setSecureItem, removeSecureItem } from '../core/storage/secureStore';
-import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import Constants from 'expo-constants';
 

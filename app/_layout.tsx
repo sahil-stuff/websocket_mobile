@@ -16,16 +16,15 @@ import { ToastProvider } from '../src/context/ToastContext';
 
 import IncomingCallModal from '../src/components/chat/IncomingCallModal';
 
-import { initDatabase } from '../src/core/storage/database';
 import { initFileSystem } from '../src/core/storage/fileManager';
+import { activateAccountSession } from '../src/core/auth/sessionLifecycle';
 
 function AppInitializer() {
   const dispatch = useDispatch();
   const router = useRouter();
 
   useEffect(() => {
-    // Initialize Phase 1 local storage engine
-    initDatabase();
+    // Initialize non-account filesystem base directories
     initFileSystem();
 
     // Auto-restore session from SecureStore on refresh
@@ -33,40 +32,68 @@ function AppInitializer() {
       try {
         const token = await getSecureItem('accessToken');
         if (token) {
+          let user: any = null;
+          let activeToken = token;
+          let networkError: any = null;
+
           try {
             // Validate token with backend using axiosClient
             const res = await axiosClient.get(ENDPOINTS.AUTH.ME);
             const data = res.data;
-            const user = data.user || data.data?.user || data.data;
-            const activeToken = (await getSecureItem('accessToken')) || token;
-
-            store.dispatch(
-              setCredentials({
-                user,
-                token: activeToken,
-              })
-            );
-            socketClient.connect(activeToken);
-            registerSocketEventBus(store);
+            user = data.user || data.data?.user || data.data;
+            activeToken = (await getSecureItem('accessToken')) || token;
           } catch (err: any) {
             if (err.response?.status === 401 || err.response?.status === 403) {
               console.log('[AppInitializer] Session expired (401/403), clearing credentials');
               await performCoordinatedLogout(() => store.dispatch(logout()));
               router.replace('/(auth)/login' as any);
-            } else {
-              console.warn('[AppInitializer] Network error during session restore, preserving token:', err.message);
-              const cachedUser = store.getState().auth.user;
-              if (cachedUser) {
-                store.dispatch(setCredentials({ user: cachedUser, token }));
+              return;
+            }
+            networkError = err;
+          }
+
+          if (!networkError) {
+            try {
+              await activateAccountSession(user, activeToken, store.dispatch);
+              socketClient.connect(activeToken);
+              registerSocketEventBus(store);
+            } catch (activationErr) {
+              console.error('[AppInitializer] Account session activation failed, logging out:', activationErr);
+              await performCoordinatedLogout(() => store.dispatch(logout()));
+              router.replace('/(auth)/login' as any);
+            }
+          } else {
+            const stillHasToken = await getSecureItem('accessToken');
+            const cachedUser = store.getState().auth.user;
+            if (stillHasToken && cachedUser) {
+              console.warn('[AppInitializer] Network error during session restore, preserving token:', networkError.message);
+              try {
+                await activateAccountSession(cachedUser, stillHasToken, store.dispatch);
+                socketClient.connect(stillHasToken);
+                registerSocketEventBus(store);
+              } catch (dbErr) {
+                console.error('[AppInitializer] Offline account DB activation failed:', dbErr);
               }
+            } else {
+              await performCoordinatedLogout(() => store.dispatch(logout()));
+              router.replace('/(auth)/login' as any);
             }
           }
         } else {
-          store.dispatch(logout());
+          await performCoordinatedLogout(() => store.dispatch(logout()));
           router.replace('/(auth)/login' as any);
         }
       } finally {
         store.dispatch(setAuthHydrated(true));
+        if (__DEV__) {
+          try {
+            const Linking = require('expo-linking');
+            const initialUrl: string | null = await Linking.getInitialURL();
+            if (initialUrl && initialUrl.includes('p1-data-verify')) {
+              router.replace('/p1-data-verify' as any);
+            }
+          } catch {}
+        }
       }
     }
     restoreSession();

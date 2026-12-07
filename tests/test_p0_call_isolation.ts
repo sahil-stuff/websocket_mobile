@@ -848,6 +848,60 @@ async function test12_UnrelatedCallAcceptedAndCallEnded_DoNotAffectActiveCall() 
   }
 }
 
+async function test13_VoiceChannelCrossChannelParticipantIsolation() {
+  resetHookHarness();
+  try {
+    beginRender();
+    let vcState = useCallManagerModule.useCallManager('vc_room_A', 'audio', true);
+    runEffects();
+
+    // Unrelated channel events must be ignored
+    await activeMockSocket.triggerServerEvent('voice:user-joined', {
+      channelId: 'vc_room_UNRELATED_B',
+      userId: 'intruder_1',
+      userName: 'Intruder',
+      role: 'speaker',
+    });
+    await activeMockSocket.triggerServerEvent('voice:joined', {
+      channelId: 'vc_room_UNRELATED_B',
+      participants: [{ userId: 'intruder_2', userName: 'Intruder2', role: 'speaker' }],
+    });
+    await activeMockSocket.triggerServerEvent('voice:role-updated', {
+      channelId: 'vc_room_UNRELATED_B',
+      userId: 'intruder_3',
+      newRole: 'moderator',
+    });
+
+    // Matching channel user joins, then unrelated mute/leave must NOT affect them
+    await activeMockSocket.triggerServerEvent('voice:user-joined', {
+      channelId: 'vc_room_A',
+      userId: 'valid_peer',
+      userName: 'Valid Peer',
+      role: 'speaker',
+    });
+    await activeMockSocket.triggerServerEvent('voice:user-muted', {
+      channelId: 'vc_room_UNRELATED_B',
+      userId: 'valid_peer',
+      isMuted: true,
+    });
+    await activeMockSocket.triggerServerEvent('voice:user-left', {
+      channelId: 'vc_room_UNRELATED_B',
+      userId: 'valid_peer',
+    });
+
+    beginRender();
+    vcState = useCallManagerModule.useCallManager('vc_room_A', 'audio', true);
+    const participants = vcState.state?.participants || vcState.callState?.participants || vcState.participants;
+    assert(!participants.has('intruder_1'), 'Unrelated voice:user-joined must be ignored');
+    assert(!participants.has('intruder_2'), 'Unrelated voice:joined must be ignored');
+    assert(!participants.has('intruder_3'), 'Unrelated voice:role-updated must be ignored');
+    assert(participants.has('valid_peer'), 'Unrelated voice:user-left must NOT remove matching channel peer');
+    assert(participants.get('valid_peer')?.isMuted === false, 'Unrelated voice:user-muted must NOT mute matching channel peer');
+  } finally {
+    resetHookHarness();
+  }
+}
+
 async function main() {
   const tests: Array<{ name: string; fn: () => Promise<void> }> = [
     { name: '1. isStrictCallMatch: matching callId', fn: test1_IsStrictCallMatch_MatchingCallId },
@@ -861,7 +915,8 @@ async function main() {
     { name: '9. handleCallAccepted ignores mismatched callId, accepts matching callId', fn: test9_HandleCallAccepted_IgnoresMismatchedCallId },
     { name: '10. cleanup() stops local & remote tracks, clears participants safely', fn: test10_Cleanup_StopsLocalAndRemoteTracks_ClearsParticipantsSafely },
     { name: '11. cleanup() handles absent/partial streams without throwing', fn: test11_Cleanup_HandlesAbsentOrPartialStreamsWithoutThrowing },
-    { name: '12. unrelated call:accepted/call:ended/voice events do not affect active call', fn: test12_UnrelatedCallAcceptedAndCallEnded_DoNotAffectActiveCall }
+    { name: '12. unrelated call:accepted/call:ended/voice events do not affect active call', fn: test12_UnrelatedCallAcceptedAndCallEnded_DoNotAffectActiveCall },
+    { name: '13. voice channel cross-channel participant/mute/leave isolation', fn: test13_VoiceChannelCrossChannelParticipantIsolation }
   ];
 
   console.log('--- Running ASTRA P0-CALL Isolation & Cleanup Test Suite ---');

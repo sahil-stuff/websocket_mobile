@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Platform, Alert, SafeAreaView, Modal, ScrollView, Share, TextInput, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Platform, Alert, SafeAreaView, Modal, ScrollView, Share, TextInput, StatusBar, BackHandler } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from '../../../src/store';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons, Feather, Ionicons } from '@expo/vector-icons';
-import { WebView } from 'react-native-webview';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS, SOCKET_SERVER_URL } from '../../../src/core/api/endpoints';
 import { updateUser } from '../../../src/features/auth/authSlice';
 import CommentsModal from '../../../src/components/post/CommentsModal';
+import PostOptionsModal from '../../../src/components/post/PostOptionsModal';
+import { FeedVideoPlayer } from '../../../src/components/post/FeedVideoPlayer';
+import { MediaLightboxModal, LightboxMediaItem } from '../../../src/components/ui/MediaLightboxModal';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadMedia } from '../../../src/core/api/uploadMedia';
 import SynergyBadge from '../../../src/components/SynergyBadge';
@@ -56,7 +58,16 @@ export default function ProfileScreen() {
     } catch {
       router.replace('/(tabs)/chats' as any);
     }
+    return true;
   };
+
+  useEffect(() => {
+    const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleBack();
+      return true;
+    });
+    return () => backSub.remove();
+  }, []);
 
   const [profile, setProfile] = useState<any>(null);
   const [posts, setPosts] = useState<any[]>([]);
@@ -73,7 +84,19 @@ export default function ProfileScreen() {
   const [activeTab, setActiveTab] = useState('posts'); // posts, connections, activity
   
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const [selectedPostForOptions, setSelectedPostForOptions] = useState<any>(null);
   const [commentsVisible, setCommentsVisible] = useState(false);
+  const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
+
+  // Create post state
+  const [newPostText, setNewPostText] = useState('');
+  const [newPostMediaUri, setNewPostMediaUri] = useState<string | null>(null);
+  const [newPostMediaType, setNewPostMediaType] = useState<'image' | 'video'>('image');
+  const [isSubmittingPost, setIsSubmittingPost] = useState(false);
+
+  // Archived posts state
+  const [archivedPosts, setArchivedPosts] = useState<any[]>([]);
+  const [archivedLoading, setArchivedLoading] = useState(false);
 
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editName, setEditName] = useState('');
@@ -367,14 +390,100 @@ export default function ProfileScreen() {
     setCommentsVisible(true);
   };
 
-  const profileData = isOwn ? authUser : (profile || {});
+  const handlePickMediaForProfilePost = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.All,
+        allowsEditing: true,
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        setNewPostMediaUri(asset.uri);
+        setNewPostMediaType(asset.type === 'video' || asset.uri.match(/\.(mp4|mov|webm)$/i) ? 'video' : 'image');
+      }
+    } catch (err: any) {
+      showError('Failed to pick media.');
+    }
+  };
+
+  const handleCreateProfilePost = async () => {
+    if (!newPostText.trim() && !newPostMediaUri) {
+      showError('Please write some content or attach a photo/video.');
+      return;
+    }
+
+    setIsSubmittingPost(true);
+    try {
+      let uploadedMediaUrl: string | null = null;
+      if (newPostMediaUri) {
+        const uploadRes = await uploadMedia(newPostMediaUri);
+        uploadedMediaUrl = uploadRes?.data?.url || uploadRes?.fileUrl || uploadRes?.url || (typeof uploadRes === 'string' ? uploadRes : null);
+      }
+
+      const payload = {
+        content: newPostText.trim(),
+        mediaUrl: uploadedMediaUrl,
+        mediaType: newPostMediaUri ? newPostMediaType : undefined,
+      };
+
+      const res = await axiosClient.post(ENDPOINTS.POSTS.CREATE, payload);
+      const createdPost = res.data?.data?.post || res.data?.post || res.data?.data;
+      if (createdPost) {
+        setPosts(prev => [createdPost, ...prev]);
+      }
+      setNewPostText('');
+      setNewPostMediaUri(null);
+      showSuccess('Post created successfully!');
+    } catch (err: any) {
+      console.error('Failed to create post:', err);
+      showError(err.response?.data?.message || err.message || 'Failed to create post.');
+    } finally {
+      setIsSubmittingPost(false);
+    }
+  };
+
+  const loadArchivedPosts = async () => {
+    if (!isOwn) return;
+    setArchivedLoading(true);
+    try {
+      const res = await axiosClient.get(ENDPOINTS.POSTS.ARCHIVED);
+      if (res.data?.success) {
+        setArchivedPosts(res.data?.data?.posts || res.data?.posts || []);
+      }
+    } catch (e: any) {
+      console.warn('Failed to load archived posts:', e.message);
+    } finally {
+      setArchivedLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'archived') {
+      loadArchivedPosts();
+    }
+  }, [activeTab]);
+
+  const handlePostArchived = (postId: string) => {
+    setPosts(prev => prev.filter(p => (p._id || p.id) !== postId));
+    loadArchivedPosts();
+  };
+
+  const handlePostUnarchived = (postId: string) => {
+    setArchivedPosts(prev => prev.filter(p => (p._id || p.id) !== postId));
+    loadProfile(false);
+  };
+
+  const handlePostDeleted = (postId: string) => {
+    setPosts(prev => prev.filter(p => (p._id || p.id) !== postId));
+    setArchivedPosts(prev => prev.filter(p => (p._id || p.id) !== postId));
+  };
+
+  const profileData = isOwn ? { ...(authUser || {}), ...(profile || {}) } : (profile || {});
   
   const getAvatarUri = (avatarObj: any) => {
-    if (!avatarObj) return null;
-    const uri = typeof avatarObj === 'string' ? avatarObj : avatarObj.url;
-    if (!uri) return null;
-    if (uri.startsWith('http')) return uri;
-    return `${SOCKET_SERVER_URL}${uri.startsWith('/') ? '' : '/'}${uri}`;
+    return getMediaUrl(avatarObj);
   };
 
   if (loading) {
@@ -388,67 +497,58 @@ export default function ProfileScreen() {
   return (
     <View style={[s.container, { backgroundColor: colors.bg }]}>
       <StatusBar barStyle={colors.statusBar} />
+
       <ScrollView showsVerticalScrollIndicator={false}>
         
         {/* Header Group */}
         <View>
           {/* Cover Photo */}
           <View style={s.coverPhoto} />
-          
-          <SafeAreaView style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 }}>
-            <TouchableOpacity 
-              style={s.backBtn}
-              onPress={handleBack}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              activeOpacity={0.7}
-            >
-                <MaterialIcons name="arrow-back" size={24} color="#fff" />
-            </TouchableOpacity>
-          </SafeAreaView>
 
           {/* Profile Info Section */}
           <View style={[s.profileHeader, { backgroundColor: colors.bg }]}>
             <TouchableOpacity activeOpacity={0.8} onPress={() => setAvatarViewModalVisible(true)}>
-              <View style={[s.avatarWrap, { borderColor: colors.bg }]}>
-                {profileData?.avatar ? (
-                  <Image 
-                    source={{ uri: getAvatarUri(profileData.avatar) }} 
-                    style={{ width: '100%', height: '100%', borderRadius: 50 }}
-                    contentFit="cover"
-                    transition={200}
-                  />
-                ) : (
-                  <Text style={s.avatarText}>{initials(profileData?.name)}</Text>
-                )}
+              <View style={{ position: 'relative', width: 100, height: 100, marginTop: -50, marginBottom: 12 }}>
+                <View style={[s.avatarWrap, { borderColor: colors.bg, overflow: 'hidden' }]}>
+                  {profileData?.avatar ? (
+                    <Image 
+                      source={{ uri: getAvatarUri(profileData.avatar) }} 
+                      style={{ width: '100%', height: '100%', borderRadius: 50 }}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Text style={s.avatarText}>{initials(profileData?.name)}</Text>
+                  )}
+                </View>
                 {profileData?.isOnline && <View style={s.onlineBadge} />}
               </View>
             </TouchableOpacity>
 
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={[s.userName, { color: colors.textPrimary }]}>{profileData?.name || 'Unknown User'}</Text>
+              <Text style={[s.userName, { color: colors.textPrimary }]}>{profileData?.name || profileData?.displayName || profileData?.username || (profileData?.handle ? `@${profileData.handle.replace(/^@+/, '')}` : 'User')}</Text>
               <SynergyBadge score={profileData?.synergyScore || 150} />
             </View>
-            <Text style={[s.userHandle, { color: colors.textMuted }]}>@{profileData?.handle || 'unknown'}</Text>
+            <Text style={[s.userHandle, { color: colors.textMuted }]}>@{profileData?.handle || profileData?.username || 'user'}</Text>
             <Text style={[s.userBio, { color: colors.textSecondary }]}>{profileData?.bio || 'No bio yet.'}</Text>
 
             {/* Stats */}
             <View style={[s.statsRow, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-              <View style={s.statItem}>
+              <TouchableOpacity style={s.statItem} onPress={() => setActiveTab('posts')} activeOpacity={0.7}>
                 <Text style={[s.statValue, { color: colors.textPrimary }]}>{posts.length}</Text>
                 <Text style={[s.statLabel, { color: colors.textMuted }]}>Posts</Text>
-              </View>
-              <View style={s.statItem}>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.statItem} onPress={() => setActiveTab('connections')} activeOpacity={0.7}>
                 <Text style={[s.statValue, { color: colors.textPrimary }]}>{profileData?.stats?.friendsCount || profileData?.friends?.length || 0}</Text>
                 <Text style={[s.statLabel, { color: colors.textMuted }]}>Friends</Text>
-              </View>
-              <View style={s.statItem}>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.statItem} onPress={() => setActiveTab('connections')} activeOpacity={0.7}>
                 <Text style={[s.statValue, { color: colors.textPrimary }]}>{profileData?.followersCount || profileData?.followers?.length || 0}</Text>
                 <Text style={[s.statLabel, { color: colors.textMuted }]}>Followers</Text>
-              </View>
-              <View style={s.statItem}>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.statItem} onPress={() => setActiveTab('connections')} activeOpacity={0.7}>
                 <Text style={[s.statValue, { color: colors.textPrimary }]}>{profileData?.followingCount || profileData?.following?.length || 0}</Text>
                 <Text style={[s.statLabel, { color: colors.textMuted }]}>Following</Text>
-              </View>
+              </TouchableOpacity>
             </View>
 
             {/* Action Buttons */}
@@ -524,9 +624,65 @@ export default function ProfileScreen() {
           </View>
         ) : (
           <>
+            {/* Create Post Card (Owner Only) */}
+            {isOwn && (
+              <View style={[s.createPostCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={[s.smallAvatar, { overflow: 'hidden' }]}>
+                    {profileData?.avatar ? (
+                      <Image source={{ uri: getAvatarUri(profileData.avatar) }} style={{ width: '100%', height: '100%', borderRadius: 19 }} />
+                    ) : (
+                      <Text style={s.smallAvatarText}>{initials(profileData?.name)}</Text>
+                    )}
+                  </View>
+                  <TextInput
+                    style={[s.createPostInput, { color: colors.textPrimary, backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}
+                    placeholder="Share an update or photo..."
+                    placeholderTextColor={colors.textMuted}
+                    value={newPostText}
+                    onChangeText={setNewPostText}
+                    multiline
+                  />
+                </View>
+
+                {newPostMediaUri && (
+                  <View style={{ position: 'relative', marginTop: 10 }}>
+                    <Image source={{ uri: newPostMediaUri }} style={{ width: '100%', height: 160, borderRadius: 10 }} />
+                    <TouchableOpacity
+                      style={s.removeMediaBtn}
+                      onPress={() => setNewPostMediaUri(null)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <MaterialIcons name="close" size={16} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                <View style={s.createPostActions}>
+                  <TouchableOpacity style={s.attachMediaBtn} onPress={handlePickMediaForProfilePost} activeOpacity={0.7}>
+                    <MaterialIcons name="image" size={20} color="#3b82f6" />
+                    <Text style={{ color: '#3b82f6', fontSize: 13, fontWeight: '600' }}>Photo / Video</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[s.submitPostBtn, (!newPostText.trim() && !newPostMediaUri) && { opacity: 0.5 }]}
+                    onPress={handleCreateProfilePost}
+                    disabled={isSubmittingPost || (!newPostText.trim() && !newPostMediaUri)}
+                    activeOpacity={0.8}
+                  >
+                    {isSubmittingPost ? (
+                      <ActivityIndicator size="small" color="#fff" />
+                    ) : (
+                      <Text style={s.submitPostText}>Share Post</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
             {/* Sticky Tabs (Index 1) */}
             <View style={[s.tabsContainer, { flexDirection: 'row', width: '100%', justifyContent: 'space-around', backgroundColor: colors.headerBg, borderBottomWidth: 1, borderBottomColor: colors.headerBorder }]}>
-              {['posts', 'connections', 'activity', 'rooms'].map((tab) => (
+              {['posts', ...(isOwn ? ['archived'] : []), 'connections', 'activity'].map((tab) => (
                 <TouchableOpacity 
                   key={tab} 
                   style={[s.tabItem, activeTab === tab && s.tabItemActive]}
@@ -551,49 +707,78 @@ export default function ProfileScreen() {
                 ) : (
                   posts.map((post, index) => (
                     <View key={`${post._id}-${index}`} style={[s.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder, borderWidth: 1 }]}>
-                      <View style={s.postHead}>
-                        <Text style={[s.postAuthor, { color: colors.textPrimary }]}>{post.author?.name || profileData?.name}</Text>
-                        <Text style={[s.postTime, { color: colors.textMuted }]}>{new Date(post.createdAt).toLocaleDateString()}</Text>
+                      <View style={[s.postHead, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
+                        <View>
+                          <Text style={[s.postAuthor, { color: colors.textPrimary }]}>{post.author?.name || profileData?.name}</Text>
+                          <Text style={[s.postTime, { color: colors.textMuted }]}>{new Date(post.createdAt).toLocaleDateString()}</Text>
+                        </View>
+                        {isOwn && (
+                          <TouchableOpacity
+                            onPress={() => setSelectedPostForOptions(post)}
+                            style={{ padding: 6 }}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          >
+                            <MaterialIcons name="more-horiz" size={20} color={colors.textMuted} />
+                          </TouchableOpacity>
+                        )}
                       </View>
                       <Text style={[s.postBody, { color: colors.textSecondary }]}>{post.content}</Text>
                       
-                      {post.media && post.media.length > 0 && (
-                        <View style={{ marginTop: 12, borderRadius: 12, overflow: 'hidden' }}>
-                          {post.media.map((item: any, i: number) => {
-                            const mediaSrc = getMediaUrl(item.url);
-                            if (item.type === 'video' || item.url?.endsWith('.mp4') || item.url?.endsWith('.mov')) {
-                              return (
-                                <WebView
-                                  key={i}
-                                  source={{ 
-                                    html: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"><style>html,body{margin:0;padding:0;background:#000;width:100%;height:100%;display:flex;justify-content:center;align-items:center;}video{width:100%;height:100%;object-fit:contain;}</style></head><body><video src="${mediaSrc}" controls autoplay playsinline preload="auto" webkit-playsinline></video></body></html>` 
-                                  }}
-                                  style={{ width: '100%', aspectRatio: 16/9, backgroundColor: '#000' }}
-                                  allowsInlineMediaPlayback={true}
-                                  mediaPlaybackRequiresUserAction={false}
-                                  mixedContentMode="always"
-                                  originWhitelist={['*']}
-                                  javaScriptEnabled={true}
-                                  domStorageEnabled={true}
-                                  allowFileAccess={true}
-                                  allowsProtectedMedia={true}
-                                  scalesPageToFit={true}
-                                  scrollEnabled={false}
-                                />
-                              );
-                            } else {
-                              return (
-                                <Image
-                                  key={i}
-                                  source={{ uri: mediaSrc }}
-                                  style={{ width: '100%', aspectRatio: 4/3, backgroundColor: colors.subCardBg }}
-                                  contentFit="cover"
-                                />
-                              );
-                            }
-                          })}
-                        </View>
-                      )}
+                      {(() => {
+                        const mediaList = (post.media && post.media.length > 0)
+                          ? post.media.map((m: any) => typeof m === 'string' ? { url: m, type: 'image' } : m)
+                          : (post.attachments && post.attachments.length > 0)
+                          ? post.attachments.map((m: any) => typeof m === 'string' ? { url: m, type: 'image' } : m)
+                          : (post.images && post.images.length > 0)
+                          ? post.images.map((m: any) => typeof m === 'string' ? { url: m, type: 'image' } : m)
+                          : (post.mediaUrl ? [{ url: post.mediaUrl, type: post.mediaType || (post.mediaUrl.match(/\.(mp4|mov|webm|avi)$/i) ? 'video' : 'image') }]
+                          : (post.image ? [{ url: post.image, type: 'image' }] : []));
+
+                        if (mediaList.length === 0) return null;
+
+                        return (
+                          <View style={{ marginTop: 12, borderRadius: 12, overflow: 'hidden', gap: 8 }}>
+                            {mediaList.map((item: any, i: number) => {
+                              const rawUrl = item.url || item.filePath || (typeof item === 'string' ? item : '');
+                              const mediaSrc = getMediaUrl(rawUrl);
+                              const isVideo = item.type === 'video' || (typeof rawUrl === 'string' && rawUrl.match(/\.(mp4|mov|webm|avi|mkv)$/i));
+                              if (isVideo) {
+                                return (
+                                  <FeedVideoPlayer
+                                    key={i}
+                                    uri={mediaSrc}
+                                    isActive={false}
+                                    onPress={() => setLightboxMedia({
+                                      url: mediaSrc,
+                                      type: 'video',
+                                      authorName: post.author?.name || profileData?.name,
+                                      caption: post.content
+                                    })}
+                                  />
+                                );
+                              } else {
+                                return (
+                                  <TouchableOpacity
+                                    key={i}
+                                    activeOpacity={0.9}
+                                    onPress={() => setLightboxMedia({
+                                      url: mediaSrc,
+                                      type: 'image',
+                                      authorName: post.author?.name || profileData?.name,
+                                      caption: post.content
+                                    })}
+                                  >
+                                    <Image
+                                      source={{ uri: mediaSrc }}
+                                      style={{ width: '100%', height: 240, backgroundColor: colors.subCardBg, borderRadius: 12, resizeMode: 'cover' as const }}
+                                    />
+                                  </TouchableOpacity>
+                                );
+                              }
+                            })}
+                          </View>
+                        );
+                      })()}
                       
                       {(isFriend || isOwn) && (
                         (() => {
@@ -629,6 +814,96 @@ export default function ProfileScreen() {
                 )
               )}
 
+              {/* Archived Posts Tab (Owner Only) */}
+              {activeTab === 'archived' && (
+                archivedLoading ? (
+                  <View style={{ padding: 40, alignItems: 'center' }}>
+                    <ActivityIndicator size="small" color="#3b82f6" />
+                  </View>
+                ) : archivedPosts.length === 0 ? (
+                  <View style={s.emptyState}>
+                    <MaterialIcons name="archive" size={48} color={colors.textMuted} />
+                    <Text style={[s.emptyStateTitle, { color: colors.textPrimary }]}>No archived posts</Text>
+                    <Text style={[s.emptyStateSub, { color: colors.textMuted }]}>Posts you archive will be stored here privately.</Text>
+                  </View>
+                ) : (
+                  archivedPosts.map((post, index) => (
+                    <View key={`${post._id}-${index}`} style={[s.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder, borderWidth: 1 }]}>
+                      <View style={[s.postHead, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
+                        <View>
+                          <Text style={[s.postAuthor, { color: colors.textPrimary }]}>{post.author?.name || profileData?.name}</Text>
+                          <Text style={[s.postTime, { color: colors.textMuted }]}>{new Date(post.createdAt).toLocaleDateString()} (Archived)</Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => setSelectedPostForOptions(post)}
+                          style={{ padding: 6 }}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <MaterialIcons name="more-horiz" size={20} color={colors.textMuted} />
+                        </TouchableOpacity>
+                      </View>
+                      <Text style={[s.postBody, { color: colors.textSecondary }]}>{post.content}</Text>
+                      
+                      {(() => {
+                        const mediaList = (post.media && post.media.length > 0)
+                          ? post.media.map((m: any) => typeof m === 'string' ? { url: m, type: 'image' } : m)
+                          : (post.attachments && post.attachments.length > 0)
+                          ? post.attachments.map((m: any) => typeof m === 'string' ? { url: m, type: 'image' } : m)
+                          : (post.images && post.images.length > 0)
+                          ? post.images.map((m: any) => typeof m === 'string' ? { url: m, type: 'image' } : m)
+                          : (post.mediaUrl ? [{ url: post.mediaUrl, type: post.mediaType || (post.mediaUrl.match(/\.(mp4|mov|webm|avi)$/i) ? 'video' : 'image') }]
+                          : (post.image ? [{ url: post.image, type: 'image' }] : []));
+
+                        if (mediaList.length === 0) return null;
+
+                        return (
+                          <View style={{ marginTop: 12, borderRadius: 12, overflow: 'hidden', gap: 8 }}>
+                            {mediaList.map((item: any, i: number) => {
+                              const rawUrl = item.url || item.filePath || (typeof item === 'string' ? item : '');
+                              const mediaSrc = getMediaUrl(rawUrl);
+                              const isVideo = item.type === 'video' || (typeof rawUrl === 'string' && rawUrl.match(/\.(mp4|mov|webm|avi|mkv)$/i));
+                              if (isVideo) {
+                                return (
+                                  <FeedVideoPlayer
+                                    key={i}
+                                    uri={mediaSrc}
+                                    isActive={false}
+                                    onPress={() => setLightboxMedia({
+                                      url: mediaSrc,
+                                      type: 'video',
+                                      authorName: post.author?.name || profileData?.name,
+                                      caption: post.content
+                                    })}
+                                  />
+                                );
+                              } else {
+                                return (
+                                  <TouchableOpacity
+                                    key={i}
+                                    activeOpacity={0.9}
+                                    onPress={() => setLightboxMedia({
+                                      url: mediaSrc,
+                                      type: 'image',
+                                      authorName: post.author?.name || profileData?.name,
+                                      caption: post.content
+                                    })}
+                                  >
+                                    <Image
+                                      source={{ uri: mediaSrc }}
+                                      style={{ width: '100%', height: 240, backgroundColor: colors.subCardBg, borderRadius: 12, resizeMode: 'cover' as const }}
+                                    />
+                                  </TouchableOpacity>
+                                );
+                              }
+                            })}
+                          </View>
+                        );
+                      })()}
+                    </View>
+                  ))
+                )
+              )}
+
               {activeTab === 'connections' && (
                 friends.length === 0 ? (
                   <View style={s.emptyState}>
@@ -639,12 +914,50 @@ export default function ProfileScreen() {
                 ) : (
                   <View style={{ padding: 16, gap: 12 }}>
                     {friends.map((friend, index) => (
-                      <TouchableOpacity key={`${friend._id || friend.handle}-${index}`} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardBg, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder }} onPress={() => router.push(`/(tabs)/profile/${friend._id}`)}>
+                      <TouchableOpacity 
+                        key={`${friend._id || friend.handle}-${index}`} 
+                        style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardBg, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder }} 
+                        onPress={() => router.push(`/(tabs)/profile/${friend._id || friend.handle}` as any)}
+                        activeOpacity={0.7}
+                      >
                         <Image source={{ uri: getAvatarUri(friend.avatar) }} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.subCardBg }} />
                         <View style={{ marginLeft: 12, flex: 1 }}>
                           <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: 'bold' }}>{friend.name}</Text>
                           <Text style={{ color: colors.textMuted, fontSize: 14 }}>@{friend.handle}</Text>
                         </View>
+                        <TouchableOpacity 
+                          style={{ padding: 8, marginRight: 4, backgroundColor: 'rgba(59,130,246,0.15)', borderRadius: 20 }}
+                          onPress={async (e) => {
+                            e.stopPropagation();
+                            try {
+                              const targetUserId = friend._id || friend.id;
+                              const targetName = friend.name || friend.displayName || friend.username || (friend.handle ? `@${friend.handle.replace(/^@+/, '')}` : 'User');
+                              const targetAvatar = friend.avatar?.url || friend.avatar || '';
+                              const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { 
+                                userId: targetUserId,
+                                participantHandle: friend.handle 
+                              });
+                              const chatId = res.data?.data?.chat?._id || res.data?.data?.chat?.id || res.data?.chatId || res.data?.data?._id || res.data?._id;
+                              if (chatId && /^[0-9a-fA-F]{24}$/.test(chatId)) {
+                                router.push({
+                                  pathname: `/(tabs)/chats/${chatId}`,
+                                  params: {
+                                    recipientId: targetUserId,
+                                    recipientName: targetName,
+                                    recipientAvatar: targetAvatar,
+                                    handle: friend.handle
+                                  }
+                                } as any);
+                              } else {
+                                showError('Could not open chat conversation');
+                              }
+                            } catch (err: any) {
+                              showError(err?.response?.data?.message || 'Could not open chat');
+                            }
+                          }}
+                        >
+                          <MaterialIcons name="chat" size={20} color="#3b82f6" />
+                        </TouchableOpacity>
                         <MaterialIcons name="chevron-right" size={24} color={colors.textMuted} />
                       </TouchableOpacity>
                     ))}
@@ -699,6 +1012,26 @@ export default function ProfileScreen() {
           </>
         )}
       </ScrollView>
+
+      {/* Floating Top Back Button (Always accessible, outside and on top of ScrollView) */}
+      <View 
+        style={{ 
+          position: 'absolute', 
+          top: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) + 10 : 44, 
+          left: 16, 
+          zIndex: 9999, 
+          elevation: 20 
+        }}
+      >
+        <TouchableOpacity 
+          style={s.backBtn}
+          onPress={handleBack}
+          hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="arrow-back" size={24} color="#fff" />
+        </TouchableOpacity>
+      </View>
 
       <CommentsModal 
         visible={commentsVisible} 
@@ -814,7 +1147,7 @@ export default function ProfileScreen() {
               <Image 
                 source={{ uri: getMediaUrl(profileData.avatar?.url || profileData.avatar || 'https://via.placeholder.com/150') }} 
                 style={{ width: '100%', height: '100%' }}
-                contentFit="cover"
+                resizeMode="cover"
               />
             ) : (
               <View style={{ flex: 1, backgroundColor: '#1e293b', justifyContent: 'center', alignItems: 'center' }}>
@@ -826,20 +1159,99 @@ export default function ProfileScreen() {
           <Text style={{ marginTop: 8, fontSize: 16, color: '#94a3b8' }}>@{profileData?.handle}</Text>
         </View>
       </Modal>
+
+      {/* Post Options Modal (Archive/Delete/Share) */}
+      <PostOptionsModal
+        visible={!!selectedPostForOptions}
+        post={selectedPostForOptions}
+        currentUserId={authUser?._id}
+        onClose={() => setSelectedPostForOptions(null)}
+        onPostArchived={handlePostArchived}
+        onPostUnarchived={handlePostUnarchived}
+        onPostDeleted={handlePostDeleted}
+      />
+
+      {/* Media Lightbox with Zoom */}
+      <MediaLightboxModal
+        visible={!!lightboxMedia}
+        media={lightboxMedia}
+        onClose={() => setLightboxMedia(null)}
+      />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#090d16' },
+  createPostCard: {
+    borderRadius: 16,
+    padding: 16,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+  },
+  createPostInput: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    minHeight: 44,
+  },
+  createPostActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  attachMediaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
+  submitPostBtn: {
+    backgroundColor: '#3b82f6',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  submitPostText: {
+    color: '#ffffff',
+    fontWeight: 'bold',
+    fontSize: 13,
+  },
+  removeMediaBtn: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 12,
+    padding: 4,
+  },
+  smallAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#3b82f6',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  smallAvatarText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
   coverPhoto: {
     height: 160,
     backgroundColor: '#3b82f6', // Fallback color
     // If you had a real URL: backgroundImage...
   },
   backBtn: {
-    margin: 16,
-    width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.4)',
+    margin: 0,
+    width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(0,0,0,0.6)',
     justifyContent: 'center', alignItems: 'center'
   },
   profileHeader: {
@@ -848,9 +1260,9 @@ const s = StyleSheet.create({
   },
   avatarWrap: {
     width: 100, height: 100, borderRadius: 50,
-    marginTop: -50, marginBottom: 12,
+    marginTop: 0, marginBottom: 0,
     borderWidth: 4, borderColor: '#090d16',
-    backgroundColor: '#1d4ed8',
+    backgroundColor: 'transparent',
     justifyContent: 'center', alignItems: 'center'
   },
   avatarText: { color: '#fff', fontSize: 32, fontWeight: 'bold' },

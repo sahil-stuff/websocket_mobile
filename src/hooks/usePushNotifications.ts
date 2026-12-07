@@ -65,8 +65,8 @@ async function registerForPushNotificationsAsync() {
     try {
       token = (await Notifications.getExpoPushTokenAsync()).data;
       console.log('Expo Push Token:', token);
-    } catch (e) {
-      console.error('Error fetching Expo Push Token:', e);
+    } catch (e: any) {
+      console.warn('[usePushNotifications] Push token unavailable on emulator/dev build:', e?.message || e);
     }
   } else {
     console.log('Must use physical device for Push Notifications');

@@ -20,6 +20,7 @@ import {
 import { useTheme } from '../../../src/hooks/useTheme';
 import { useToast } from '../../../src/context/ToastContext';
 import { ModalWrapper } from '../../../src/components/ui/ModalWrapper';
+import { VoiceSkeleton } from '../../../src/components/ui/VoiceSkeleton';
 
 const { width } = Dimensions.get('window');
 
@@ -139,9 +140,7 @@ const dispatch = useDispatch<any>();
       </View>
 
       {loading ? (
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#8b5cf6" />
-        </View>
+        <VoiceSkeleton />
       ) : (
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         

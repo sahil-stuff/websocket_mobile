@@ -31,9 +31,6 @@ export const ModalWrapper: React.FC<ModalWrapperProps> = ({
   style,
 }) => {
   const { isDark, colors } = useTheme();
-
-  if (!visible) return null;
-
   const isBottom = position === 'bottom';
 
   return (

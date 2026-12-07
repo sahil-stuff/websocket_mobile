@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, FlatList,
   StyleSheet, ActivityIndicator, Alert, ScrollView, Modal,
@@ -43,12 +43,73 @@ export default function GroupSettingsScreen() {
   const [showAddMember, setShowAddMember] = useState(false);
   const [addEmail, setAddEmail] = useState('');
   const [adding, setAdding] = useState(false);
+  const [friends, setFriends] = useState<any[]>([]);
+  const [friendsLoading, setFriendsLoading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const searchTimeoutRef = useRef<any>(null);
+
+  const fetchFriends = async () => {
+    try {
+      setFriendsLoading(true);
+      const res = await axiosClient.get(ENDPOINTS.FRIENDS.ALL);
+      const payload = res.data?.friends || res.data?.data?.friends || res.data?.data || res.data || [];
+      setFriends(Array.isArray(payload) ? payload : []);
+    } catch {
+      // Non-fatal
+    } finally {
+      setFriendsLoading(false);
+    }
+  };
+
+  const handleSearchUsers = (text: string) => {
+    setSearchQuery(text);
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    if (!text.trim()) {
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
+    setIsSearching(true);
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const res = await axiosClient.get(`${ENDPOINTS.USERS.SEARCH}?q=${encodeURIComponent(text.trim())}`);
+        const users = res.data?.users || res.data?.data?.users || res.data?.data || res.data || [];
+        setSearchResults(Array.isArray(users) ? users : []);
+      } catch {
+        setSearchResults([]);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 300);
+  };
+
+  const handleAddUserToGroup = async (userToAdd: any) => {
+    const targetUserId = userToAdd._id || userToAdd.id;
+    const targetHandle = userToAdd.handle;
+    setAdding(true);
+    try {
+      await axiosClient.post(ENDPOINTS.GROUPS.ADD_MEMBER(id), { 
+        userId: targetUserId, 
+        handle: targetHandle 
+      });
+      showSuccess(`Added ${userToAdd.name || userToAdd.handle || 'user'} to group`);
+      dispatch(fetchGroupMembers(id));
+      dispatch(fetchGroupDetail(id));
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Failed to add member');
+    } finally {
+      setAdding(false);
+    }
+  };
 
   // Load on mount
   useEffect(() => {
     if (!id) return;
     dispatch(fetchGroupDetail(id));
     dispatch(fetchGroupMembers(id));
+    fetchFriends();
   }, [id, dispatch]);
 
   // Sync form when group loads
@@ -111,13 +172,15 @@ export default function GroupSettingsScreen() {
   };
 
   const handleAddMember = async () => {
-    if (!addEmail.trim()) return showError('Please enter an email address.');
+    if (!addEmail.trim()) return showError('Please enter a username or handle.');
     setAdding(true);
     try {
-      await axiosClient.post(ENDPOINTS.GROUPS.ADD_MEMBER(id), { email: addEmail.trim() });
+      const cleanHandle = addEmail.trim().replace(/^@+/, '');
+      await axiosClient.post(ENDPOINTS.GROUPS.ADD_MEMBER(id), { handle: cleanHandle });
       setAddEmail('');
       setShowAddMember(false);
       dispatch(fetchGroupMembers(id));
+      dispatch(fetchGroupDetail(id));
       showSuccess('Member added successfully.');
     } catch (e: any) {
       showError(e?.response?.data?.message || 'Failed to add member');
@@ -271,7 +334,7 @@ export default function GroupSettingsScreen() {
             {(group.members || []).map((item: any, idx: number) => {
               const memberUser = item?.user && typeof item.user === 'object' ? item.user : item;
               const userId = memberUser?._id || memberUser?.id || memberUser?.userId || item?._id;
-              const memberName = memberUser?.name || memberUser?.displayName || item?.name || item?.displayName || 'Unknown';
+              const memberName = memberUser?.name || memberUser?.displayName || memberUser?.username || (memberUser?.handle ? `@${memberUser.handle.replace(/^@+/, '')}` : '') || item?.name || item?.displayName || item?.username || 'Member';
               const isMe = Boolean(
                 currentUser?._id && userId && (userId === currentUser?._id || userId === currentUser?.id)
               ) || Boolean(
@@ -326,21 +389,150 @@ export default function GroupSettingsScreen() {
 
       {/* Add Member Modal */}
       <ModalWrapper visible={showAddMember} title="Add Member" onClose={() => setShowAddMember(false)}>
-        <Text style={s.label}>User Email or Username</Text>
-        <TextInput
-          style={s.input}
-          placeholder="user@example.com"
-          placeholderTextColor="#64748b"
-          value={addEmail}
-          onChangeText={setAddEmail}
-          autoCapitalize="none"
-          keyboardType="email-address"
-        />
-        <TouchableOpacity style={s.saveBtn} onPress={handleAddMember} disabled={adding}>
-          {adding
-            ? <ActivityIndicator size="small" color="#fff" />
-            : <Text style={s.saveBtnText}>Add</Text>}
-        </TouchableOpacity>
+        {/* Username Search Bar */}
+        <Text style={[s.label, { marginBottom: 6 }]}>Search by Username</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#1e293b', borderRadius: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: '#334155', marginBottom: 12 }}>
+          <Feather name="search" size={16} color="#64748b" style={{ marginRight: 8 }} />
+          <TextInput
+            style={{ flex: 1, color: '#f1f5f9', paddingVertical: 10, fontSize: 14 }}
+            placeholder="Search username or name..."
+            placeholderTextColor="#64748b"
+            value={searchQuery}
+            onChangeText={handleSearchUsers}
+            autoCapitalize="none"
+          />
+          {isSearching && <ActivityIndicator size="small" color="#3b82f6" />}
+        </View>
+
+        {/* Search Results */}
+        {searchQuery.trim().length > 0 && (
+          <View style={{ marginBottom: 16 }}>
+            <Text style={[s.label, { fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }]}>Search Results</Text>
+            {searchResults.length === 0 && !isSearching ? (
+              <Text style={{ color: '#64748b', fontSize: 13, fontStyle: 'italic', paddingVertical: 8 }}>No users found matching "{searchQuery}"</Text>
+            ) : (
+              <ScrollView style={{ maxHeight: 160 }} nestedScrollEnabled>
+                {searchResults.map((user, idx) => {
+                  const uid = user._id || user.id;
+                  const existingMemberIds = new Set(
+                    (group?.members || []).map((m: any) => {
+                      const u = m?.user && typeof m.user === 'object' ? m.user : m;
+                      return u?._id || u?.id || u?.userId || m?._id || m?.userId;
+                    })
+                  );
+                  const isAlreadyMember = existingMemberIds.has(uid);
+                  return (
+                    <View key={`search-res-${uid}-${idx}`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
+                          <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{(user.name || user.handle || 'U').substring(0, 2).toUpperCase()}</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: '#f1f5f9', fontWeight: '600', fontSize: 14 }} numberOfLines={1}>{user.name || user.displayName || user.handle}</Text>
+                          <Text style={{ color: '#64748b', fontSize: 12 }}>@{user.handle || 'user'}</Text>
+                        </View>
+                      </View>
+                      <TouchableOpacity
+                        style={{ backgroundColor: isAlreadyMember ? '#334155' : '#3b82f6', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
+                        onPress={() => !isAlreadyMember && handleAddUserToGroup(user)}
+                        disabled={adding || isAlreadyMember}
+                      >
+                        <Text style={{ color: isAlreadyMember ? '#94a3b8' : '#fff', fontWeight: '600', fontSize: 12 }}>
+                          {isAlreadyMember ? 'Member' : 'Add'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        )}
+
+        {/* Suggested Friends Section */}
+        <View style={{ marginBottom: 16 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <Text style={[s.label, { fontSize: 12, textTransform: 'uppercase', marginBottom: 0 }]}>Suggested Friends</Text>
+            <Text style={{ color: '#64748b', fontSize: 12 }}>
+              {(() => {
+                const existingMemberIds = new Set(
+                  (group?.members || []).map((m: any) => {
+                    const u = m?.user && typeof m.user === 'object' ? m.user : m;
+                    return u?._id || u?.id || u?.userId || m?._id || m?.userId;
+                  })
+                );
+                return friends.filter((f: any) => !existingMemberIds.has(f._id || f.id)).length;
+              })()} available
+            </Text>
+          </View>
+          {friendsLoading ? (
+            <ActivityIndicator size="small" color="#3b82f6" style={{ marginVertical: 10 }} />
+          ) : (() => {
+            const existingMemberIds = new Set(
+              (group?.members || []).map((m: any) => {
+                const u = m?.user && typeof m.user === 'object' ? m.user : m;
+                return u?._id || u?.id || u?.userId || m?._id || m?.userId;
+              })
+            );
+            const suggestedFriends = friends.filter((f: any) => !existingMemberIds.has(f._id || f.id));
+            if (suggestedFriends.length === 0) {
+              return (
+                <Text style={{ color: '#64748b', fontSize: 13, fontStyle: 'italic', paddingVertical: 8 }}>
+                  {friends.length === 0 ? 'No friends found.' : 'All your friends are already in this group.'}
+                </Text>
+              );
+            }
+            return (
+              <ScrollView style={{ maxHeight: 160 }} nestedScrollEnabled>
+                {suggestedFriends.map((friend, idx) => {
+                  const fid = friend._id || friend.id;
+                  return (
+                    <View key={`friend-item-${fid}-${idx}`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#6366f1', justifyContent: 'center', alignItems: 'center' }}>
+                          <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{(friend.name || friend.handle || 'F').substring(0, 2).toUpperCase()}</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: '#f1f5f9', fontWeight: '600', fontSize: 14 }} numberOfLines={1}>{friend.name || friend.displayName || friend.handle}</Text>
+                          <Text style={{ color: '#64748b', fontSize: 12 }}>@{friend.handle || 'friend'}</Text>
+                        </View>
+                      </View>
+                      <TouchableOpacity
+                        style={{ backgroundColor: '#3b82f6', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
+                        onPress={() => handleAddUserToGroup(friend)}
+                        disabled={adding}
+                      >
+                        <Text style={{ color: '#fff', fontWeight: '600', fontSize: 12 }}>Add</Text>
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            );
+          })()}
+        </View>
+
+        {/* Fallback Manual Username / Handle Input */}
+        <Text style={[s.label, { fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }]}>Or Add by Exact Handle</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TextInput
+            style={[s.input, { flex: 1, marginBottom: 0 }]}
+            placeholder="@username or handle"
+            placeholderTextColor="#64748b"
+            value={addEmail}
+            onChangeText={setAddEmail}
+            autoCapitalize="none"
+          />
+          <TouchableOpacity 
+            style={[s.saveBtn, { width: 80, alignItems: 'center', justifyContent: 'center', paddingVertical: 10 }]} 
+            onPress={handleAddMember} 
+            disabled={adding || !addEmail.trim()}
+          >
+            {adding
+              ? <ActivityIndicator size="small" color="#fff" />
+              : <Text style={s.saveBtnText}>Add</Text>}
+          </TouchableOpacity>
+        </View>
       </ModalWrapper>
     </SafeAreaView>
   );

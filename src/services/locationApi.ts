@@ -58,6 +58,18 @@ export const locationApi = {
     const res = await axiosClient.get(ENDPOINTS.LOCATION.NEARBY, { params });
     return res.data;
   },
+  getMapDataV2: async (params: {
+    lat?: number;
+    lng?: number;
+    radius?: number;
+    bbox?: string;
+    layers?: string;
+  }) => {
+    const res = await axiosClient.get('/map/data', {
+      params: { ...params, schemaVersion: 2 },
+    });
+    return res.data;
+  },
   updateLocation: async (latitude: number, longitude: number, accuracy?: number) => {
     const res = await axiosClient.post(ENDPOINTS.LOCATION.UPDATE, { latitude, longitude, accuracy });
     return res.data;
@@ -92,8 +104,14 @@ export const locationApi = {
     const res = await axiosClient.put('/location/privacy', settings);
     return res.data;
   },
-  getRoute: async (origin: { lat: number; lng: number }, destination: { lat: number; lng: number }) => {
-    const res = await axiosClient.post(ENDPOINTS.MAP.ROUTE, { origin, destination });
+  getRoute: async (origin: { lat: number; lng: number }, destination: { lat: number; lng: number }, profile: string = 'driving') => {
+    const res = await axiosClient.get(ENDPOINTS.MAP.ROUTE, {
+      params: {
+        from: `${origin.lat},${origin.lng}`,
+        to: `${destination.lat},${destination.lng}`,
+        profile,
+      },
+    });
     return res.data;
   },
   searchPlaces: async (query: string, lat?: number, lng?: number) => {
@@ -103,7 +121,7 @@ export const locationApi = {
 };
 
 export const eventsApi = {
-  getNearby: async (params?: { radius?: number; category?: string }) => {
+  getNearby: async (params?: { lat?: number; lng?: number; radius?: number; category?: string }) => {
     const res = await axiosClient.get(ENDPOINTS.EVENTS.NEARBY, { params });
     return res.data;
   },

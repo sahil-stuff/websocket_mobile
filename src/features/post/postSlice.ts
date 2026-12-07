@@ -2,14 +2,30 @@ import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { axiosClient } from '../../core/api/axiosClient';
 import { ENDPOINTS } from '../../core/api/endpoints';
 
+import { saveAtomicJson, readJson } from '../../core/storage/fileManager';
+
 export const fetchFeed = createAsyncThunk(
   'post/fetchFeed',
   async (_, { rejectWithValue }) => {
     try {
       const response = await axiosClient.get(ENDPOINTS.POSTS.FEED);
       const data = response.data.data || response.data;
-      return data.posts || data;
+      const posts = Array.isArray(data.posts || data) ? (data.posts || data) : [];
+
+      // Cache feed locally on device for offline viewing
+      saveAtomicJson('posts/cached_feed.json', posts).catch(() => {});
+
+      return posts;
     } catch (err: any) {
+      // Try restoring local cached feed if network fails
+      try {
+        const cached = await readJson<any[]>('posts/cached_feed.json');
+        if (cached && cached.length > 0) {
+          return cached;
+        }
+      } catch (cacheErr) {
+        console.warn('[PostSlice] Cache restore failed:', cacheErr);
+      }
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch feed');
     }
   }

@@ -16,7 +16,9 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "APP_ENV": "production"
+        "APP_ENV": "production",
+        "EXPO_PUBLIC_API_BASE_URL": "https://websocket-chat-app-docker.onrender.com/api",
+        "EXPO_PUBLIC_SOCKET_SERVER_URL": "https://websocket-chat-app-docker.onrender.com"
       },
       "android": {
         "buildType": "apk",
@@ -26,7 +28,9 @@
     "production": {
       "autoIncrement": true,
       "env": {
-        "APP_ENV": "production"
+        "APP_ENV": "production",
+        "EXPO_PUBLIC_API_BASE_URL": "https://websocket-chat-app-docker.onrender.com/api",
+        "EXPO_PUBLIC_SOCKET_SERVER_URL": "https://websocket-chat-app-docker.onrender.com"
       }
     }
   },

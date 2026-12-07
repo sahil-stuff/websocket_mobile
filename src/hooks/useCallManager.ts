@@ -45,10 +45,13 @@ export function isStrictCallMatch(
   event: StrictCallMatchEvent
 ): boolean {
   if (context.isVoiceChannel) {
-    return !event.channelId || event.channelId === context.activeCallId;
+    return Boolean(event.channelId && context.activeCallId && event.channelId === context.activeCallId);
   }
   if (event.eventCallId !== undefined) {
-    return event.eventCallId === context.activeCallId || event.eventCallId === context.initialCallId;
+    return Boolean(
+      event.eventCallId &&
+      (event.eventCallId === context.activeCallId || event.eventCallId === context.initialCallId)
+    );
   }
   if (event.fromUser !== undefined) {
     return Boolean(event.fromUser && context.recipientId && event.fromUser === context.recipientId);
@@ -221,6 +224,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
 
     const handleUserJoined = (data: any) => {
       const uid = data.userId || data.user?._id || data.user?.id || (typeof data.user === 'string' ? data.user : null);
+      if (!isCallMatch(data?.channelId || data?.callId, uid || undefined)) return;
       const uName = data.userName || data.user?.name || data.user?.displayName || data.user?.handle || 'Participant';
       const uRole = data.role || data.user?.role || 'speaker';
 
@@ -276,7 +280,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
 
     const handleUserLeft = (data: any) => {
       const uid = data.userId || data.user?._id || data.user?.id || (typeof data.user === 'string' ? data.user : null);
-      if (!uid) return;
+      if (!uid || !isCallMatch(data?.channelId || data?.callId, uid)) return;
       setCallState(prev => {
         const p = new Map(prev.participants);
         p.delete(uid);
@@ -287,6 +291,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     };
 
     const handleRoleUpdated = (data: any) => {
+      if (!isCallMatch(data?.channelId || data?.callId, data?.userId || data?.targetUserId)) return;
       const targetId = data.userId || data.targetUserId || data.user?._id;
       const nextRole = data.newRole || data.role || data.approvedRole;
       if (!targetId || !nextRole) return;
@@ -320,7 +325,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       // Call flow sends: { callId, offer, from }
       const from = data.from || data.fromUserId;
       if (!from) return;
-      if (!isVoiceChannel && !isCallMatch(data.callId, from)) return;
+      if (!isCallMatch(data?.channelId || data?.callId, from)) return;
       setCallState(prev => {
         const p = new Map(prev.participants);
         if (!p.has(from) && from !== currentUser?._id) {
@@ -344,7 +349,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       // Call flow sends: { callId, answer, from }
       const from = data.from || data.fromUserId;
       if (!from) return;
-      if (!isVoiceChannel && !isCallMatch(data.callId, from)) return;
+      if (!isCallMatch(data?.channelId || data?.callId, from)) return;
       setCallState(prev => {
         const p = new Map(prev.participants);
         if (!p.has(from) && from !== currentUser?._id) {
@@ -380,7 +385,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       // Call flow sends: { callId, candidate, from }
       const from = data.from || data.fromUserId;
       if (!from) return;
-      if (!isVoiceChannel && !isCallMatch(data.callId, from)) return;
+      if (!isCallMatch(data?.channelId || data?.callId, from)) return;
       const pc = peerConnections.current.get(from);
       if (!RTCIceCandidate) return;
       if (pc && pc.remoteDescription) {
@@ -418,14 +423,15 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     };
 
     const handleCallInitiated = (data: { callId?: string; status?: string }) => {
-      if (data?.callId) {
-        callIdRef.current = data.callId;
-        setCallState(prev => ({ ...prev, callId: data.callId! }));
-      }
+      if (!data?.callId) return;
+      if (callIdRef.current && callIdRef.current !== data.callId) return;
+      callIdRef.current = data.callId;
+      setCallState(prev => ({ ...prev, callId: data.callId! }));
     };
 
     const handleJoined = (data: any) => {
       if (isVoiceChannel) {
+        if (!isCallMatch(data?.channelId || data?.callId)) return;
         setCallState(prev => {
           const p = new Map(prev.participants);
           const rawParticipants = data?.participants || [];
@@ -515,7 +521,8 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       }
     };
 
-    const handleVideoToggled = (data: { userId: string; enabled: boolean }) => {
+    const handleVideoToggled = (data: { userId: string; enabled: boolean; channelId?: string; callId?: string }) => {
+      if (!isCallMatch(data?.channelId || data?.callId, data?.userId)) return;
       setCallState(prev => {
         const p = new Map(prev.participants);
         const part = p.get(data.userId);
@@ -527,7 +534,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     const handleAudioToggled = (data: any) => {
       const uid = data.userId || data.targetUserId;
       const isMuted = data.isMuted !== undefined ? data.isMuted : !data.enabled;
-      if (!uid) return;
+      if (!uid || !isCallMatch(data?.channelId || data?.callId, uid)) return;
 
       if (uid === currentUser?._id) {
         setCallState(prev => ({ ...prev, isMuted }));
@@ -559,7 +566,9 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       }
     };
 
-    const handleMoveMade = (data: { userId: string; x: number; y: number }) => {
+    const handleMoveMade = (data: { userId: string; x: number; y: number; channelId?: string; callId?: string }) => {
+      if (!callIdRef.current) return;
+      if (!isCallMatch(data?.channelId || data?.callId)) return;
       setCallState(prev => {
         const MAX_DISTANCE = 450; // Match SpatialRoomView canvas max distance
         if (data.userId === currentUser?._id) {

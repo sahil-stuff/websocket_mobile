@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, TouchableOpacity, FlatList, Switch, ActivityIndicator, Alert, ScrollView, StyleSheet, Modal } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
+import * as ExpoLocation from 'expo-location';
 import { eventsApi } from '../../../src/services/locationApi';
 import { useToast } from '../../../src/context/ToastContext';
 import { useUserProfileNavigation } from '../../../src/hooks/useUserProfileNavigation';
@@ -32,11 +33,37 @@ export default function EventsSubServiceScreen() {
     fetchEvents();
   }, [activeCategory]);
 
+  useFocusEffect(
+    useCallback(() => {
+      fetchEvents();
+    }, [activeCategory])
+  );
+
   const fetchEvents = async () => {
     try {
       setLoading(true);
       const categoryParam = activeCategory === 'all' ? '' : activeCategory;
-      const res = await eventsApi.getNearby({ radius: 10000, category: categoryParam });
+      let userLat: number | undefined;
+      let userLng: number | undefined;
+      try {
+        const { status } = await ExpoLocation.getForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const loc = await ExpoLocation.getLastKnownPositionAsync({});
+          if (loc?.coords) {
+            userLat = loc.coords.latitude;
+            userLng = loc.coords.longitude;
+          }
+        }
+      } catch (locErr) {
+        console.warn('Could not read GPS coords for events:', locErr);
+      }
+
+      const res = await eventsApi.getNearby({
+        lat: userLat,
+        lng: userLng,
+        radius: 50000,
+        category: categoryParam,
+      });
       const eventsList = res.data?.events || res.events || (Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : []));
       setEvents(eventsList);
     } catch (error) {
@@ -60,9 +87,18 @@ export default function EventsSubServiceScreen() {
   return (
     <View style={styles.container}>
       {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>🎉 Discover Events</Text>
-        <Text style={styles.headerSubtitle}>Find what's happening near you</Text>
+      <View style={[styles.header, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
+        <View>
+          <Text style={styles.headerTitle}>🎉 Discover Events</Text>
+          <Text style={styles.headerSubtitle}>Find what's happening near you</Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => router.push('/events/create' as any)}
+          style={{ backgroundColor: '#0d59f2', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+        >
+          <MaterialIcons name="add" size={18} color="#fff" />
+          <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>Create</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Categories */}

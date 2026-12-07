@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useToast } from '../../context/ToastContext';
@@ -10,6 +10,41 @@ interface LeafletMapViewProps {
   markers: any[];
   onMarkerPress: (marker: any) => void;
   onLongPress?: (coordinate: { latitude: number; longitude: number }) => void;
+  onRegionChangeComplete?: (region: { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number }) => void;
+  isNavigating?: boolean;
+  heading?: number;
+  zoomTrigger?: number;
+  zoomMode?: 'in' | 'out';
+  centerTrigger?: number;
+}
+
+export const MOBILE_BASEMAP_CONFIG = {
+  neutralBackground: '#09080f',
+  primaryTileUrl: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+  primaryAttribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+  fallbackTileUrl: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  fallbackFilter: 'invert(1) saturate(0.15) brightness(0.75) contrast(0.90)',
+  bridgeBatchIntervalMs: 200,
+} as const;
+
+export function sanitizeMarkersForBridge(markers: any[]) {
+  if (!Array.isArray(markers)) return [];
+  return markers
+    .filter((m) => m && typeof m.latitude === 'number' && typeof m.longitude === 'number' && Number.isFinite(m.latitude) && Number.isFinite(m.longitude))
+    .map((m) => ({
+      ...m,
+      id: String(m.id ?? ''),
+      title: typeof m.title === 'string' ? m.title.replace(/[<>]/g, '') : m.title,
+      name: typeof m.name === 'string' ? m.name.replace(/[<>]/g, '') : m.name,
+    }));
+}
+
+export function buildMarkerBridgePayload(markers: any[], epoch: number) {
+  return {
+    type: 'UPDATE_MARKERS' as const,
+    epoch,
+    markers: sanitizeMarkersForBridge(markers),
+  };
 }
 
 export const LeafletMapView: React.FC<LeafletMapViewProps> = ({ 
@@ -18,23 +53,64 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
   routeCoords,
   markers, 
   onMarkerPress,
-  onLongPress
+  onLongPress,
+  onRegionChangeComplete,
+  isNavigating = false,
+  heading = 0,
+  zoomTrigger,
+  zoomMode = 'in',
+  centerTrigger
 }) => {
   const webviewRef = useRef<WebView>(null);
-  const { showInfo } = useToast();
+  const lastInjectedViewRef = useRef<{ lat: number; lng: number }>({ lat: region.latitude, lng: region.longitude });
 
-  const html = `
+  // Memoize HTML template string so native WebView mounts ONCE and never reloads the HTML document
+  const html = useMemo(() => `
     <!DOCTYPE html>
     <html>
       <head>
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https://unpkg.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org data: blob:; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src * data: blob:;" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
         <style>
-          body { padding: 0; margin: 0; background: #020617; }
-          html, body, #map { height: 100%; width: 100%; }
-          .leaflet-marker-icon {
-            transition: transform 1s ease-in-out;
+          body { padding: 0; margin: 0; background: #09080f; overflow: hidden; }
+          html, body { height: 100%; width: 100%; }
+          #map-wrapper {
+            height: 100%;
+            width: 100%;
+            perspective: 1000px;
+            overflow: hidden;
+            position: relative;
+            background: #09080f;
+          }
+          /* Oversized 180% canvas for zero black background corners at any rotation angle */
+          #map {
+            position: absolute;
+            height: 180%;
+            width: 180%;
+            top: -40%;
+            left: -40%;
+            transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+            transform-origin: center center;
+            will-change: transform;
+            transform-style: preserve-3d;
+            backface-visibility: hidden;
+          }
+          #map.is-dragging {
+            transition: none !important;
+          }
+          #map.nav-mode {
+            transform: rotateX(15deg) scale(1.03);
+            transform-origin: 50% 80%;
+          }
+          .dark-mode-fallback-tile {
+            filter: invert(1) saturate(0.15) brightness(0.75) contrast(0.90);
+          }
+          /* Anti-jitter smooth transition for Leaflet markers */
+          .leaflet-marker-pane .leaflet-marker-icon {
+            transition: transform 0.3s ease-out, top 0.3s ease-out, left 0.3s ease-out;
+            will-change: transform, top, left;
           }
           .custom-marker {
             border-radius: 50%;
@@ -53,106 +129,377 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             0% { opacity: 0.8; box-shadow: 0 0 4px 1px var(--glow-color, rgba(0,0,0,0.5)); }
             100% { opacity: 1; box-shadow: 0 0 12px 4px var(--glow-color, rgba(0,0,0,0.5)); }
           }
-          .user-marker {
-            width: 16px;
-            height: 16px;
-            background-color: #3b82f6;
-            border-radius: 50%;
-            border: 3px solid white;
-            box-shadow: 0 0 10px rgba(59, 130, 246, 0.8);
-            position: relative;
+          /* Organic Maps 3D Arrow Navigation Pointer */
+          .organic-user-arrow {
+            width: 38px;
+            height: 38px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
           }
-          .user-marker .ring {
-            position: absolute;
-            top: -10px; left: -10px; right: -10px; bottom: -10px;
-            border-radius: 50%;
-            border: 2px solid rgba(59, 130, 246, 0.5);
-            animation: pulse 3s infinite;
-          }
-          .user-marker .ring:nth-child(1) { animation-delay: 0s; }
-          .user-marker .ring:nth-child(2) { animation-delay: 1s; }
-          .user-marker .ring:nth-child(3) { animation-delay: 2s; }
-          @keyframes pulse {
-            0% { transform: scale(0.5); opacity: 1; }
-            100% { transform: scale(2.5); opacity: 0; }
+          .organic-user-arrow svg {
+            filter: drop-shadow(0px 4px 8px rgba(0,0,0,0.7));
+            transition: transform 0.3s ease-out;
           }
           #vignette {
             position: absolute;
             top: 0; left: 0; right: 0; bottom: 0;
-            z-index: 500;
+            z-index: 10;
             pointer-events: none;
-            background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.4) 100%);
+            background: radial-gradient(ellipse at center, transparent 75%, rgba(0,0,0,0.3) 100%);
           }
-          /* Custom Location Button */
-          .leaflet-control-locate {
-            background-color: #0f172a;
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 8px;
-            width: 44px;
-            height: 44px;
+          /* North Compass Button */
+          #compass-btn {
+            position: absolute;
+            top: 70px;
+            right: 16px;
+            z-index: 999;
+            width: 42px;
+            height: 42px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            backdrop-filter: blur(8px);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            opacity: 0;
+            pointer-events: none;
           }
-          .leaflet-control-locate svg {
-            fill: #3b82f6;
-            width: 24px;
-            height: 24px;
+          #compass-btn.visible {
+            opacity: 1;
+            pointer-events: auto;
           }
         </style>
       </head>
       <body>
-        <div id="map">
-          <div id="vignette"></div>
+        <div id="map-wrapper">
+          <div id="compass-btn">
+            <svg viewBox="0 0 36 36" width="28" height="28" id="compass-needle" style="transition: transform 0.4s ease-out;">
+              <polygon points="18,4 23,18 18,14 13,18" fill="#ef4444" />
+              <polygon points="18,32 23,18 18,22 13,18" fill="#94a3b8" />
+            </svg>
+          </div>
+          <div id="map">
+            <div id="vignette"></div>
+          </div>
         </div>
         <script>
-          const map = L.map('map', { zoomControl: false }).setView([${region.latitude}, ${region.longitude}], 14);
-          
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          }).addTo(map);
+          const map = L.map('map', { 
+            zoomControl: false,
+            fadeAnimation: true,
+            zoomAnimation: true,
+            markerZoomAnimation: true
+          }).setView([${region.latitude}, ${region.longitude}], 14);
 
-          // Dark map: use a multi-step CSS filter to produce a clean dark navy look.
-          // invert(1)           → flip light to dark
-          // hue-rotate(180deg)  → rotate colour wheel to cancel the teal tint
-          // saturate(0.4)       → mute oversaturated colours
-          // brightness(0.75)    → pull it slightly darker
-          // contrast(1.15)      → sharpen road/label distinction
-          const tilePane = map.getPane('tilePane');
-          if (tilePane) {
-            tilePane.style.filter =
-              'invert(1) hue-rotate(180deg) saturate(0.4) brightness(0.75) contrast(1.15)';
-          }
+          let mapBearing = 0;
+          let isNavModeActive = false;
 
-          // Also invert the attribution badge so it stays readable
-          const attributionPane = map.getPane('attributionPane');
-          if (attributionPane) {
-            attributionPane.style.filter = 'invert(1) hue-rotate(180deg)';
-          }
+          function updateMapTransform() {
+            const mapEl = document.getElementById('map');
+            const compassEl = document.getElementById('compass-btn');
+            const compassNeedle = document.getElementById('compass-needle');
 
-          // Add Current Location Button
-          const LocateControl = L.Control.extend({
-            options: { position: 'bottomright' },
-            onAdd: function (map) {
-              const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control leaflet-control-locate');
-              container.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3c-.46-4.17-3.77-7.48-7.94-7.94V1h-2v2.06C6.83 3.52 3.52 6.83 3.06 11H1v2h2.06c.46 4.17 3.77 7.48 7.94 7.94V23h2v-2.06c4.17-.46 7.48-3.77 7.94-7.94H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>';
-              container.onclick = function() {
-                window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'CENTER_CURRENT_LOCATION' }));
+            let transformStr = 'rotate(' + mapBearing + 'deg)';
+            if (isNavModeActive) {
+              transformStr = 'rotateX(15deg) scale(1.03) rotate(' + mapBearing + 'deg)';
+            }
+            mapEl.style.transform = transformStr;
+
+            if (compassNeedle) {
+              compassNeedle.style.transform = 'rotate(' + (-mapBearing) + 'deg)';
+            }
+            if (compassEl) {
+              if (Math.abs(mapBearing) > 2) {
+                compassEl.classList.add('visible');
+              } else {
+                compassEl.classList.remove('visible');
               }
-              return container;
+            }
+          }
+
+          function resetNorth() {
+            mapBearing = 0;
+            const mapEl = document.getElementById('map');
+            if (mapEl) {
+              mapEl.classList.remove('is-dragging');
+            }
+            updateMapTransform();
+          }
+
+          document.getElementById('compass-btn').addEventListener('click', function(e) {
+            e.stopPropagation();
+            resetNorth();
+          });
+
+          // Smooth 60fps 2-Finger Touch Rotation Gestures
+          let initialTouchAngle = 0;
+          let initialBearing = 0;
+          let isRotating = false;
+          let rAFId = null;
+
+          const mapEl = document.getElementById('map');
+          const mapContainer = map.getContainer();
+
+          mapContainer.addEventListener('touchstart', function(e) {
+            if (e.touches.length === 2) {
+              isRotating = true;
+              mapEl.classList.add('is-dragging');
+
+              const dx = e.touches[1].clientX - e.touches[0].clientX;
+              const dy = e.touches[1].clientY - e.touches[0].clientY;
+              initialTouchAngle = Math.atan2(dy, dx) * (180 / Math.PI);
+              initialBearing = mapBearing;
+            }
+          }, { passive: true });
+
+          mapContainer.addEventListener('touchmove', function(e) {
+            if (isRotating && e.touches.length === 2) {
+              const dx = e.touches[1].clientX - e.touches[0].clientX;
+              const dy = e.touches[1].clientY - e.touches[0].clientY;
+              const currentAngle = Math.atan2(dy, dx) * (180 / Math.PI);
+              const delta = currentAngle - initialTouchAngle;
+              mapBearing = (initialBearing + delta) % 360;
+              if (!rAFId) {
+                rAFId = requestAnimationFrame(() => {
+                  updateMapTransform();
+                  rAFId = null;
+                });
+              }
+            }
+          }, { passive: true });
+
+          mapContainer.addEventListener('touchend', function(e) {
+            if (isRotating && e.touches.length < 2) {
+              isRotating = false;
+              mapEl.classList.remove('is-dragging');
+              setTimeout(function() { map.invalidateSize(); }, 50);
+            }
+          }, { passive: true });
+
+          mapContainer.addEventListener('touchcancel', function(e) {
+            if (isRotating) {
+              isRotating = false;
+              mapEl.classList.remove('is-dragging');
+            }
+          }, { passive: true });
+          
+          // Create custom Z-Index Panes for Route and User Marker
+          map.createPane('routePane');
+          map.getPane('routePane').style.zIndex = 450;
+
+          map.createPane('userPane');
+          map.getPane('userPane').style.zIndex = 900;
+
+          // High-performance Viewport Canvas Heatmap overlay element
+          const mapWrapperEl = document.getElementById('map-wrapper');
+          const heatmapCanvas = document.createElement('canvas');
+          heatmapCanvas.id = 'viewport-heatmap-canvas';
+          heatmapCanvas.style.position = 'absolute';
+          heatmapCanvas.style.top = '0';
+          heatmapCanvas.style.left = '0';
+          heatmapCanvas.style.width = '100%';
+          heatmapCanvas.style.height = '100%';
+          heatmapCanvas.style.zIndex = '300';
+          heatmapCanvas.style.pointerEvents = 'none';
+          if (mapWrapperEl) {
+            mapWrapperEl.appendChild(heatmapCanvas);
+          } else {
+            document.body.appendChild(heatmapCanvas);
+          }
+
+          let cachedMarkersData = [];
+
+          function resizeHeatmapCanvas() {
+            const container = document.getElementById('map-wrapper') || document.body;
+            const w = container.clientWidth || window.innerWidth || 360;
+            const h = container.clientHeight || window.innerHeight || 640;
+            if (heatmapCanvas.width !== w || heatmapCanvas.height !== h) {
+              heatmapCanvas.width = w;
+              heatmapCanvas.height = h;
+            }
+          }
+          setTimeout(resizeHeatmapCanvas, 200);
+
+          // Category Specific Color Stop Gradients (Soft Opacity Falloffs to prevent solid white glare)
+          const categoryColorStops = {
+            event: ['rgba(34, 197, 94, 0.28)', 'rgba(34, 197, 94, 0.10)', 'rgba(34, 197, 94, 0)'],
+            events: ['rgba(34, 197, 94, 0.28)', 'rgba(34, 197, 94, 0.10)', 'rgba(34, 197, 94, 0)'],
+            business: ['rgba(245, 158, 11, 0.28)', 'rgba(245, 158, 11, 0.10)', 'rgba(245, 158, 11, 0)'],
+            businesses: ['rgba(245, 158, 11, 0.28)', 'rgba(245, 158, 11, 0.10)', 'rgba(245, 158, 11, 0)'],
+            place: ['rgba(245, 158, 11, 0.28)', 'rgba(245, 158, 11, 0.10)', 'rgba(245, 158, 11, 0)'],
+            places: ['rgba(245, 158, 11, 0.28)', 'rgba(245, 158, 11, 0.10)', 'rgba(245, 158, 11, 0)'],
+            dating: ['rgba(236, 72, 153, 0.28)', 'rgba(236, 72, 153, 0.10)', 'rgba(236, 72, 153, 0)'],
+            user: ['rgba(56, 189, 248, 0.28)', 'rgba(56, 189, 248, 0.10)', 'rgba(56, 189, 248, 0)'],
+            users: ['rgba(56, 189, 248, 0.28)', 'rgba(56, 189, 248, 0.10)', 'rgba(56, 189, 248, 0)']
+          };
+
+          function renderCategoryHeatmap() {
+            resizeHeatmapCanvas();
+            const ctx = heatmapCanvas.getContext('2d');
+            ctx.clearRect(0, 0, heatmapCanvas.width, heatmapCanvas.height);
+
+            const zoom = map.getZoom();
+
+            // Continuous Zoom Scale Transition:
+            // - Zoom < 14: Macro / Metro Level -> 100% Heatmap intensity, markers hidden
+            // - Zoom 14 to 16: District Transition Zone -> Smooth continuous cross-fade
+            // - Zoom >= 16: Street / Venue Level -> Heatmap hidden, 100% crisp discrete emoji pins
+            const isMacroZoom = zoom < 14;
+            const isStreetZoom = zoom >= 16;
+            const isTransition = zoom >= 14 && zoom < 16;
+
+            let heatmapOpacity = 0;
+            if (isMacroZoom) {
+              heatmapOpacity = 0.85;
+            } else if (isTransition) {
+              heatmapOpacity = 0.85 * (1 - (zoom - 14) / 2);
+            } else {
+              heatmapOpacity = 0;
+            }
+
+            heatmapCanvas.style.display = heatmapOpacity > 0.02 ? 'block' : 'none';
+            heatmapCanvas.style.opacity = String(heatmapOpacity);
+
+            // Toggle and interpolate individual DOM marker visibility cleanly
+            Object.keys(currentMarkers).forEach(id => {
+              const markerObj = currentMarkers[id];
+              const el = markerObj ? markerObj.getElement() : null;
+              if (el) {
+                if (isMacroZoom) {
+                  el.style.display = 'none';
+                } else if (isTransition) {
+                  el.style.display = 'flex';
+                  const markerAlpha = Math.min(1, Math.max(0.2, (zoom - 14) / 1.6));
+                  el.style.opacity = String(markerAlpha);
+                } else {
+                  el.style.display = 'flex';
+                  el.style.opacity = '1';
+                }
+              }
+            });
+
+            if (heatmapOpacity <= 0.02 || !cachedMarkersData || cachedMarkersData.length === 0) return;
+
+            ctx.save();
+            ctx.globalAlpha = heatmapOpacity;
+            ctx.globalCompositeOperation = 'lighter';
+
+            cachedMarkersData.forEach(m => {
+              if (m.latitude === undefined || m.longitude === undefined) return;
+              const pt = map.latLngToContainerPoint([m.latitude, m.longitude]);
+              if (pt.x < -100 || pt.x > heatmapCanvas.width + 100 || pt.y < -100 || pt.y > heatmapCanvas.height + 100) {
+                return;
+              }
+
+              const typeKey = String(m.type || 'user').toLowerCase();
+              const colors = categoryColorStops[typeKey] || categoryColorStops.user;
+              const radius = Math.min(65, Math.max(24, 75 / Math.max(1, zoom - 7)));
+
+              const grad = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, radius);
+              grad.addColorStop(0, colors[0]);
+              grad.addColorStop(0.45, colors[1]);
+              grad.addColorStop(1, colors[2]);
+
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+              ctx.fill();
+            });
+
+            ctx.restore();
+          }
+
+          // Native map tap listener to open closest marker modal without blocking gesture touches
+          map.on('click', function(e) {
+            const clickPt = map.latLngToContainerPoint(e.latlng);
+            const clickX = clickPt.x;
+            const clickY = clickPt.y;
+
+            let closest = null;
+            let minDistance = 50; // px threshold
+
+            cachedMarkersData.forEach(m => {
+              if (m.latitude === undefined || m.longitude === undefined) return;
+              const pt = map.latLngToContainerPoint([m.latitude, m.longitude]);
+              const dist = Math.hypot(pt.x - clickX, pt.y - clickY);
+              if (dist < minDistance) {
+                minDistance = dist;
+                closest = m;
+              }
+            });
+
+            if (closest) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MARKER_PRESS', id: closest.id }));
             }
           });
-          map.addControl(new LocateControl());
+
+          map.on('move moveend zoom zoomend resize', function() {
+            renderCategoryHeatmap();
+          });
+
+          // P3.05 Basemap Parity: Native-dark CartoDB primary tile (no inversion) + OSM filtered fallback
+          const primaryTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            maxZoom: 19,
+            subdomains: 'abcd',
+            keepBuffer: 4,
+            updateWhenIdle: true,
+            updateWhenZooming: false,
+            attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+          });
+
+          // Secondary Fallback: OSM Light with exact ASTRA dark CSS filter chain
+          const fallbackTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            subdomains: 'abc',
+            keepBuffer: 4,
+            updateWhenIdle: true,
+            updateWhenZooming: false,
+            className: 'dark-mode-fallback-tile',
+            attribution: '&copy; OpenStreetMap contributors'
+          });
+
+          let fallbackActivated = false;
+          primaryTile.on('tileerror', function() {
+            if (!fallbackActivated) {
+              fallbackActivated = true;
+              map.removeLayer(primaryTile);
+              fallbackTile.addTo(map);
+            }
+          });
+
+          primaryTile.addTo(map);
 
           let currentMarkers = {};
           let userLocationMarker = null;
+          let userArrowSvgEl = null;
           let routePolyline = null;
           let routeGlowPolyline = null;
+          let routeOutlinePolyline = null;
+
+          // Track manual user interaction state to suppress automated SET_VIEW overrides during pan/drag
+          let isUserInteracting = false;
+          let userInteractionTimeout = null;
+
+          map.on('movestart dragstart zoomstart', function() {
+            isUserInteracting = true;
+            if (userInteractionTimeout) clearTimeout(userInteractionTimeout);
+          });
+
+          map.on('moveend dragend zoomend', function() {
+            if (userInteractionTimeout) clearTimeout(userInteractionTimeout);
+            userInteractionTimeout = setTimeout(function() {
+              isUserInteracting = false;
+            }, 350);
+          });
 
           function updateMarkers(markers) {
+            if (!Array.isArray(markers)) return;
+            cachedMarkersData = markers;
+
             const newMarkerIds = new Set(markers.map(m => m.id));
             Object.keys(currentMarkers).forEach(id => {
               if (!newMarkerIds.has(id)) {
@@ -165,13 +512,11 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
               if (currentMarkers[m.id]) {
                 currentMarkers[m.id].setLatLng([m.latitude, m.longitude]);
               } else {
-                const el = document.createElement('div');
-                el.className = 'custom-marker';
-                const style = getMarkerStyle(m.type);
-                el.setAttribute('style', 'background-color: ' + style.color + '; --glow-color: ' + style.glow + '; width: 36px; height: 36px;');
-                el.innerHTML = m.title.substring(0, 2).toUpperCase();
+                const visual = getMarkerVisual(m);
+                const approxStyle = m.isApproximate ? 'border-style: dashed; opacity: 0.85;' : '';
+                const htmlStr = '<div class="custom-emoji-pin" style="background-color: ' + visual.color + '; box-shadow: 0 4px 14px ' + visual.glow + '; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ffffff; ' + approxStyle + ' display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; user-select: none; transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);">' + visual.emoji + '</div>';
 
-                const icon = L.divIcon({ html: el.outerHTML, className: '', iconSize: [36, 36], iconAnchor: [18, 18] });
+                const icon = L.divIcon({ html: htmlStr, className: 'custom-leaflet-marker', iconSize: [38, 38], iconAnchor: [19, 19] });
                 const marker = L.marker([m.latitude, m.longitude], { icon }).addTo(map);
                 marker.on('click', () => {
                   window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MARKER_PRESS', id: m.id }));
@@ -179,65 +524,146 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
                 currentMarkers[m.id] = marker;
               }
             });
+
+            renderCategoryHeatmap();
           }
 
-          function updateUserLocation(lat, lng) {
-            if (userLocationMarker) {
-              userLocationMarker.setLatLng([lat, lng]);
+          function updateUserLocation(lat, lng, headingAngle) {
+            const angle = headingAngle || 0;
+
+            if (!userLocationMarker) {
+              const arrowContainer = document.createElement('div');
+              arrowContainer.className = 'organic-user-arrow';
+              arrowContainer.innerHTML = \`
+                <svg id="user-arrow-svg" viewBox="0 0 36 36" width="36" height="36" style="transform: rotate(\${angle}deg);">
+                  <defs>
+                    <linearGradient id="arrowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#38bdf8" />
+                      <stop offset="100%" stop-color="#0284c7" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M18 3 L31 31 L18 24 L5 31 Z" fill="url(#arrowGrad)" stroke="#ffffff" stroke-width="2" />
+                </svg>
+              \`;
+              const icon = L.divIcon({ html: arrowContainer.outerHTML, className: '', iconSize: [36, 36], iconAnchor: [18, 18] });
+              userLocationMarker = L.marker([lat, lng], { icon, pane: 'userPane', zIndexOffset: 99999 }).addTo(map);
             } else {
-              const html = '<div class="user-marker"><div class="ring"></div><div class="ring"></div><div class="ring"></div></div>';
-              const icon = L.divIcon({ html: html, className: '', iconSize: [16, 16], iconAnchor: [8, 8] });
-              userLocationMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000 }).addTo(map);
+              userLocationMarker.setLatLng([lat, lng]);
+              if (!userArrowSvgEl) {
+                userArrowSvgEl = document.getElementById('user-arrow-svg');
+              }
+              if (userArrowSvgEl) {
+                userArrowSvgEl.style.transform = 'rotate(' + angle + 'deg)';
+              }
+            }
+
+            if (isNavModeActive && !isUserInteracting) {
+              map.panTo([lat, lng], { animate: true, duration: 0.5 });
             }
           }
 
           function drawRoute(coords) {
             if (routePolyline) map.removeLayer(routePolyline);
             if (routeGlowPolyline) map.removeLayer(routeGlowPolyline);
+            if (routeOutlinePolyline) map.removeLayer(routeOutlinePolyline);
             
             if (coords && coords.length > 0) {
-              routeGlowPolyline = L.polyline(coords, { color: '#06b6d4', weight: 15, opacity: 0.3 }).addTo(map);
-              routePolyline = L.polyline(coords, { color: '#06b6d4', weight: 5, opacity: 0.8, dashArray: '10, 10' }).addTo(map);
-              map.fitBounds(routePolyline.getBounds(), { padding: [50, 50] });
+              routeOutlinePolyline = L.polyline(coords, { color: '#090d16', weight: 12, opacity: 0.95, pane: 'routePane' }).addTo(map);
+              routeGlowPolyline = L.polyline(coords, { color: '#0284c7', weight: 8, opacity: 0.95, pane: 'routePane' }).addTo(map);
+              routePolyline = L.polyline(coords, { color: '#38bdf8', weight: 4, opacity: 0.9, dashArray: '10, 15', pane: 'routePane' }).addTo(map);
+
+              const group = L.featureGroup([routeOutlinePolyline, routeGlowPolyline, routePolyline]);
+              try {
+                map.fitBounds(group.getBounds(), { padding: [50, 50] });
+              } catch(e) {}
             }
+          }
+
+          function setNavMode(isNav) {
+            isNavModeActive = isNav;
+            updateMapTransform();
+          }
+
+          const CATEGORY_EMOJIS = {
+            meeting: { emoji: '🤝', color: '#6366f1', glow: 'rgba(99, 102, 241, 0.5)' },
+            room: { emoji: '🤝', color: '#6366f1', glow: 'rgba(99, 102, 241, 0.5)' },
+            studio: { emoji: '🎨', color: '#a855f7', glow: 'rgba(168, 85, 247, 0.5)' },
+            loft: { emoji: '🎨', color: '#a855f7', glow: 'rgba(168, 85, 247, 0.5)' },
+            bike: { emoji: '🚲', color: '#10b981', glow: 'rgba(16, 185, 129, 0.5)' },
+            rental: { emoji: '🚲', color: '#10b981', glow: 'rgba(16, 185, 129, 0.5)' },
+            helipad: { emoji: '🚲', color: '#10b981', glow: 'rgba(16, 185, 129, 0.5)' },
+            office: { emoji: '🏢', color: '#0284c7', glow: 'rgba(2, 132, 199, 0.5)' },
+            coworking: { emoji: '💻', color: '#3b82f6', glow: 'rgba(59, 130, 246, 0.5)' },
+            music: { emoji: '🎵', color: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.5)' },
+            concert: { emoji: '🎵', color: '#8b5cf6', glow: 'rgba(139, 92, 246, 0.5)' },
+            social: { emoji: '🎉', color: '#ec4899', glow: 'rgba(236, 72, 153, 0.5)' },
+            party: { emoji: '🍻', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            nightlife: { emoji: '🍻', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            bar: { emoji: '🍻', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            club: { emoji: '🍻', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            tech: { emoji: '💻', color: '#3b82f6', glow: 'rgba(59, 130, 246, 0.5)' },
+            conference: { emoji: '💻', color: '#3b82f6', glow: 'rgba(59, 130, 246, 0.5)' },
+            sports: { emoji: '⚽', color: '#10b981', glow: 'rgba(16, 185, 129, 0.5)' },
+            sport: { emoji: '⚽', color: '#10b981', glow: 'rgba(16, 185, 129, 0.5)' },
+            fitness: { emoji: '🏋️', color: '#10b981', glow: 'rgba(16, 185, 129, 0.5)' },
+            food: { emoji: '🍔', color: '#ef4444', glow: 'rgba(239, 68, 68, 0.5)' },
+            dining: { emoji: '🍔', color: '#ef4444', glow: 'rgba(239, 68, 68, 0.5)' },
+            restaurant: { emoji: '🍔', color: '#ef4444', glow: 'rgba(239, 68, 68, 0.5)' },
+            cafe: { emoji: '☕', color: '#d97706', glow: 'rgba(217, 119, 6, 0.5)' },
+            coffee: { emoji: '☕', color: '#d97706', glow: 'rgba(217, 119, 6, 0.5)' },
+            bakery: { emoji: '🥐', color: '#d97706', glow: 'rgba(217, 119, 6, 0.5)' },
+            art: { emoji: '🎨', color: '#a855f7', glow: 'rgba(168, 85, 247, 0.5)' },
+            museum: { emoji: '🏛️', color: '#a855f7', glow: 'rgba(168, 85, 247, 0.5)' },
+            retail: { emoji: '🛍️', color: '#06b6d4', glow: 'rgba(6, 182, 212, 0.5)' },
+            shop: { emoji: '🛍️', color: '#06b6d4', glow: 'rgba(6, 182, 212, 0.5)' },
+            store: { emoji: '🏪', color: '#06b6d4', glow: 'rgba(6, 182, 212, 0.5)' },
+            shopping: { emoji: '🛍️', color: '#06b6d4', glow: 'rgba(6, 182, 212, 0.5)' },
+            market: { emoji: '🏪', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            marketplace: { emoji: '🏪', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            business: { emoji: '🏪', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            businesses: { emoji: '🏪', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            place: { emoji: '🏪', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            places: { emoji: '🏪', color: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+            spa: { emoji: '💆', color: '#14b8a6', glow: 'rgba(20, 184, 166, 0.5)' },
+            salon: { emoji: '💇', color: '#14b8a6', glow: 'rgba(20, 184, 166, 0.5)' },
+            hotel: { emoji: '🏨', color: '#6366f1', glow: 'rgba(99, 102, 241, 0.5)' },
+            service: { emoji: '🔧', color: '#64748b', glow: 'rgba(100, 116, 139, 0.5)' },
+            event: { emoji: '🎉', color: '#22c55e', glow: 'rgba(34, 197, 94, 0.5)' },
+            events: { emoji: '🎉', color: '#22c55e', glow: 'rgba(34, 197, 94, 0.5)' },
+            dating: { emoji: '💖', color: '#ec4899', glow: 'rgba(236, 72, 153, 0.5)' },
+            user: { emoji: '👤', color: '#3b82f6', glow: 'rgba(59, 130, 246, 0.5)' },
+            users: { emoji: '👤', color: '#3b82f6', glow: 'rgba(59, 130, 246, 0.5)' },
+            default: { emoji: '📍', color: '#3b82f6', glow: 'rgba(59, 130, 246, 0.5)' }
+          };
+
+          function getMarkerVisual(marker) {
+            const cat = String(marker.category || (marker.raw && marker.raw.category) || '').toLowerCase();
+            const type = String(marker.type || marker.layerType || (marker.raw && marker.raw.type) || '').toLowerCase();
+            const title = String(marker.title || (marker.raw && marker.raw.name) || '').toLowerCase();
+
+            if (cat && CATEGORY_EMOJIS[cat]) return CATEGORY_EMOJIS[cat];
+            for (const key of Object.keys(CATEGORY_EMOJIS)) {
+              if (cat && cat.includes(key)) return CATEGORY_EMOJIS[key];
+            }
+
+            if (type && CATEGORY_EMOJIS[type]) return CATEGORY_EMOJIS[type];
+            for (const key of Object.keys(CATEGORY_EMOJIS)) {
+              if (type && type.includes(key)) return CATEGORY_EMOJIS[key];
+            }
+
+            for (const key of ['music', 'concert', 'tech', 'gym', 'fitness', 'sports', 'food', 'restaurant', 'cafe', 'coffee', 'bakery', 'art', 'jewelry', 'market', 'store', 'shop']) {
+              if (title.includes(key)) {
+                const targetKey = (key === 'jewelry' || key === 'store') ? 'shop' : key;
+                if (CATEGORY_EMOJIS[targetKey]) return CATEGORY_EMOJIS[targetKey];
+              }
+            }
+
+            return CATEGORY_EMOJIS.default;
           }
 
           function getMarkerStyle(type) {
-            switch (type) {
-              case 'event': return { color: '#22c55e', glow: 'rgba(34,197,94,0.6)' };
-              case 'dating': return { color: '#ec4899', glow: 'rgba(236,72,153,0.6)' };
-              case 'business': return { color: '#f59e0b', glow: 'rgba(245,158,11,0.6)' };
-              case 'user': 
-              default: return { color: '#3b82f6', glow: 'rgba(59,130,246,0.6)' };
-            }
-          }
-
-          function showRipple(lat, lng, color) {
-            const circle = L.circleMarker([lat, lng], {
-              radius: 5,
-              color: color,
-              fillColor: color,
-              fillOpacity: 0.5,
-              weight: 2
-            }).addTo(map);
-            
-            let startTime = null;
-            function animateRipple(timestamp) {
-              if (!startTime) startTime = timestamp;
-              const progress = timestamp - startTime;
-              const duration = 2000;
-              
-              if (progress < duration) {
-                const currentRadius = 5 + (45 * (progress / duration));
-                const currentOpacity = 0.5 * (1 - (progress / duration));
-                circle.setRadius(currentRadius);
-                circle.setStyle({ fillOpacity: currentOpacity, opacity: currentOpacity * 2 });
-                requestAnimationFrame(animateRipple);
-              } else {
-                map.removeLayer(circle);
-              }
-            }
-            requestAnimationFrame(animateRipple);
+            const visual = CATEGORY_EMOJIS[String(type || '').toLowerCase()] || CATEGORY_EMOJIS.default;
+            return { color: visual.color, glow: visual.glow };
           }
 
           map.on('contextmenu', function(e) {
@@ -248,18 +674,51 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             }));
           });
 
+          map.on('moveend', function() {
+            const center = map.getCenter();
+            const bounds = map.getBounds();
+            const latDelta = Math.abs(bounds.getNorth() - bounds.getSouth());
+            const lngDelta = Math.abs(bounds.getEast() - bounds.getWest());
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              type: 'REGION_CHANGE',
+              latitude: center.lat,
+              longitude: center.lng,
+              latitudeDelta: latDelta,
+              longitudeDelta: lngDelta
+            }));
+          });
+
+          let lastAppliedMarkerEpoch = 0;
           const handleMessage = function(event) {
             const data = JSON.parse(event.data);
             if (data.type === 'UPDATE_MARKERS') {
+              if (typeof data.epoch === 'number') {
+                if (data.epoch < lastAppliedMarkerEpoch) return;
+                lastAppliedMarkerEpoch = data.epoch;
+              }
               updateMarkers(data.markers);
             } else if (data.type === 'SET_VIEW') {
-              map.setView([data.lat, data.lng], 14);
+              if (!isUserInteracting) {
+                resetNorth();
+                if (data.lat && data.lng) {
+                  map.setView([data.lat, data.lng], data.zoom || (isNavModeActive ? 16 : map.getZoom()), { animate: true, duration: 0.5 });
+                }
+              }
+            } else if (data.type === 'CENTER_CURRENT_LOCATION') {
+              resetNorth();
+              if (data.lat && data.lng) {
+                map.setView([data.lat, data.lng], data.zoom || (isNavModeActive ? 16 : map.getZoom()), { animate: true, duration: 0.5 });
+              }
             } else if (data.type === 'UPDATE_USER_LOCATION') {
-              updateUserLocation(data.lat, data.lng);
+              updateUserLocation(data.lat, data.lng, data.heading);
             } else if (data.type === 'DRAW_ROUTE') {
               drawRoute(data.coords);
-            } else if (data.type === 'SHOW_RIPPLE') {
-              showRipple(data.lat, data.lng, data.color);
+            } else if (data.type === 'SET_NAV_MODE') {
+              setNavMode(data.isNavigating);
+            } else if (data.type === 'ZOOM_IN') {
+              map.zoomIn(1, { animate: true });
+            } else if (data.type === 'ZOOM_OUT') {
+              map.zoomOut(1, { animate: true });
             }
           };
 
@@ -268,36 +727,130 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
         </script>
       </body>
     </html>
-  `;
+  `, []);
+
+  // Memoize source object so WebView receives the exact same reference on every React re-render
+  const webViewSource = useMemo(() => ({ html }), [html]);
+
+  const lastMarkersFingerprint = useRef<string>('');
+  const isLoadedRef = useRef<boolean>(false);
+  const hasCenteredFirstGpsRef = useRef<boolean>(false);
+  const lastMarkerBridgeFlushRef = useRef<number>(0);
+  const markerBridgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const markerBridgeEpochRef = useRef<number>(1);
 
   useEffect(() => {
-    const script = `handleMessage({ data: JSON.stringify({ type: 'UPDATE_MARKERS', markers: ${JSON.stringify(markers)} }) }); true;`;
-    webviewRef.current?.injectJavaScript(script);
+    if (!markers || !isLoadedRef.current) return;
+    const fingerprint = markers.map(m => `${m.id}:${m.latitude}:${m.longitude}:${m.title}`).join('|');
+    if (fingerprint === lastMarkersFingerprint.current) return;
+    lastMarkersFingerprint.current = fingerprint;
+
+    const flushMarkers = () => {
+      lastMarkerBridgeFlushRef.current = Date.now();
+      const epoch = markerBridgeEpochRef.current;
+      const payload = buildMarkerBridgePayload(markers, epoch);
+      const script = `handleMessage({ data: JSON.stringify(${JSON.stringify(payload)}) }); true;`;
+      webviewRef.current?.injectJavaScript(script);
+    };
+
+    // ASTRA P2.05: <= 5Hz (200ms) WebView native bridge batching
+    const elapsed = Date.now() - lastMarkerBridgeFlushRef.current;
+    if (markerBridgeTimerRef.current) {
+      clearTimeout(markerBridgeTimerRef.current);
+      markerBridgeTimerRef.current = null;
+    }
+    if (elapsed >= 200) {
+      flushMarkers();
+    } else {
+      markerBridgeTimerRef.current = setTimeout(flushMarkers, 200 - elapsed);
+    }
+
+    return () => {
+      if (markerBridgeTimerRef.current) {
+        clearTimeout(markerBridgeTimerRef.current);
+        markerBridgeTimerRef.current = null;
+      }
+    };
   }, [markers]);
 
   useEffect(() => {
-    const script = `handleMessage({ data: JSON.stringify({ type: 'SET_VIEW', lat: ${region.latitude}, lng: ${region.longitude} }) }); true;`;
-    webviewRef.current?.injectJavaScript(script);
+    // Only inject SET_VIEW if center moved by more than ~50m (0.0005 deg) from last injected center
+    const latDiff = Math.abs(region.latitude - lastInjectedViewRef.current.lat);
+    const lngDiff = Math.abs(region.longitude - lastInjectedViewRef.current.lng);
+
+    if (latDiff > 0.0005 || lngDiff > 0.0005) {
+      lastInjectedViewRef.current = { lat: region.latitude, lng: region.longitude };
+      const script = `handleMessage({ data: JSON.stringify({ type: 'SET_VIEW', lat: ${region.latitude}, lng: ${region.longitude} }) }); true;`;
+      webviewRef.current?.injectJavaScript(script);
+    }
   }, [region.latitude, region.longitude]);
 
   useEffect(() => {
-    if (currentLocation) {
-      const script = `handleMessage({ data: JSON.stringify({ type: 'UPDATE_USER_LOCATION', lat: ${currentLocation.latitude}, lng: ${currentLocation.longitude} }) }); true;`;
+    if (centerTrigger && currentLocation) {
+      lastInjectedViewRef.current = { lat: currentLocation.latitude, lng: currentLocation.longitude };
+      const script = `handleMessage({ data: JSON.stringify({ type: 'CENTER_CURRENT_LOCATION', lat: ${currentLocation.latitude}, lng: ${currentLocation.longitude} }) }); true;`;
       webviewRef.current?.injectJavaScript(script);
     }
-  }, [currentLocation]);
+  }, [centerTrigger, currentLocation]);
+
+  useEffect(() => {
+    if (currentLocation && isLoadedRef.current) {
+      const script = `handleMessage({ data: JSON.stringify({ type: 'UPDATE_USER_LOCATION', lat: ${currentLocation.latitude}, lng: ${currentLocation.longitude}, heading: ${heading} }) }); true;`;
+      webviewRef.current?.injectJavaScript(script);
+
+      if (!hasCenteredFirstGpsRef.current) {
+        hasCenteredFirstGpsRef.current = true;
+        const centerScript = `handleMessage({ data: JSON.stringify({ type: 'CENTER_CURRENT_LOCATION', lat: ${currentLocation.latitude}, lng: ${currentLocation.longitude} }) }); true;`;
+        webviewRef.current?.injectJavaScript(centerScript);
+      }
+    }
+  }, [currentLocation, heading]);
 
   useEffect(() => {
     const script = `handleMessage({ data: JSON.stringify({ type: 'DRAW_ROUTE', coords: ${JSON.stringify(routeCoords || [])} }) }); true;`;
     webviewRef.current?.injectJavaScript(script);
   }, [routeCoords]);
 
+  useEffect(() => {
+    const script = `handleMessage({ data: JSON.stringify({ type: 'SET_NAV_MODE', isNavigating: ${isNavigating} }) }); true;`;
+    webviewRef.current?.injectJavaScript(script);
+  }, [isNavigating]);
+
+  useEffect(() => {
+    if (zoomTrigger) {
+      const type = zoomMode === 'out' ? 'ZOOM_OUT' : 'ZOOM_IN';
+      const script = `handleMessage({ data: JSON.stringify({ type: '${type}' }) }); true;`;
+      webviewRef.current?.injectJavaScript(script);
+    }
+  }, [zoomTrigger, zoomMode]);
+
+  const handleLoadEnd = () => {
+    isLoadedRef.current = true;
+    lastMarkersFingerprint.current = '';
+    if (markers && markers.length > 0) {
+      const payload = buildMarkerBridgePayload(markers, markerBridgeEpochRef.current);
+      webviewRef.current?.injectJavaScript(`handleMessage({ data: JSON.stringify(${JSON.stringify(payload)}) }); true;`);
+    }
+    if (currentLocation) {
+      hasCenteredFirstGpsRef.current = true;
+      webviewRef.current?.injectJavaScript(`handleMessage({ data: JSON.stringify({ type: 'UPDATE_USER_LOCATION', lat: ${currentLocation.latitude}, lng: ${currentLocation.longitude}, heading: ${heading} }) }); true;`);
+      webviewRef.current?.injectJavaScript(`handleMessage({ data: JSON.stringify({ type: 'CENTER_CURRENT_LOCATION', lat: ${currentLocation.latitude}, lng: ${currentLocation.longitude} }) }); true;`);
+    }
+    if (routeCoords && routeCoords.length > 0) {
+      webviewRef.current?.injectJavaScript(`handleMessage({ data: JSON.stringify({ type: 'DRAW_ROUTE', coords: ${JSON.stringify(routeCoords)} }) }); true;`);
+    }
+    if (isNavigating) {
+      webviewRef.current?.injectJavaScript(`handleMessage({ data: JSON.stringify({ type: 'SET_NAV_MODE', isNavigating: true }) }); true;`);
+    }
+  };
+
   return (
     <View style={StyleSheet.absoluteFillObject}>
       <WebView
         ref={webviewRef}
-        source={{ html }}
-        style={{ flex: 1, backgroundColor: '#020617' }}
+        source={webViewSource}
+        style={{ flex: 1, backgroundColor: '#0b0f19' }}
+        onLoadEnd={handleLoadEnd}
         onMessage={(event) => {
           try {
             const data = JSON.parse(event.nativeEvent.data);
@@ -306,16 +859,14 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
               if (marker) onMarkerPress(marker);
             } else if (data.type === 'LONG_PRESS' && onLongPress) {
               onLongPress({ latitude: data.lat, longitude: data.lng });
-            } else if (data.type === 'CENTER_CURRENT_LOCATION') {
-              if (currentLocation) {
-                webviewRef.current?.postMessage(JSON.stringify({ 
-                  type: 'SET_VIEW', 
-                  lat: currentLocation.latitude, 
-                  lng: currentLocation.longitude 
-                }));
-              } else {
-                showInfo('Please enable location in your emulator settings (Extended Controls > Location) to use this feature.');
-              }
+            } else if (data.type === 'REGION_CHANGE' && onRegionChangeComplete) {
+              lastInjectedViewRef.current = { lat: data.latitude, lng: data.longitude };
+              onRegionChangeComplete({
+                latitude: data.latitude,
+                longitude: data.longitude,
+                latitudeDelta: data.latitudeDelta,
+                longitudeDelta: data.longitudeDelta,
+              });
             }
           } catch (e) {}
         }}
@@ -325,3 +876,4 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
     </View>
   );
 };
+

@@ -1,12 +1,12 @@
 /** @type {import('expo/config').Config} */
-const IS_PROD = process.env.APP_ENV === 'production';
+const IS_PROD = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production' || process.env.EAS_BUILD_PROFILE === 'production';
 
 const API_BASE_URL = IS_PROD
-  ? 'https://websocket-chat-app-x7xr.onrender.com/api'
+  ? 'https://websocket-chat-app-docker.onrender.com/api'
   : process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:4000/api';
 
 const SOCKET_SERVER_URL = IS_PROD
-  ? 'https://websocket-chat-app-x7xr.onrender.com'
+  ? 'https://websocket-chat-app-docker.onrender.com'
   : process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
 
 const config = {

@@ -13,6 +13,7 @@ export default function LocationLayout() {
     { name: 'Dating', path: '/(tabs)/location/dating', icon: '💕' },
     { name: 'Geofences', path: '/(tabs)/location/geofences', icon: '🏢' },
     { name: 'Business', path: '/(tabs)/location/business', icon: '🏪' },
+    { name: 'History', path: '/(tabs)/location/history', icon: '📜' },
     { name: 'Privacy', path: '/(tabs)/location/privacy', icon: '👻' },
   ];
 
@@ -62,6 +63,7 @@ export default function LocationLayout() {
         <Stack.Screen name="dating" />
         <Stack.Screen name="geofences" />
         <Stack.Screen name="business" />
+        <Stack.Screen name="history" />
         <Stack.Screen name="privacy" />
       </Stack>
     </View>

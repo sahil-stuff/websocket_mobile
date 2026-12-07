@@ -2,13 +2,16 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   View, Text, FlatList, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, KeyboardAvoidingView,
-  Platform, Alert, ScrollView,
+  Platform, Alert, ScrollView, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useDispatch, useSelector } from 'react-redux';
 import { Feather, MaterialIcons, Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
+import { uploadMedia } from '../../../../src/core/api/uploadMedia';
+import { getMediaUrl } from '../../../../src/utils/mediaUtils';
 import { RootState, AppDispatch } from '../../../../src/store';
 import {
   fetchGroupDetail,
@@ -20,6 +23,7 @@ import {
   messageReaction as groupMessageReaction,
 } from '../../../../src/features/groups/groupSlice';
 import { socketClient } from '../../../../src/core/socket/socketClient';
+import { retrySendMessage } from '../../../../src/features/chat/chatSlice';
 import { axiosClient } from '../../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../../src/core/api/endpoints';
 import MessageActionMenu from '../../../../src/components/chat/MessageActionMenu';
@@ -29,6 +33,39 @@ import { useUserProfileNavigation } from '../../../../src/hooks/useUserProfileNa
 
 const EMPTY_MESSAGES: any[] = [];
 const EMPTY_TYPING: any[] = [];
+
+const renderMessageStatusIcon = (item: any, onRetry?: (msg: any) => void) => {
+  const status = String(item?.status || '').toLowerCase();
+  const isRead = item?.read === true || status === 'read';
+  const ageMs = item?.createdAt ? (Date.now() - new Date(item.createdAt).getTime()) : 0;
+  const isTimeout = (status === 'local_pending' || status === 'sending') && ageMs > 10000;
+
+  if (status === 'failed' || isTimeout) {
+    return (
+      <TouchableOpacity
+        onPress={(e) => {
+          e.stopPropagation?.();
+          if (onRetry) onRetry(item);
+        }}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, paddingVertical: 1, backgroundColor: 'rgba(239, 68, 68, 0.15)', borderRadius: 6 }}
+      >
+        <MaterialIcons name="error-outline" size={13} color="#ef4444" />
+        <Text style={{ color: '#ef4444', fontSize: 10, fontWeight: 'bold' }}>Retry</Text>
+      </TouchableOpacity>
+    );
+  }
+  if (status === 'local_pending' || status === 'sending') {
+    return <MaterialIcons name="access-time" size={13} color="rgba(255,255,255,0.5)" />;
+  }
+  if (isRead) {
+    return <MaterialIcons name="done-all" size={13} color="#38bdf8" />;
+  }
+  if (status === 'delivered' || status === 'recipient_persisted') {
+    return <MaterialIcons name="done-all" size={13} color="rgba(255,255,255,0.7)" />;
+  }
+  return <MaterialIcons name="done" size={13} color="rgba(255,255,255,0.7)" />;
+};
 
 export default function GroupChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -40,6 +77,27 @@ export default function GroupChatScreen() {
   const flatListRef = useRef<FlatList>(null);
   const inputRef = useRef<TextInput>(null);
   const typingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [isSocketConnected, setIsSocketConnected] = useState(socketClient.isConnected());
+  const [, setStatusTick] = useState(0);
+
+  useEffect(() => {
+    const checkConnection = () => {
+      setIsSocketConnected(socketClient.isConnected());
+      setStatusTick(t => t + 1);
+    };
+    checkConnection();
+    const interval = setInterval(checkConnection, 3000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleRetryMessage = useCallback((item: any) => {
+    const msgId = item.clientMessageId || item._id || item.id;
+    if (msgId) {
+      item.createdAt = new Date().toISOString();
+      dispatch(retrySendMessage(msgId));
+      showInfo('Retrying message delivery...');
+    }
+  }, [dispatch, showInfo]);
 
   const currentUser = useSelector((s: RootState) => s.auth.user);
   const group = useSelector((s: RootState) => s.groups.currentGroup);
@@ -120,6 +178,32 @@ export default function GroupChatScreen() {
     } catch (e: any) {
       showError(e || 'Failed to send message');
       setInputText(text);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleAttachMedia = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        setSending(true);
+        const uri = result.assets[0].uri;
+        const response = await uploadMedia(uri);
+        const fileUrl = response?.data?.url || response?.fileUrl || response?.url || response?.filePath || (typeof response === 'string' ? response : '');
+        await dispatch(sendGroupMessage({
+          groupId: id,
+          content: 'Sent an image',
+          fileUrl,
+          type: 'image',
+        })).unwrap();
+      }
+    } catch (error) {
+      showError('Failed to upload image.');
     } finally {
       setSending(false);
     }
@@ -216,11 +300,22 @@ export default function GroupChatScreen() {
   const formatTime = (dateStr: string) =>
     dateStr ? new Date(dateStr).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
 
+  const resolveSenderName = (sender: any) => {
+    if (!sender) return 'User';
+    if (typeof sender === 'string') {
+      if (sender === currentUser?._id || sender === currentUser?.id) return currentUser?.name || 'You';
+      return 'User';
+    }
+    return sender.name || sender.displayName || sender.username || (sender.handle ? `@${sender.handle.replace(/^@+/, '')}` : '') || (sender.email ? sender.email.split('@')[0] : '') || 'User';
+  };
+
   const renderMessage = useCallback(({ item }: { item: any }) => {
     const senderId = typeof item.sender === 'string' ? item.sender : (item.sender?._id || item.senderId);
     const isMe = senderId === currentUser?._id;
     const hasReply = !!item.replyTo;
     const reactions = item.reactions || [];
+    const senderName = resolveSenderName(item.sender);
+    const replyAuthorName = item.replyTo && typeof item.replyTo === 'object' ? resolveSenderName(item.replyTo.sender) : 'Reply';
 
     return (
       <TouchableOpacity
@@ -237,10 +332,10 @@ export default function GroupChatScreen() {
             style={s.msgAvatar}
             accessible={true}
             accessibilityRole="button"
-            accessibilityLabel={`View ${item.sender?.name || 'sender'}'s profile`}
+            accessibilityLabel={`View ${senderName}'s profile`}
             accessibilityHint="Navigates to sender profile"
           >
-            <Text style={s.msgAvatarText}>{item.sender?.name?.[0]?.toUpperCase() || '?'}</Text>
+            <Text style={s.msgAvatarText}>{senderName?.[0]?.toUpperCase() || '?'}</Text>
           </TouchableOpacity>
         )}
 
@@ -249,9 +344,7 @@ export default function GroupChatScreen() {
           {hasReply && (
             <View style={[s.replyQuote, isMe ? s.replyQuoteMe : s.replyQuoteThem]}>
               <Text style={s.replyQuoteAuthor} numberOfLines={1}>
-                {typeof item.replyTo === 'object'
-                  ? (item.replyTo.sender?.name || 'Unknown')
-                  : 'Reply'}
+                {replyAuthorName}
               </Text>
               <Text style={s.replyQuoteText} numberOfLines={1}>
                 {typeof item.replyTo === 'object' ? item.replyTo.content : ''}
@@ -267,16 +360,22 @@ export default function GroupChatScreen() {
                 hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 accessible={true}
                 accessibilityRole="button"
-                accessibilityLabel={`View ${item.sender?.name || 'sender'}'s profile`}
+                accessibilityLabel={`View ${senderName}'s profile`}
                 accessibilityHint="Navigates to sender profile"
               >
-                <Text style={s.senderName}>{item.sender?.name || 'Unknown'}</Text>
+                <Text style={s.senderName}>{senderName}</Text>
               </TouchableOpacity>
+            )}
+            {Boolean(item.fileUrl || (item.attachments && item.attachments[0]?.url) || (item.type === 'image' && item.content?.startsWith('http'))) && (
+              <Image
+                source={{ uri: getMediaUrl(item.fileUrl || item.attachments?.[0]?.url || item.content) }}
+                style={s.msgImage}
+              />
             )}
             <Text style={s.msgText}>{item.content}</Text>
             <View style={s.msgFooter}>
               <Text style={s.msgTime}>{formatTime(item.createdAt)}</Text>
-              {isMe && <MaterialIcons name="done-all" size={13} color="rgba(255,255,255,0.5)" />}
+              {isMe && renderMessageStatusIcon(item, handleRetryMessage)}
             </View>
           </View>
 
@@ -355,6 +454,16 @@ export default function GroupChatScreen() {
         </View>
       </View>
 
+      {/* Real-time Connection Status Banner */}
+      {!isSocketConnected && (
+        <View style={{ backgroundColor: '#dc2626', paddingVertical: 4, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <MaterialIcons name="cloud-off" size={13} color="#ffffff" />
+          <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: 'bold' }}>
+            Connecting to server... (offline mode)
+          </Text>
+        </View>
+      )}
+
       {/* ── Messages ── */}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -392,7 +501,7 @@ export default function GroupChatScreen() {
           <View style={s.replyBar}>
             <View style={s.replyBarContent}>
               <Text style={s.replyBarLabel}>
-                Replying to {replyingTo.sender?.name || 'Unknown'}
+                Replying to {resolveSenderName(replyingTo.sender)}
               </Text>
               <Text style={s.replyBarText} numberOfLines={1}>{replyingTo.content}</Text>
             </View>
@@ -423,6 +532,9 @@ export default function GroupChatScreen() {
         <View style={s.inputRow}>
           <TouchableOpacity onPress={() => setShowEmojiPicker(v => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={{ fontSize: 20 }}>😊</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={handleAttachMedia} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ marginHorizontal: 6 }}>
+            <Feather name="paperclip" size={20} color="#94a3b8" />
           </TouchableOpacity>
           <TextInput
             ref={inputRef}
@@ -515,6 +627,7 @@ const s = StyleSheet.create({
   bubbleMe: { backgroundColor: '#0d59f2', borderBottomRightRadius: 4 },
   bubbleThem: { backgroundColor: 'rgba(15,23,42,0.9)', borderBottomLeftRadius: 4 },
   senderName: { color: '#818cf8', fontSize: 11, fontWeight: '600', marginBottom: 2 },
+  msgImage: { width: 220, height: 160, borderRadius: 12, marginBottom: 6, resizeMode: 'cover' as const },
   msgText: { color: '#f1f5f9', fontSize: 14, lineHeight: 20 },
   msgFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 },
   msgTime: { color: 'rgba(255,255,255,0.4)', fontSize: 10 },

@@ -36,13 +36,18 @@ export const registerForPushNotifications = async (): Promise<string | null> => 
       return null;
     }
 
-    const tokenData = await Notifications.getExpoPushTokenAsync();
-    const pushToken = tokenData.data;
+    let pushToken: string | null = null;
+    try {
+      const tokenData = await Notifications.getExpoPushTokenAsync();
+      pushToken = tokenData.data;
+      console.log('[PushManager] Registered Expo Push Token:', pushToken);
 
-    console.log('[PushManager] Registered Expo Push Token:', pushToken);
-
-    // Save token to backend MongoDB
-    await axiosClient.post(ENDPOINTS.USERS.PUSH_TOKEN, { pushToken });
+      // Save token to backend MongoDB
+      await axiosClient.post(ENDPOINTS.USERS.PUSH_TOKEN, { pushToken });
+    } catch (pushErr: any) {
+      console.warn('[PushManager] Push token disabled on dev build:', pushErr.message || pushErr);
+      return null;
+    }
 
     if (Platform.OS === 'android') {
       Notifications.setNotificationChannelAsync('default', {

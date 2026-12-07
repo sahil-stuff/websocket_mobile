@@ -56,9 +56,21 @@ export const OTPVerificationModal: React.FC<OTPVerificationModalProps> = ({
   }, [visible]);
 
   const handlePinChange = (text: string, index: number) => {
+    // If text contains multiple digits (e.g. pasted or autofilled from SMS/Email)
+    const digitsOnly = text.replace(/\D/g, '');
+    if (digitsOnly.length > 1) {
+      const newPin = [...pin];
+      for (let i = 0; i < 6 && (index + i) < 6 && i < digitsOnly.length; i++) {
+        newPin[index + i] = digitsOnly[i];
+      }
+      setPin(newPin);
+      const nextFocus = Math.min(5, index + digitsOnly.length);
+      inputRefs.current[nextFocus]?.focus();
+      return;
+    }
+
     const newPin = [...pin];
-    // Take last entered character if multiple typed
-    const char = text.slice(-1);
+    const char = digitsOnly.slice(-1);
     newPin[index] = char;
     setPin(newPin);
 
@@ -154,7 +166,7 @@ export const OTPVerificationModal: React.FC<OTPVerificationModalProps> = ({
                 errorMsg !== '' && styles.pinBoxError
               ]}
               keyboardType="number-pad"
-              maxLength={1}
+              maxLength={index === 0 ? 6 : 1}
               value={digit}
               onChangeText={(text) => handlePinChange(text, index)}
               onKeyPress={(e) => handleKeyPress(e, index)}

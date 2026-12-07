@@ -9,11 +9,16 @@ import {
   updateOutboxItemStatus,
   updateOutboxMediaUploadSuccess,
   removeOutboxItem,
-  LocalOutboxItem
+  saveOutboxReconcileEntry,
+  getOutboxReconcileEntries,
+  removeOutboxReconcileEntry,
+  LocalOutboxItem,
+  DbOperationOptions
 } from '../core/storage/database';
 import { socketClient } from '../core/socket/socketClient';
 import { axiosClient } from '../core/api/axiosClient';
 import { ENDPOINTS } from '../core/api/endpoints';
+import { getSessionContext, isSessionCurrent, registerWorker } from '../core/auth/sessionLifecycle';
 
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30000;
@@ -70,10 +75,11 @@ export class OutboxService {
     messageId: string,
     status: 'LOCAL_PENDING' | 'SENDING' | 'SERVER_ACCEPTED' | 'RECIPIENT_PERSISTED' | 'FAILED',
     errorMsg?: string | null,
-    nextAttemptAt?: number | null
+    nextAttemptAt?: number | null,
+    dbOpts?: DbOperationOptions
   ): Promise<boolean> {
     try {
-      await updateOutboxItemStatus(messageId, status, errorMsg, nextAttemptAt);
+      await updateOutboxItemStatus(messageId, status, errorMsg, nextAttemptAt, dbOpts);
       return true;
     } catch (err) {
       console.error(`[OutboxService] Failed to persist outbox status '${status}' for ${messageId}:`, err);
@@ -87,7 +93,8 @@ export class OutboxService {
   private async processStage1MediaUpload(
     item: LocalOutboxItem,
     activeStore?: Store,
-    failedPersistIds?: Set<string>
+    failedPersistIds?: Set<string>,
+    dbOpts?: DbOperationOptions
   ): Promise<boolean> {
     const localUri = item.localMediaUri;
     if (!localUri) return true; // No local media to upload
@@ -103,13 +110,44 @@ export class OutboxService {
       if (this.uploadHandlerOverride) {
         uploadResult = await this.uploadHandlerOverride(item);
       } else {
-        // Build FormData payload
+        // Build FormData payload with magic-byte verification (falling back cleanly if FileSystem unavailable)
         const formData = new FormData();
         const extension = localUri.split('.').pop()?.toLowerCase() || 'bin';
-        let mimeType = 'image/png';
-        if (['mp4', 'mov', 'webm'].includes(extension)) mimeType = 'video/mp4';
-        else if (['mp3', 'wav', 'm4a'].includes(extension)) mimeType = 'audio/mp3';
-        else if (['jpg', 'jpeg'].includes(extension)) mimeType = 'image/jpeg';
+        const MIME_BY_EXT: Record<string, string> = {
+          png: 'image/png',
+          jpg: 'image/jpeg',
+          jpeg: 'image/jpeg',
+          webp: 'image/webp',
+          gif: 'image/gif',
+          mp4: 'video/mp4',
+          mov: 'video/quicktime',
+          webm: 'video/webm',
+          mp3: 'audio/mpeg',
+          wav: 'audio/wav',
+          m4a: 'audio/mp4',
+        };
+        let mimeType = MIME_BY_EXT[extension];
+        if (!mimeType) {
+          throw new Error(`Unsupported media file extension: ${extension}`);
+        }
+        try {
+          const FileSystem = require('expo-file-system');
+          if (typeof FileSystem?.readAsStringAsync === 'function') {
+            const b64 = await FileSystem.readAsStringAsync(localUri, {
+              encoding: FileSystem.EncodingType?.Base64 || 'base64',
+              length: 16,
+              position: 0,
+            });
+            if (typeof b64 === 'string' && b64.length >= 4) {
+              if (b64.startsWith('iVBORw')) mimeType = 'image/png';
+              else if (b64.startsWith('/9j/')) mimeType = 'image/jpeg';
+              else if (b64.startsWith('R0lGOD')) mimeType = 'image/gif';
+              else if (b64.startsWith('UklGR')) mimeType = 'image/webp';
+            }
+          }
+        } catch {
+          // Best-effort header sniff; retain validated allowlist MIME type
+        }
 
         formData.append('file', {
           uri: localUri,
@@ -153,16 +191,21 @@ export class OutboxService {
         payloadData.attachments = [{ url: canonicalMediaUrl, type: payloadData.type || 'image' }];
       }
 
+      if (dbOpts?.expectedAccountId && dbOpts.expectedSessionGeneration !== undefined && !isSessionCurrent(dbOpts.expectedAccountId, dbOpts.expectedSessionGeneration)) {
+        return false;
+      }
+
       // Persist remote mediaId atomically into SQLite & advance stage to SOCKET_SEND
       await updateOutboxMediaUploadSuccess(
         item.messageId,
         mediaId,
         contentHash,
         canonicalMediaUrl,
-        payloadData
+        payloadData,
+        dbOpts
       );
 
-      if (activeStore) {
+      if (activeStore && (!dbOpts?.expectedAccountId || (dbOpts.expectedSessionGeneration !== undefined && isSessionCurrent(dbOpts.expectedAccountId, dbOpts.expectedSessionGeneration)))) {
         activeStore.dispatch({
           type: 'chat/messageStatusUpdated',
           payload: {
@@ -184,11 +227,11 @@ export class OutboxService {
       if (status === 401) {
         console.warn(`[OutboxService] 401 Unauthorized encountered during Stage 1 upload for ${item.messageId}. Pausing for session refresh.`);
         const nextAttempt = Date.now() + 5000;
-        const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'LOCAL_PENDING', '401 Unauthorized - waiting for auth refresh', nextAttempt);
+        const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'LOCAL_PENDING', '401 Unauthorized - waiting for auth refresh', nextAttempt, dbOpts);
         if (!persisted) {
           failedPersistIds?.add(item.messageId);
         }
-        if (activeStore) {
+        if (activeStore && (!dbOpts?.expectedAccountId || (dbOpts.expectedSessionGeneration !== undefined && isSessionCurrent(dbOpts.expectedAccountId, dbOpts.expectedSessionGeneration)))) {
           activeStore.dispatch({
             type: 'chat/messageStatusUpdated',
             payload: { messageId: item.messageId, chatId: item.chatId, status: 'LOCAL_PENDING', error: 'Waiting for auth refresh' }
@@ -199,11 +242,11 @@ export class OutboxService {
 
       if (isPermanentError(errorMsg) || status === 400) {
         console.error(`[OutboxService] Permanent error in Stage 1 upload for ${item.messageId}:`, errorMsg);
-        const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'FAILED', errorMsg);
+        const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'FAILED', errorMsg, undefined, dbOpts);
         if (!persisted) {
           failedPersistIds?.add(item.messageId);
         }
-        if (activeStore) {
+        if (activeStore && (!dbOpts?.expectedAccountId || (dbOpts.expectedSessionGeneration !== undefined && isSessionCurrent(dbOpts.expectedAccountId, dbOpts.expectedSessionGeneration)))) {
           activeStore.dispatch({
             type: 'chat/messageStatusUpdated',
             payload: { messageId: item.messageId, chatId: item.chatId, status: 'FAILED', error: errorMsg }
@@ -214,11 +257,11 @@ export class OutboxService {
 
       // Retryable network or 5xx error -> exponential backoff
       const nextAttempt = Date.now() + calculateBackoffMs(item.attemptCount + 1);
-      const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'LOCAL_PENDING', errorMsg, nextAttempt);
+      const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'LOCAL_PENDING', errorMsg, nextAttempt, dbOpts);
       if (!persisted) {
         failedPersistIds?.add(item.messageId);
       }
-      if (activeStore) {
+      if (activeStore && (!dbOpts?.expectedAccountId || (dbOpts.expectedSessionGeneration !== undefined && isSessionCurrent(dbOpts.expectedAccountId, dbOpts.expectedSessionGeneration)))) {
         activeStore.dispatch({
           type: 'chat/messageStatusUpdated',
           payload: { messageId: item.messageId, chatId: item.chatId, status: 'LOCAL_PENDING', error: errorMsg }
@@ -237,43 +280,78 @@ export class OutboxService {
       return;
     }
 
+    const { accountId: capturedAccountId, generation: capturedGen } = getSessionContext();
+    const dbOpts: DbOperationOptions | undefined = capturedAccountId
+      ? { expectedAccountId: capturedAccountId, expectedSessionGeneration: capturedGen }
+      : undefined;
+
     this.isProcessing = true;
     const failedPersistIds = new Set<string>();
 
-    try {
-      let shouldPauseLoop = false;
-      while (!shouldPauseLoop) {
-        const items = await getPendingOutboxItems();
-        if (!items || items.length === 0) {
-          break;
+    const runLoop = async () => {
+      try {
+        // Hydrate durable reconciliation state from per-account SQLite across restarts/crashes
+        try {
+          const persistedReconciles = await getOutboxReconcileEntries(dbOpts);
+          for (const rec of persistedReconciles) {
+            if (!this.reconcilePendingMap.has(rec.messageId)) {
+              this.reconcilePendingMap.set(rec.messageId, {
+                serverMessageId: rec.serverMessageId,
+                clientMessageId: rec.clientMessageId,
+                chatId: rec.chatId,
+              });
+            }
+          }
+        } catch {
+          // Best-effort hydration; proceed with in-memory reconcilePendingMap
         }
 
-        // Filter items that are not currently locked or failing persistence in this pass
-        const actionableItems = items.filter(
-          item => !this.activeMessageLocks.has(item.messageId) && !failedPersistIds.has(item.messageId)
-        );
-        if (actionableItems.length === 0) {
-          break;
-        }
-
-        const socket = socketClient.getSocket();
-        const isConnected = socketClient.isConnected() && socket && socket.connected;
-
-        for (const item of actionableItems) {
-          if (this.activeMessageLocks.has(item.messageId)) {
-            continue; // Concurrency protection against duplicate parallel worker execution
+        let shouldPauseLoop = false;
+        while (!shouldPauseLoop) {
+          if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+            break;
+          }
+          const items = await getPendingOutboxItems(dbOpts);
+          if (!items || items.length === 0) {
+            break;
+          }
+          if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+            break;
           }
 
-          this.activeMessageLocks.add(item.messageId);
+          // Filter items that are not currently locked or failing persistence in this pass
+          const actionableItems = items.filter(
+            item => !this.activeMessageLocks.has(item.messageId) && !failedPersistIds.has(item.messageId)
+          );
+          if (actionableItems.length === 0) {
+            break;
+          }
 
-          try {
-            // Reconcile items already accepted by the server whose local SQLite update previously failed
-            const pendingReconcile = this.reconcilePendingMap.get(item.messageId);
-            if (pendingReconcile) {
-              const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'SERVER_ACCEPTED');
-              if (persisted) {
-                this.reconcilePendingMap.delete(item.messageId);
-                if (activeStore) {
+          const socket = socketClient.getSocket();
+          const isConnected = socketClient.isConnected() && socket && socket.connected;
+
+          for (const item of actionableItems) {
+            if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+              shouldPauseLoop = true;
+              break;
+            }
+            if (this.activeMessageLocks.has(item.messageId)) {
+              continue; // Concurrency protection against duplicate parallel worker execution
+            }
+
+            this.activeMessageLocks.add(item.messageId);
+
+            try {
+              // Reconcile items already accepted by the server whose local SQLite update previously failed
+              const pendingReconcile = this.reconcilePendingMap.get(item.messageId);
+              if (pendingReconcile) {
+                const persisted = await this.safeUpdateOutboxItemStatus(item.messageId, 'SERVER_ACCEPTED', undefined, undefined, dbOpts);
+                if (persisted) {
+                  this.reconcilePendingMap.delete(item.messageId);
+                  if (typeof removeOutboxReconcileEntry === 'function') {
+                    await removeOutboxReconcileEntry(item.messageId, dbOpts).catch(() => {});
+                  }
+                if (activeStore && (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen))) {
                   activeStore.dispatch({
                     type: 'chat/messageStatusUpdated',
                     payload: {
@@ -296,7 +374,7 @@ export class OutboxService {
             const isMediaStage = item.stage === 'MEDIA_UPLOAD' || hasLocalMedia;
 
             if (isMediaStage) {
-              const stage1Success = await this.processStage1MediaUpload(item, activeStore, failedPersistIds);
+              const stage1Success = await this.processStage1MediaUpload(item, activeStore, failedPersistIds, dbOpts);
               if (!stage1Success) {
                 // Stage 1 failed or scheduled for retry, pause loop
                 shouldPauseLoop = true;
@@ -305,7 +383,7 @@ export class OutboxService {
             }
 
             // Re-read fresh outbox item payload after Stage 1 update
-            const freshItems = await getPendingOutboxItems();
+            const freshItems = await getPendingOutboxItems(dbOpts);
             const currentItem = freshItems.find(i => i.messageId === item.messageId) || item;
 
             let payloadData: any;
@@ -313,11 +391,11 @@ export class OutboxService {
               payloadData = typeof currentItem.payload === 'string' ? JSON.parse(currentItem.payload) : currentItem.payload;
             } catch (e) {
               console.error(`[OutboxService] Corrupted outbox payload for ${currentItem.messageId}. Marking FAILED.`);
-              const persisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'FAILED', 'Corrupted payload');
+              const persisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'FAILED', 'Corrupted payload', undefined, dbOpts);
               if (!persisted) {
                 failedPersistIds.add(currentItem.messageId);
               }
-              if (activeStore) {
+              if (activeStore && (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen))) {
                 activeStore.dispatch({
                   type: 'chat/messageStatusUpdated',
                   payload: { messageId: currentItem.messageId, chatId: currentItem.chatId, status: 'FAILED' }
@@ -328,11 +406,11 @@ export class OutboxService {
 
             if (!payloadData || typeof payloadData !== 'object') {
               console.error(`[OutboxService] Invalid outbox payload object for ${currentItem.messageId}. Marking FAILED.`);
-              const persisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'FAILED', 'Invalid payload');
+              const persisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'FAILED', 'Invalid payload', undefined, dbOpts);
               if (!persisted) {
                 failedPersistIds.add(currentItem.messageId);
               }
-              if (activeStore) {
+              if (activeStore && (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen))) {
                 activeStore.dispatch({
                   type: 'chat/messageStatusUpdated',
                   payload: { messageId: currentItem.messageId, chatId: currentItem.chatId, status: 'FAILED' }
@@ -350,7 +428,7 @@ export class OutboxService {
             // Stage 2: Socket.IO Message Delivery
             if (!isConnected) {
               console.log('[OutboxService] Socket disconnected. Attempting HTTP direct fallback for outbox item...');
-              const httpSuccess = await this.attemptHttpFallback(currentItem, payloadData, activeStore, failedPersistIds);
+              const httpSuccess = await this.attemptHttpFallback(currentItem, payloadData, activeStore, failedPersistIds, dbOpts);
               if (!httpSuccess) {
                 console.log('[OutboxService] HTTP fallback unavailable. Pausing Stage 2 outbox processing until reconnect.');
                 shouldPauseLoop = true;
@@ -360,11 +438,11 @@ export class OutboxService {
             }
 
             // Transition to SENDING state
-            const sendingPersisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'SENDING');
+            const sendingPersisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'SENDING', undefined, undefined, dbOpts);
             if (!sendingPersisted) {
               failedPersistIds.add(currentItem.messageId);
             }
-            if (activeStore) {
+            if (activeStore && (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen))) {
               activeStore.dispatch({
                 type: 'chat/messageStatusUpdated',
                 payload: { messageId: currentItem.messageId, clientMessageId, chatId: currentItem.chatId, status: 'SENDING' }
@@ -388,6 +466,11 @@ export class OutboxService {
                   callbackFired = true;
                   clearTimeout(timer);
 
+                  if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+                    resolve({ kind: 'TRANSIENT_FAILURE' });
+                    return;
+                  }
+
                   let serverAccepted = false;
                   try {
                     if (response && response.success) {
@@ -396,17 +479,32 @@ export class OutboxService {
                         response.messageId || response.data?.message?._id || response._id;
                       const persisted = await this.safeUpdateOutboxItemStatus(
                         currentItem.messageId,
-                        'SERVER_ACCEPTED'
+                        'SERVER_ACCEPTED',
+                        undefined,
+                        undefined,
+                        dbOpts
                       );
                       if (!persisted) {
-                        this.reconcilePendingMap.set(currentItem.messageId, {
-                          serverMessageId,
-                          clientMessageId,
-                          chatId: currentItem.chatId
-                        });
+                        if (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen)) {
+                          const entry = {
+                            serverMessageId,
+                            clientMessageId,
+                            chatId: currentItem.chatId
+                          };
+                          this.reconcilePendingMap.set(currentItem.messageId, entry);
+                          if (typeof saveOutboxReconcileEntry === 'function') {
+                            await saveOutboxReconcileEntry({ messageId: currentItem.messageId, ...entry }, dbOpts).catch((err) => {
+                              console.warn('[OutboxService] Failed to persist outbox_reconcile entry (socket ACK):', err?.message || err);
+                            });
+                          }
+                        }
                         failedPersistIds.add(currentItem.messageId);
+                      } else if (typeof removeOutboxReconcileEntry === 'function') {
+                        await removeOutboxReconcileEntry(currentItem.messageId, dbOpts).catch((err) => {
+                          console.warn('[OutboxService] Failed to remove outbox_reconcile entry (socket ACK):', err?.message || err);
+                        });
                       }
-                      if (activeStore) {
+                      if (activeStore && (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen))) {
                         activeStore.dispatch({
                           type: 'chat/messageStatusUpdated',
                           payload: {
@@ -427,12 +525,14 @@ export class OutboxService {
                       const persisted = await this.safeUpdateOutboxItemStatus(
                         currentItem.messageId,
                         'FAILED',
-                        errorMsg
+                        errorMsg,
+                        undefined,
+                        dbOpts
                       );
                       if (!persisted) {
                         failedPersistIds.add(currentItem.messageId);
                       }
-                      if (activeStore) {
+                      if (activeStore && (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen))) {
                         activeStore.dispatch({
                           type: 'chat/messageStatusUpdated',
                           payload: {
@@ -453,12 +553,13 @@ export class OutboxService {
                       currentItem.messageId,
                       'LOCAL_PENDING',
                       errorMsg,
-                      nextAttempt
+                      nextAttempt,
+                      dbOpts
                     );
                     if (!persisted) {
                       failedPersistIds.add(currentItem.messageId);
                     }
-                    if (activeStore) {
+                    if (activeStore && (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen))) {
                       activeStore.dispatch({
                         type: 'chat/messageStatusUpdated',
                         payload: {
@@ -494,18 +595,21 @@ export class OutboxService {
                 currentItem,
                 payloadData,
                 activeStore,
-                failedPersistIds
+                failedPersistIds,
+                dbOpts
               );
               if (!httpSuccess) {
                 const persisted = await this.safeUpdateOutboxItemStatus(
                   currentItem.messageId,
                   'FAILED',
-                  'Message delivery timed out'
+                  'Message delivery timed out',
+                  undefined,
+                  dbOpts
                 );
                 if (!persisted) {
                   failedPersistIds.add(currentItem.messageId);
                 }
-                if (activeStore) {
+                if (activeStore && (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen))) {
                   activeStore.dispatch({
                     type: 'chat/messageStatusUpdated',
                     payload: {
@@ -526,10 +630,19 @@ export class OutboxService {
           }
         }
       }
-    } catch (err) {
-      console.error('[OutboxService] Unexpected exception during outbox processing:', err);
-    } finally {
-      this.isProcessing = false;
+      } catch (err) {
+        console.error('[OutboxService] Unexpected exception during outbox processing:', err);
+      } finally {
+        if (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen)) {
+          this.isProcessing = false;
+        }
+      }
+    };
+
+    if (capturedAccountId) {
+      await registerWorker('outbox:processOutbox', capturedGen, runLoop);
+    } else {
+      await runLoop();
     }
   }
 
@@ -540,7 +653,8 @@ export class OutboxService {
     currentItem: LocalOutboxItem,
     payloadData: any,
     activeStore?: Store,
-    failedPersistIds?: Set<string>
+    failedPersistIds?: Set<string>,
+    dbOpts?: DbOperationOptions
   ): Promise<boolean> {
     try {
       if (!payloadData || typeof payloadData !== 'object') {
@@ -555,16 +669,29 @@ export class OutboxService {
       const serverMsg = res?.data?.data?.message || res?.data?.message;
       const serverMessageId = serverMsg?._id || res?.data?.messageId;
       if (res?.data?.success && serverMessageId) {
-        const persisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'SERVER_ACCEPTED');
+        if (dbOpts?.expectedAccountId && dbOpts.expectedSessionGeneration !== undefined && !isSessionCurrent(dbOpts.expectedAccountId, dbOpts.expectedSessionGeneration)) {
+          return false;
+        }
+        const persisted = await this.safeUpdateOutboxItemStatus(currentItem.messageId, 'SERVER_ACCEPTED', undefined, undefined, dbOpts);
         if (!persisted) {
-          this.reconcilePendingMap.set(currentItem.messageId, {
+          const entry = {
             serverMessageId,
             clientMessageId,
             chatId: currentItem.chatId
-          });
+          };
+          this.reconcilePendingMap.set(currentItem.messageId, entry);
+          if (typeof saveOutboxReconcileEntry === 'function') {
+            await saveOutboxReconcileEntry({ messageId: currentItem.messageId, ...entry }, dbOpts).catch((err) => {
+              console.warn('[OutboxService] Failed to persist outbox_reconcile entry (HTTP fallback):', err?.message || err);
+            });
+          }
           failedPersistIds?.add(currentItem.messageId);
+        } else if (typeof removeOutboxReconcileEntry === 'function') {
+          await removeOutboxReconcileEntry(currentItem.messageId, dbOpts).catch((err) => {
+            console.warn('[OutboxService] Failed to remove outbox_reconcile entry (HTTP fallback):', err?.message || err);
+          });
         }
-        if (activeStore) {
+        if (activeStore && (!dbOpts?.expectedAccountId || (dbOpts.expectedSessionGeneration !== undefined && isSessionCurrent(dbOpts.expectedAccountId, dbOpts.expectedSessionGeneration)))) {
           activeStore.dispatch({
             type: 'chat/messageStatusUpdated',
             payload: {
@@ -591,11 +718,16 @@ export class OutboxService {
    */
   public async retryMessage(messageId: string, store?: Store): Promise<void> {
     const activeStore = store || this.reduxStore;
+    const { accountId, generation } = getSessionContext();
+    const dbOpts = accountId
+      ? { expectedAccountId: accountId, expectedSessionGeneration: generation }
+      : undefined;
     const pendingReconcile = this.reconcilePendingMap.get(messageId);
     if (pendingReconcile) {
-      const persisted = await this.safeUpdateOutboxItemStatus(messageId, 'SERVER_ACCEPTED');
+      const persisted = await this.safeUpdateOutboxItemStatus(messageId, 'SERVER_ACCEPTED', undefined, undefined, dbOpts);
       if (persisted) {
         this.reconcilePendingMap.delete(messageId);
+        await removeOutboxReconcileEntry(messageId, dbOpts).catch(() => {});
       }
       if (activeStore) {
         activeStore.dispatch({
@@ -612,7 +744,7 @@ export class OutboxService {
       return;
     }
 
-    await this.safeUpdateOutboxItemStatus(messageId, 'LOCAL_PENDING', null, Date.now());
+    await this.safeUpdateOutboxItemStatus(messageId, 'LOCAL_PENDING', null, Date.now(), dbOpts);
     if (activeStore) {
       activeStore.dispatch({
         type: 'chat/messageStatusUpdated',
@@ -626,10 +758,14 @@ export class OutboxService {
     await this.processOutbox(activeStore);
   }
 
-  public resetStateForTesting(): void {
+  public resetForAccountSwitch(): void {
     this.isProcessing = false;
     this.activeMessageLocks.clear();
     this.reconcilePendingMap.clear();
+  }
+
+  public resetStateForTesting(): void {
+    this.resetForAccountSwitch();
     this.uploadHandlerOverride = undefined;
   }
 }

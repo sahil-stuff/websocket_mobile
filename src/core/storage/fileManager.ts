@@ -1,4 +1,5 @@
 import * as FileSystem from 'expo-file-system';
+import { getAccountStorageHash } from '../auth/sessionLifecycle';
 
 const BASE_DIR = `${FileSystem.documentDirectory}AppStorage/`;
 const MEDIA_DIR = `${BASE_DIR}media/`;
@@ -6,6 +7,25 @@ const MEDIA_CACHE_DIR = `${BASE_DIR}media-cache/`;
 const POSTS_CACHE_DIR = `${BASE_DIR}posts/`;
 
 export { BASE_DIR, MEDIA_DIR, MEDIA_CACHE_DIR, POSTS_CACHE_DIR };
+
+export function getAccountMediaCacheDir(accountId: string): string {
+  const hash = getAccountStorageHash(accountId);
+  return `${MEDIA_CACHE_DIR}${hash}/`;
+}
+
+export async function ensureAccountMediaCacheDir(accountId: string): Promise<string> {
+  const dir = getAccountMediaCacheDir(accountId);
+  const info = await FileSystem.getInfoAsync(dir);
+  if (!info.exists) {
+    await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+  }
+  return dir;
+}
+
+export async function deleteAccountMediaCacheDir(accountId: string): Promise<void> {
+  const dir = getAccountMediaCacheDir(accountId);
+  await FileSystem.deleteAsync(dir, { idempotent: true });
+}
 
 /**
  * Initializes the local file system directory hierarchy.

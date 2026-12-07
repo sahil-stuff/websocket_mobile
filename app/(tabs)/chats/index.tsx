@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity, TextInput,
-  ActivityIndicator, StyleSheet, Platform, StatusBar, Image
+  ActivityIndicator, StyleSheet, Platform, StatusBar, Image, ScrollView
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
@@ -18,6 +18,7 @@ import { useTheme } from '../../../src/hooks/useTheme';
 import { useToast } from '../../../src/context/ToastContext';
 import { useAlert } from '../../../src/context/AlertContext';
 import { ModalWrapper } from '../../../src/components/ui/ModalWrapper';
+import { ChatSkeleton } from '../../../src/components/ui/ChatSkeleton';
 
 const FILTERS = ['All Messages', 'Unread', 'Groups', 'Direct'];
 
@@ -58,18 +59,50 @@ export default function ChatListScreen() {
   useFocusEffect(
     React.useCallback(() => {
       dispatch(fetchConversations());
+      dispatch(fetchGroups());
+      fetchFriendsList();
       axiosClient.get(ENDPOINTS.AUTH.ME).then(res => {
         const u = res.data?.data?.user || res.data?.user;
         if (u) {
           dispatch(updateUser(u));
         }
       }).catch(() => {});
-    }, [dispatch])
+      if (currentUser?.handle) {
+        axiosClient.get(ENDPOINTS.USERS.PROFILE(currentUser.handle)).then(res => {
+          const u = res.data?.data?.user || res.data?.user;
+          if (u) {
+            dispatch(updateUser(u));
+          }
+        }).catch(() => {});
+      }
+    }, [dispatch, currentUser?.handle])
   );
+
+  const fetchFriendsList = async () => {
+    try {
+      setFriendsLoading(true);
+      const res = await axiosClient.get(ENDPOINTS.FRIENDS.ALL);
+      const payload = res.data?.friends || res.data?.data?.friends || res.data?.data || res.data || [];
+      setFriends(Array.isArray(payload) ? payload : []);
+    } catch {
+      // Non-fatal fallback
+    } finally {
+      setFriendsLoading(false);
+    }
+  };
 
   useEffect(() => {
     dispatch(fetchConversations());
     dispatch(fetchGroups());
+    fetchFriendsList();
+    if (currentUser?.handle) {
+      axiosClient.get(ENDPOINTS.USERS.PROFILE(currentUser.handle)).then(res => {
+        const u = res.data?.data?.user || res.data?.user;
+        if (u) {
+          dispatch(updateUser(u));
+        }
+      }).catch(() => {});
+    }
 
     const socket = socketClient.getSocket();
     if (!socket) return;
@@ -162,7 +195,8 @@ export default function ChatListScreen() {
 
     if (!found) return {};
     if (typeof found === 'string') {
-      return { _id: found };
+      const matched = friends.find((f: any) => (f._id || f.id) === found);
+      return matched || { _id: found };
     }
     return found;
   };
@@ -188,7 +222,7 @@ export default function ChatListScreen() {
     ? uniqueGroupItems.filter((g: any) => (g.name || '').toLowerCase().includes(searchQuery.toLowerCase()))
     : (conversations || []).filter((c: any) => {
         const otherUser = getOtherUser(c.participants);
-        const name = (c.name || otherUser.name || '').toLowerCase();
+        const name = (c.name || otherUser.name || otherUser.displayName || otherUser.username || '').toLowerCase();
         const matchSearch = name.includes(searchQuery.toLowerCase());
         const isGroup = c.isGroup === true || c.type === 'group' || c.type === 'community' || Boolean(c.name && c.name.trim()) || (Array.isArray(c.participants) && c.participants.length > 2);
         return matchSearch && !isGroup;
@@ -220,7 +254,11 @@ export default function ChatListScreen() {
         <View style={s.headerUserSection}>
           <View style={s.headerAvatarWrap}>
             {currentUser?.avatar ? (
-              <Image source={{ uri: getFullAvatarUrl(currentUser.avatar) }} style={s.headerAvatar} />
+              <Image 
+                source={{ uri: getFullAvatarUrl(currentUser.avatar) }} 
+                style={s.headerAvatar} 
+                resizeMode="cover"
+              />
             ) : (
               <View style={[s.headerAvatar, { backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }]}>
                 <Text style={{ color: '#fff', fontWeight: 'bold' }}>{getInitials(currentUser?.name)}</Text>
@@ -230,7 +268,7 @@ export default function ChatListScreen() {
           </View>
           <Text style={[s.headerUserName, { color: colors.textPrimary }]}>{currentUser?.name || 'User'}</Text>
         </View>
-        <TouchableOpacity style={[s.headerIconBtn, { backgroundColor: colors.iconBg }]} onPress={() => router.push('/(tabs)/index' as any)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+        <TouchableOpacity style={[s.headerIconBtn, { backgroundColor: colors.iconBg }]} onPress={() => router.push('/(tabs)' as any)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
           <Feather name="home" size={24} color={colors.iconColor} />
         </TouchableOpacity>
         <TouchableOpacity style={[s.headerIconBtn, { backgroundColor: colors.iconBg }]} onPress={openNewChat} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
@@ -257,9 +295,17 @@ export default function ChatListScreen() {
                 onPress={() => startChat(item)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
               >
-                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
-                  <Text style={{ color: '#fff', fontWeight: 'bold' }}>{(item.name || item.username || 'U').substring(0, 2).toUpperCase()}</Text>
-                </View>
+                {item.avatar ? (
+                  <Image 
+                    source={{ uri: getFullAvatarUrl(item.avatar) }} 
+                    style={{ width: 44, height: 44, borderRadius: 22, overflow: 'hidden' }} 
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
+                    <Text style={{ color: '#fff', fontWeight: 'bold' }}>{(item.name || item.username || 'U').substring(0, 2).toUpperCase()}</Text>
+                  </View>
+                )}
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.textPrimary, fontWeight: 'bold' }}>{item.name || item.username}</Text>
                   <Text style={{ color: colors.textSecondary, fontSize: 12 }}>@{item.handle || item.username}</Text>
@@ -355,7 +401,7 @@ export default function ChatListScreen() {
         </ModalWrapper>
 
         {/* States */}
-        {isLoading && <ActivityIndicator size="large" color="#3b82f6" style={{ marginTop: 40 }} />}
+        {isLoading && <ChatSkeleton />}
         {error && <Text style={s.errorText}>{error}</Text>}
         {!isLoading && !error && filtered.length === 0 && (
           <View style={s.emptyState}>
@@ -371,8 +417,65 @@ export default function ChatListScreen() {
             data={filtered}
             keyExtractor={(item) => item._id}
             refreshing={isLoading}
-            onRefresh={() => dispatch(fetchConversations())}
+            onRefresh={() => {
+              dispatch(fetchConversations());
+              fetchFriendsList();
+            }}
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
             contentContainerStyle={{ paddingBottom: 20 }}
+            ListHeaderComponent={
+              activeTab === 'direct' && friends.length > 0 ? (
+                <View style={{ marginBottom: 16 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      Start Chat with Friends
+                    </Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>{friends.length} friends</Text>
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingVertical: 4 }}>
+                    {friends.map((friend, idx) => {
+                      const fId = friend._id || friend.id;
+                      const fName = friend.name || friend.displayName || friend.username || (friend.handle ? `@${friend.handle.replace(/^@+/, '')}` : 'User');
+                      const fAvatar = friend.avatar?.url || friend.avatar;
+                      const online = isOnline(fId);
+                      return (
+                        <TouchableOpacity
+                          key={`suggested-friend-${fId}-${idx}`}
+                          onPress={() => startChat(friend)}
+                          activeOpacity={0.7}
+                          style={{ alignItems: 'center', width: 68 }}
+                        >
+                          <View style={{ position: 'relative' }}>
+                            {fAvatar ? (
+                              <Image 
+                                source={{ uri: getFullAvatarUrl(fAvatar) }} 
+                                style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: colors.subCardBg, overflow: 'hidden' }} 
+                                resizeMode="cover"
+                              />
+                            ) : (
+                              <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center' }}>
+                                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16 }}>
+                                  {fName.substring(0, 2).toUpperCase()}
+                                </Text>
+                              </View>
+                            )}
+                            {online && (
+                              <View style={{ position: 'absolute', bottom: 1, right: 1, width: 12, height: 12, borderRadius: 6, backgroundColor: '#22c55e', borderWidth: 2, borderColor: colors.bg }} />
+                            )}
+                          </View>
+                          <Text numberOfLines={1} style={{ color: colors.textPrimary, fontSize: 12, marginTop: 6, textAlign: 'center', fontWeight: '500' }}>
+                            {fName.split(' ')[0]}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : null
+            }
             renderItem={({ item, index }) => {
               const name = getName(item);
               const otherUser = getOtherUser(item.participants);
@@ -406,7 +509,11 @@ export default function ChatListScreen() {
                          <MaterialIcons name="group" size={24} color="#d946ef" />
                        </View>
                     ) : otherUser?.avatar ? (
-                      <Image source={{ uri: getFullAvatarUrl(otherUser.avatar) }} style={s.convAvatarImage} />
+                      <Image 
+                        source={{ uri: getFullAvatarUrl(otherUser.avatar) }} 
+                        style={s.convAvatarImage} 
+                        resizeMode="cover"
+                      />
                     ) : (
                       <View style={[s.convAvatar, { backgroundColor: c1 }]}>
                         <Text style={s.convAvatarText}>{getInitials(name)}</Text>
@@ -488,7 +595,7 @@ const s = StyleSheet.create({
   },
   headerUserSection: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerAvatarWrap: { position: 'relative' },
-  headerAvatar: { width: 44, height: 44, borderRadius: 22 },
+  headerAvatar: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden' },
   headerOnlineDot: {
     position: 'absolute', bottom: 0, right: 0, width: 12, height: 12,
     borderRadius: 6, backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#161c2d',
@@ -515,7 +622,7 @@ const s = StyleSheet.create({
     paddingVertical: 12, gap: 16,
   },
   convAvatarWrap: { position: 'relative' },
-  convAvatarImage: { width: 56, height: 56, borderRadius: 28 },
+  convAvatarImage: { width: 56, height: 56, borderRadius: 28, overflow: 'hidden' },
   convAvatar: {
     width: 56, height: 56, borderRadius: 28,
     alignItems: 'center', justifyContent: 'center',
@@ -544,3 +651,4 @@ const s = StyleSheet.create({
   emptyTitle: { color: '#475569', fontSize: 15, fontWeight: 'bold' },
   emptySubtitle: { color: '#334155', fontSize: 12 },
 });
+

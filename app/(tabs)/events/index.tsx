@@ -94,7 +94,9 @@ export default function EventsHubScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[s.eventTitle, { color: colors.textPrimary }]}>{featured.title}</Text>
-                <Text style={[s.eventSub, { color: colors.textSecondary }]}>{featured.location?.address || 'Downtown'} • {new Date(featured.date || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
+                <Text style={[s.eventSub, { color: colors.textSecondary }]}>
+                  {typeof featured.location?.address === 'string' ? featured.location.address : featured.location?.address?.formatted || 'Downtown'} • {new Date(featured.date || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                </Text>
               </View>
             </View>
           </TouchableOpacity>

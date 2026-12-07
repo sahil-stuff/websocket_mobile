@@ -37,13 +37,7 @@ try {
   console.warn('[MeetingRoom] react-native-webrtc not available');
 }
 
-const ICE_SERVERS = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-  ],
-};
+import { ICE_SERVERS } from '../../../src/utils/webrtcHelper';
 
 interface MeetingParticipant {
   userId: string;
@@ -304,6 +298,7 @@ export default function MeetingRoomScreen() {
 
   // WebRTC Peer Connections map & Local stream ref
   const pcs = useRef<Record<string, any>>({});
+  const iceCandidateQueues = useRef<Record<string, any[]>>({});
   const localStreamRef = useRef<any>(null);
   const joinedRef = useRef<boolean>(false);
 
@@ -318,6 +313,9 @@ export default function MeetingRoomScreen() {
   // ─── Configure Audio Mode ───────────────────────────────────────────────────
   const configureAudioMode = async (speaker: boolean) => {
     try {
+      try {
+        await Audio.requestPermissionsAsync();
+      } catch {}
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
@@ -334,12 +332,7 @@ export default function MeetingRoomScreen() {
   const createPeerConnection = (targetUserId: string, stream: any) => {
     if (!RTCPeerConnection) return null;
 
-    const pc = new RTCPeerConnection({
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-      ],
-    });
+    const pc = new RTCPeerConnection(ICE_SERVERS);
 
     pcs.current[targetUserId] = pc;
 
@@ -534,15 +527,32 @@ export default function MeetingRoomScreen() {
           let pc = pcs.current[senderId];
           if (!pc) pc = createPeerConnection(senderId, stream);
 
+          const drainCandidates = async (targetId: string, peerConn: any) => {
+            const queue = iceCandidateQueues.current[targetId] || [];
+            if (queue.length > 0) {
+              for (const cand of queue) {
+                try { await peerConn.addIceCandidate(new RTCIceCandidate(cand)); } catch (e) {}
+              }
+              iceCandidateQueues.current[targetId] = [];
+            }
+          };
+
           if (data.signal.type === 'offer') {
             await pc.setRemoteDescription(new RTCSessionDescription(data.signal));
+            await drainCandidates(senderId, pc);
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             socket.emit('webrtc:signal', { targetUserId: senderId, signal: answer, channelId: id });
           } else if (data.signal.type === 'answer') {
             await pc.setRemoteDescription(new RTCSessionDescription(data.signal));
+            await drainCandidates(senderId, pc);
           } else if (data.signal.type === 'candidate') {
-            try { await pc.addIceCandidate(new RTCIceCandidate(data.signal.candidate)); } catch (e) {}
+            if (!pc.remoteDescription) {
+              if (!iceCandidateQueues.current[senderId]) iceCandidateQueues.current[senderId] = [];
+              iceCandidateQueues.current[senderId].push(data.signal.candidate);
+            } else {
+              try { await pc.addIceCandidate(new RTCIceCandidate(data.signal.candidate)); } catch (e) {}
+            }
           }
         });
 

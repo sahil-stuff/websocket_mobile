@@ -5,6 +5,10 @@ import { theme } from '../../src/theme/tokens';
 import { authApi } from '../../src/services/api';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useToast } from '../../src/context/ToastContext';
+import { axiosClient } from '../../src/core/api/axiosClient';
+import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { OTPVerificationModal } from '../../src/components/auth/OTPVerificationModal';
+import { GoogleAuthButton } from '../../src/components/auth/GoogleAuthButton';
 
 const GENDER_OPTIONS = ['Male', 'Female', 'Other'];
 const Q1_OPTIONS = ['Childhood nickname', "Mother's maiden name", "First pet's name", 'City of birth'];
@@ -61,6 +65,30 @@ export default function RegisterScreen() {
 
   const [loading, setLoading] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
+  const [showOtpModal, setShowOtpModal] = useState(false);
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+
+  const handleSendEmailOtp = async () => {
+    const email = form.email.trim();
+    if (!email || !email.includes('@')) {
+      showError('Please enter a valid email address first.');
+      return;
+    }
+    setSendingOtp(true);
+    try {
+      const res = await axiosClient.post(ENDPOINTS.AUTH.SEND_OTP, {
+        target: email,
+        type: 'email'
+      });
+      setShowOtpModal(true);
+      showSuccess(res.data?.message || 'Verification code sent to your email!');
+    } catch (err: any) {
+      showError(err.response?.data?.message || 'Failed to send OTP code.');
+    } finally {
+      setSendingOtp(false);
+    }
+  };
 
   // Dropdown states
   const [showGender, setShowGender] = useState(false);
@@ -125,9 +153,9 @@ export default function RegisterScreen() {
       if (refreshToken) await setSecureItem('refreshToken', refreshToken);
       
       // Set credentials in Redux
-      const { setCredentials } = await import('../../src/features/auth/authSlice');
+      const { activateAccountSession } = await import('../../src/core/auth/sessionLifecycle');
       const store = (await import('../../src/store')).store;
-      store.dispatch(setCredentials({ user, token }));
+      await activateAccountSession(user, token, store.dispatch);
       
       // Connect socket & register event bus
       const { socketClient } = await import('../../src/core/socket/socketClient');
@@ -264,8 +292,30 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.fieldContainer}>
-            <Text style={styles.label}>EMAIL ADDRESS</Text>
-            <TextInput value={form.email} onChangeText={v => updateForm('email', v)} placeholder="name@domain.com" keyboardType="email-address" autoCapitalize="none" placeholderTextColor="#64748b" style={styles.glassInput} />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={styles.label}>EMAIL ADDRESS</Text>
+              {isEmailVerified ? (
+                <Text style={{ color: '#10b981', fontSize: 12, fontWeight: 'bold' }}>✓ Verified</Text>
+              ) : (
+                <TouchableOpacity onPress={handleSendEmailOtp} disabled={sendingOtp}>
+                  <Text style={{ color: '#38bdf8', fontSize: 12, fontWeight: '600' }}>
+                    {sendingOtp ? 'Sending...' : '✉️ Verify Email with OTP'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <TextInput
+              value={form.email}
+              onChangeText={v => {
+                updateForm('email', v);
+                setIsEmailVerified(false);
+              }}
+              placeholder="name@domain.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              placeholderTextColor="#64748b"
+              style={styles.glassInput}
+            />
           </View>
 
           <View style={styles.fieldContainer}>
@@ -316,6 +366,16 @@ export default function RegisterScreen() {
           <TouchableOpacity onPress={handleRegister} style={styles.primaryButton} disabled={loading}>
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Register</Text>}
           </TouchableOpacity>
+
+          {/* Divider */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 6 }}>
+            <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />
+            <Text style={{ color: '#64748b', fontSize: 11, marginHorizontal: 12, fontWeight: '600' }}>OR</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.1)' }} />
+          </View>
+
+          {/* Google Sign Up CTA */}
+          <GoogleAuthButton mode="signup" />
         </View>
 
         <View style={styles.footer}>
@@ -325,6 +385,19 @@ export default function RegisterScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* OTP Verification Modal */}
+      <OTPVerificationModal
+        visible={showOtpModal}
+        onClose={() => setShowOtpModal(false)}
+        target={form.email.trim()}
+        type="email"
+        mode="verify"
+        onSuccess={() => {
+          setIsEmailVerified(true);
+          showSuccess('Email verified successfully!');
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }

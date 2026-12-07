@@ -52,14 +52,49 @@ const isIdempotentForFailover = (config?: InternalAxiosRequestConfig & { _allowF
   return Boolean(headers && (headers['Idempotency-Key'] || headers['idempotency-key'] || headers['x-idempotency-key']));
 };
 
+const teardownAccountSession = async () => {
+  try {
+    const { invalidateAndAwaitWorkers } = require('../auth/sessionLifecycle');
+    const drainResult = await invalidateAndAwaitWorkers(3000);
+    if (!drainResult.settled) {
+      console.warn('[SessionTeardown] Active workers did not settle within timeout:', drainResult.pendingWorkers);
+    }
+  } catch (err) {
+    console.warn('[SessionTeardown] Worker invalidation warning:', err);
+  }
+
+  try {
+    const { outboxService } = require('../../services/outboxService');
+    outboxService.resetForAccountSwitch();
+  } catch {}
+
+  try {
+    const { chatMigrationCoordinator } = require('../../services/chatMigrationCoordinator');
+    chatMigrationCoordinator.resetForAccountSwitch();
+  } catch {}
+
+  try {
+    const { mediaCacheService } = require('../../services/mediaCacheService');
+    mediaCacheService.resetForAccountSwitch();
+  } catch {}
+
+  try {
+    const { closeDatabase } = require('../storage/database');
+    await closeDatabase();
+  } catch (err) {
+    console.warn('[SessionTeardown] Database close warning:', err);
+  }
+};
+
 const clearSessionOnRefreshFailure = async () => {
-  await removeSecureItem('accessToken');
-  await removeSecureItem('refreshToken');
   delete axiosClient.defaults.headers.common.Authorization;
   try {
     const { socketClient } = require('../socket/socketClient');
     socketClient.disconnect();
   } catch {}
+  await teardownAccountSession();
+  await removeSecureItem('accessToken');
+  await removeSecureItem('refreshToken');
   try {
     const { store } = require('../../store');
     store.dispatch({ type: 'auth/tokenExpired' });
@@ -83,10 +118,11 @@ export const invalidateAuthSession = () => {
 
 /**
  * Coordinated logout cleanup: invalidates in-flight refreshes, disconnects
- * socket, and removes both access and refresh tokens from SecureStore.
+ * socket, drains workers, closes account SQLite DB, and removes tokens from SecureStore.
  */
 export const performCoordinatedLogout = async (dispatchLogout?: () => void) => {
   invalidateAuthSession();
+  await teardownAccountSession();
   await removeSecureItem('accessToken');
   await removeSecureItem('refreshToken');
   if (dispatchLogout) {
@@ -142,7 +178,12 @@ axiosClient.interceptors.response.use(
 
       try {
         const refreshToken = await getSecureItem('refreshToken');
-        if (!refreshToken || requestGen !== sessionGeneration) {
+        if (requestGen !== sessionGeneration) {
+          const staleErr = new Error('Authentication session invalidated during refresh');
+          processQueue(staleErr, null);
+          return Promise.reject(error);
+        }
+        if (!refreshToken) {
           const missingErr = new Error('No refresh token available');
           processQueue(missingErr, null);
           await clearSessionOnRefreshFailure();

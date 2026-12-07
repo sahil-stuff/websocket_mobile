@@ -1,0 +1,827 @@
+{"level":"error","message":"Cloudinary upload error for owner 6ad07833691d3d0a5b639375: Simulated Cloudinary API Timeout / Network Error","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"Cloudinary destroy for chat_media/med_616f062f-456a-473b-a132-b3a3a37e1273 result: {\"result\":\"ok\"}","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"Cloudinary destroy for chat_media/med_616f062f-456a-473b-a132-b3a3a37e1273 result: {\"result\":\"not found\"}","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"error","message":"Cloudinary deletion error for key chat_media/med_616f062f-456a-473b-a132-b3a3a37e1273: Cloudinary Deletion API Unavailable","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"Starting Media GC run. DryRun: false, Grace cutoff: 2026-10-13T06:52:35.556Z","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"Cloudinary destroy for chat_media/med_expired_123 result: {\"result\":\"ok\"}","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_016274a2-56a2-4afe-8f20-490334a50f21.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0389443e-be51-4c4e-b682-0b0335b2218a.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_046339c5-7b26-44b5-bc62-6d9846f4c673.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_04fd75fd-25be-4f01-828c-d9b029ed248b.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_06dfcd1d-6d1c-424c-a22e-9a4bb9e96c0d.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_09d47f42-9e1f-42ce-a327-0ebffa0baf74.png (46 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0b37d644-890a-4f0f-bb7c-b9eb7c07ea2e.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0d06721f-80fd-49bd-9882-1f0ea33b2210.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0dfbbe40-423e-42ae-b82d-788aa829a61a.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_115ae1fb-1371-4986-8c6a-c9a2c81b0be3.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_11a41416-8d32-4240-b529-0561954b0781.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_11f7ba18-24b6-43ac-8724-a6ede70e396f.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_13bb6af4-bda9-496e-b157-60791b64096f.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_14bdd8d9-6155-44d8-be86-8651149bfdd7.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1625f7d5-38f4-458a-9216-f7bcdc94bd27.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_16fb1ee5-8f6b-4436-a123-c06af0707021.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1a41a054-7ba4-4a51-9e40-7beab05e37b8.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1aa02922-dba7-4b3a-b1a1-7fbfdc5766ca.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1c061e66-9a7e-4705-a415-7280997d6884.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1f40d862-9438-42f1-b3a9-883ec128d4b9.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_20fe5bbf-5558-49d2-92d0-a73f16afbf8a.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_23fd9c45-6894-4314-b809-634864d20445.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_268d87a7-ed35-43ef-b710-ddd0aacfdb88.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_27454217-0728-4c31-9722-7f4df928de5a.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_27e9713d-13b3-4703-a12e-2d2a1299491d.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2ccc4398-da9c-4334-b8e1-0cae19221f4e.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2cf84fe7-fa43-4644-9ab4-db87bd2469b6.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2f9859b3-be55-4017-a194-04b56cec7b5d.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_32bd884a-0b40-4d76-a3ea-82b101d8e9c5.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3725d305-6208-4130-a074-e1dbf9b6af15.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3c963ad9-b755-4deb-9257-b7874588e5df.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3d0b9949-25b1-45ee-962c-5bc25ff6d39e.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3d9d3616-1b15-43a7-98f3-c92306b3ebbd.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3eedf10c-a8bc-4e9c-a57a-e17edb40f349.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_46b4a2ce-4f56-4c4c-bb8b-024e49a47649.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4c3f57a9-e386-4153-a081-e7004213f93c.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4c8c0e43-48c4-48ec-8336-ae481ec43467.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4f0ea5d3-8169-483d-88a4-0a943b60b8e5.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_525930fc-e44c-4047-bff5-016e8da7d433.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_56bdd233-9264-4ac5-bb0b-dfc46c440ebc.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59854101-46d7-4238-9547-88a72ee7eb58.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59c30aa7-ee04-4dc2-b577-09fd008f2c49.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59d9f782-2e33-4734-aa0a-9667fe4a0808.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5b52ce8f-29a3-4778-b9cc-06db212f265b.png (46 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5b80c6fa-fc6d-46e7-be7e-ca308fcbcf31.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5dfb25c3-7b0a-40a7-8534-45db19b0268e.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6037311a-a0be-4d20-9127-dd18d83ad759.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_663c289e-62aa-4f53-89ff-b979b6d437ec.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_674ac4b4-e9bb-4016-a953-f14625259507.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_68e4bf83-3250-4e32-b65a-f45c7b5af21e.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_69ed88dd-ab48-4440-9309-94db5e2eaa54.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6af5ce74-457d-4390-9300-fbc16407994b.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6b9af16b-9343-4030-9d6b-4509b6909268.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6d5c5bfe-bb82-4145-ac2a-b392e48c045d.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6f4e35b4-563b-45c4-ba37-e4433b0564fb.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_71213943-9da5-491f-9fdf-e2e6fefca68e.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_72ff07a9-72c2-47ee-bc85-e6e9521cc65a.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_749eff93-5800-4aa6-b36d-817c03734c2f.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_76096b79-1de4-46bf-b8cd-4f2f5965558c.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7b7f1c43-2b4a-47ac-b5fa-15310dc23092.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7b881673-fed1-4fea-b3ab-f9b9ea80deeb.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7d6de899-377c-478e-b2cd-018615abd0d3.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7e7a7595-46bc-4216-a19c-f29cb9ee1b23.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7ede58ac-3a0d-41c8-9eda-9801cd32a4e6.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_833aa571-416f-471a-8008-c78846de3a1a.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_84c97334-8074-43f8-832f-d71cda234896.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_863e631e-2e42-48b3-9f25-76abe04e942f.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8689ae3a-e5b1-4318-9be9-36821f9851c1.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_872b0f15-1d67-4e70-bb9c-5cc3e0abca44.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_876bb67c-618c-4657-8e61-ac6f13a29618.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8ae064a6-4d4f-4588-b62e-3d199b953463.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8fc8d280-634f-4bca-bf51-eebd859571cb.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_939ff859-ab5b-4f11-9ec6-4cb623cc38d2.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_93fd2082-d47a-457f-ab75-3fcc86439a24.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9845c463-2c09-4a41-a7d4-feb36de92364.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_998f7366-2b5b-452c-89ce-077ef89cf246.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9ab2e968-48c8-45f8-abc6-4b75e7cd0d37.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9d4ce4dd-28a3-4d40-a55d-675c947cfe03.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9ee3963f-6f0d-4a9f-ada9-21fdc8dddb15.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a169e51b-872d-4940-9253-b934ea6db74e.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a1a114a9-eaff-4dcf-85f8-8015c07d5dce.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a4f38bf7-a456-4052-8331-397325f84c2b.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a5a1473c-250f-46fa-98ce-e8e8064bf06c.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ad9d3dca-8ba9-47b5-ad80-2fe28a51f05e.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_af79d75b-d466-4a03-9ba6-795fadab3043.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_afc0df37-747d-419b-be10-7eb27d05d580.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b04f3da6-5d45-482e-9d10-b4eab9b5e982.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b19fe4fa-0d68-4bf0-b3d2-e177693bb005.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b32bc620-79d6-4fd8-af74-80a741d5bc3f.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b57c525e-6961-4f8b-9563-0331a99ecf0b.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b85cb043-a540-4fcb-9491-8c5dc3623a27.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b9a86982-111f-4e43-b180-1b9779e4de7d.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_bacde27f-8d5d-400b-b87e-dae19e64f897.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_bdb9eb3a-4ed2-4072-99b7-d25a2badd30a.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_be1a22de-a390-44ca-8c85-7bbb940fd93d.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c1a85fab-4359-4273-b946-86fdea6ce8fb.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c2373060-29d3-4d5d-b851-6785c76ef73b.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c350753e-fd6b-4ee1-baea-aa0850381aad.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c734d1f9-7b74-4751-9233-5be713437b1e.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c8d18326-e54c-4d10-a170-0d544915fba4.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ca50c2e7-36ad-4caf-9843-421fd9aea517.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_cf439de8-1442-4649-a595-3c07cb7ac771.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d3bb341c-1bfb-4dba-aa5f-0cae9bc180e3.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d4431d41-2976-48f4-81fb-61f48fa9636b.png (49 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d6181f47-047d-44fb-abda-366eaf31fc77.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d7d73b6c-27aa-4d3a-8362-de25023cc624.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_da3a0e6b-e7e1-45c1-8034-9bfb4a3e7b15.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_dabf2b60-e8cb-49f4-8f5d-12046a69b0d6.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_db540bb8-daed-4563-ace9-09a46859ad08.png (22 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ddda3f6d-6335-49db-a208-03c1b97dff60.png (46 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e0c47217-c6ca-4dca-b4d9-10088db2a4e3.png (41 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e29aba57-22d2-4a57-aa34-2554ea1d8d81.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e3505564-294c-470b-9191-0fe8b8ec816f.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e57fdc6c-87f9-4f23-bfd2-3ae226784493.png (46 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e5eb6998-f26c-4af2-b3cb-eae4be8b21d2.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e6ec59ec-19f1-462e-ac44-b850e257c247.png (54 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ec2313aa-c6f3-4bef-be00-7adabc8918be.png (22 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ecf7e04e-8ec8-4f36-bcc9-e71fe72ff7e4.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ef6f3087-1cc4-4711-a6f3-da4dfe6f71e2.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f69c4e5a-59c8-4e67-9142-581a455d2bdb.png (46 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f6a596ae-577b-4da2-995e-2cde6808394c.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f710c78b-8b58-4620-b9cc-9f5c7650874b.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f917175d-a77d-4502-90e1-f588916a1ff1.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fb4ef1fd-d5c8-4772-8d9d-bdcec1c89a02.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fbd94a55-24b2-4a8c-a911-2104a918db28.png (38 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fbe9afc6-05c0-4553-bfcd-0fc2613b58f1.png (44 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fd831b3d-c5b6-4393-854f-b603d103c5d9.png (47 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fe54522e-2e5c-44dd-aaa7-774493fc9ffb.png (45 bytes)","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"Finished Media GC run. Deleted: 1, Bytes Freed: 1024, Untracked Preserved: 128","timestamp":"2026-10-15 12:22:35:2235"}
+{"level":"info","message":"Duplicate key race detected for owner 6ad07833691d3d0a5b639375 and contentHash ae18922d1f84bbd0dc9f7a020f46f723dc31c60f53ab7d6e7e81075545340573","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"Starting Media GC run. DryRun: false, Grace cutoff: 2026-10-13T06:52:36.623Z","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_016274a2-56a2-4afe-8f20-490334a50f21.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0389443e-be51-4c4e-b682-0b0335b2218a.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_046339c5-7b26-44b5-bc62-6d9846f4c673.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_04fd75fd-25be-4f01-828c-d9b029ed248b.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_06dfcd1d-6d1c-424c-a22e-9a4bb9e96c0d.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_09d47f42-9e1f-42ce-a327-0ebffa0baf74.png (46 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0b37d644-890a-4f0f-bb7c-b9eb7c07ea2e.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0d06721f-80fd-49bd-9882-1f0ea33b2210.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0dfbbe40-423e-42ae-b82d-788aa829a61a.png (44 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_115ae1fb-1371-4986-8c6a-c9a2c81b0be3.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_11a41416-8d32-4240-b529-0561954b0781.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_11f7ba18-24b6-43ac-8724-a6ede70e396f.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_13bb6af4-bda9-496e-b157-60791b64096f.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_14bdd8d9-6155-44d8-be86-8651149bfdd7.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1625f7d5-38f4-458a-9216-f7bcdc94bd27.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_16fb1ee5-8f6b-4436-a123-c06af0707021.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1a41a054-7ba4-4a51-9e40-7beab05e37b8.png (44 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1aa02922-dba7-4b3a-b1a1-7fbfdc5766ca.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1c061e66-9a7e-4705-a415-7280997d6884.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1f40d862-9438-42f1-b3a9-883ec128d4b9.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_20fe5bbf-5558-49d2-92d0-a73f16afbf8a.png (44 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_23fd9c45-6894-4314-b809-634864d20445.png (44 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_268d87a7-ed35-43ef-b710-ddd0aacfdb88.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_27454217-0728-4c31-9722-7f4df928de5a.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_27e9713d-13b3-4703-a12e-2d2a1299491d.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2ccc4398-da9c-4334-b8e1-0cae19221f4e.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2cf84fe7-fa43-4644-9ab4-db87bd2469b6.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2f9859b3-be55-4017-a194-04b56cec7b5d.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_32bd884a-0b40-4d76-a3ea-82b101d8e9c5.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3725d305-6208-4130-a074-e1dbf9b6af15.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3c963ad9-b755-4deb-9257-b7874588e5df.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3d0b9949-25b1-45ee-962c-5bc25ff6d39e.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3d9d3616-1b15-43a7-98f3-c92306b3ebbd.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3eedf10c-a8bc-4e9c-a57a-e17edb40f349.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_46b4a2ce-4f56-4c4c-bb8b-024e49a47649.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4c3f57a9-e386-4153-a081-e7004213f93c.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4c8c0e43-48c4-48ec-8336-ae481ec43467.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4f0ea5d3-8169-483d-88a4-0a943b60b8e5.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_525930fc-e44c-4047-bff5-016e8da7d433.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_56bdd233-9264-4ac5-bb0b-dfc46c440ebc.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59854101-46d7-4238-9547-88a72ee7eb58.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59c30aa7-ee04-4dc2-b577-09fd008f2c49.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59d9f782-2e33-4734-aa0a-9667fe4a0808.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5b52ce8f-29a3-4778-b9cc-06db212f265b.png (46 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5b80c6fa-fc6d-46e7-be7e-ca308fcbcf31.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5dfb25c3-7b0a-40a7-8534-45db19b0268e.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6037311a-a0be-4d20-9127-dd18d83ad759.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_663c289e-62aa-4f53-89ff-b979b6d437ec.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_674ac4b4-e9bb-4016-a953-f14625259507.png (44 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_68e4bf83-3250-4e32-b65a-f45c7b5af21e.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_69ed88dd-ab48-4440-9309-94db5e2eaa54.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6af5ce74-457d-4390-9300-fbc16407994b.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6b9af16b-9343-4030-9d6b-4509b6909268.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6d5c5bfe-bb82-4145-ac2a-b392e48c045d.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6f4e35b4-563b-45c4-ba37-e4433b0564fb.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_71213943-9da5-491f-9fdf-e2e6fefca68e.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_72ff07a9-72c2-47ee-bc85-e6e9521cc65a.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_749eff93-5800-4aa6-b36d-817c03734c2f.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_76096b79-1de4-46bf-b8cd-4f2f5965558c.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7b7f1c43-2b4a-47ac-b5fa-15310dc23092.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7b881673-fed1-4fea-b3ab-f9b9ea80deeb.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7d6de899-377c-478e-b2cd-018615abd0d3.png (44 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7e7a7595-46bc-4216-a19c-f29cb9ee1b23.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7ede58ac-3a0d-41c8-9eda-9801cd32a4e6.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_833aa571-416f-471a-8008-c78846de3a1a.png (44 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_84c97334-8074-43f8-832f-d71cda234896.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_863e631e-2e42-48b3-9f25-76abe04e942f.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8689ae3a-e5b1-4318-9be9-36821f9851c1.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_872b0f15-1d67-4e70-bb9c-5cc3e0abca44.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_876bb67c-618c-4657-8e61-ac6f13a29618.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8ae064a6-4d4f-4588-b62e-3d199b953463.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8fc8d280-634f-4bca-bf51-eebd859571cb.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_939ff859-ab5b-4f11-9ec6-4cb623cc38d2.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_93fd2082-d47a-457f-ab75-3fcc86439a24.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9845c463-2c09-4a41-a7d4-feb36de92364.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_998f7366-2b5b-452c-89ce-077ef89cf246.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9ab2e968-48c8-45f8-abc6-4b75e7cd0d37.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9d4ce4dd-28a3-4d40-a55d-675c947cfe03.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9ee3963f-6f0d-4a9f-ada9-21fdc8dddb15.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a169e51b-872d-4940-9253-b934ea6db74e.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a1a114a9-eaff-4dcf-85f8-8015c07d5dce.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a4f38bf7-a456-4052-8331-397325f84c2b.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a5a1473c-250f-46fa-98ce-e8e8064bf06c.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ad9d3dca-8ba9-47b5-ad80-2fe28a51f05e.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_af79d75b-d466-4a03-9ba6-795fadab3043.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_afc0df37-747d-419b-be10-7eb27d05d580.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b04f3da6-5d45-482e-9d10-b4eab9b5e982.png (44 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b19fe4fa-0d68-4bf0-b3d2-e177693bb005.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b32bc620-79d6-4fd8-af74-80a741d5bc3f.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b57c525e-6961-4f8b-9563-0331a99ecf0b.png (44 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b85cb043-a540-4fcb-9491-8c5dc3623a27.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b9a86982-111f-4e43-b180-1b9779e4de7d.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_bacde27f-8d5d-400b-b87e-dae19e64f897.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_bdb9eb3a-4ed2-4072-99b7-d25a2badd30a.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_be1a22de-a390-44ca-8c85-7bbb940fd93d.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c1a85fab-4359-4273-b946-86fdea6ce8fb.png (45 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c2373060-29d3-4d5d-b851-6785c76ef73b.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c350753e-fd6b-4ee1-baea-aa0850381aad.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c734d1f9-7b74-4751-9233-5be713437b1e.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c8d18326-e54c-4d10-a170-0d544915fba4.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ca50c2e7-36ad-4caf-9843-421fd9aea517.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_cf439de8-1442-4649-a595-3c07cb7ac771.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d3bb341c-1bfb-4dba-aa5f-0cae9bc180e3.png (54 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d4431d41-2976-48f4-81fb-61f48fa9636b.png (49 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d6181f47-047d-44fb-abda-366eaf31fc77.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d7d73b6c-27aa-4d3a-8362-de25023cc624.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_da3a0e6b-e7e1-45c1-8034-9bfb4a3e7b15.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_dabf2b60-e8cb-49f4-8f5d-12046a69b0d6.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_db540bb8-daed-4563-ace9-09a46859ad08.png (22 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ddda3f6d-6335-49db-a208-03c1b97dff60.png (46 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e0c47217-c6ca-4dca-b4d9-10088db2a4e3.png (41 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e29aba57-22d2-4a57-aa34-2554ea1d8d81.png (47 bytes)","timestamp":"2026-10-15 12:22:36:2236"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e3505564-294c-470b-9191-0fe8b8ec816f.png (54 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e57fdc6c-87f9-4f23-bfd2-3ae226784493.png (46 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e5eb6998-f26c-4af2-b3cb-eae4be8b21d2.png (45 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e6ec59ec-19f1-462e-ac44-b850e257c247.png (54 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ec2313aa-c6f3-4bef-be00-7adabc8918be.png (22 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ecf7e04e-8ec8-4f36-bcc9-e71fe72ff7e4.png (45 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ef6f3087-1cc4-4711-a6f3-da4dfe6f71e2.png (44 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f69c4e5a-59c8-4e67-9142-581a455d2bdb.png (46 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f6a596ae-577b-4da2-995e-2cde6808394c.png (45 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f710c78b-8b58-4620-b9cc-9f5c7650874b.png (44 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f917175d-a77d-4502-90e1-f588916a1ff1.png (47 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fb4ef1fd-d5c8-4772-8d9d-bdcec1c89a02.png (47 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fbd94a55-24b2-4a8c-a911-2104a918db28.png (38 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fbe9afc6-05c0-4553-bfcd-0fc2613b58f1.png (44 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fd831b3d-c5b6-4393-854f-b603d103c5d9.png (47 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fe54522e-2e5c-44dd-aaa7-774493fc9ffb.png (45 bytes)","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"info","message":"Finished Media GC run. Deleted: 0, Bytes Freed: 0, Untracked Preserved: 128","timestamp":"2026-10-15 12:22:37:2237"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-10-15 12:27:15:2715"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-10-15 12:27:15:2715"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-10-15 12:27:15:2715"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-10-15 12:27:15:2715"}
+{"level":"warn","message":"Media storage: FATAL: Cloudinary storage configuration required when STORAGE_PROVIDER=cloudinary. — falling back to local storage.","timestamp":"2026-10-15 12:27:15:2715"}
+{"level":"info","message":"WebSocket server initialized with JWT authentication","timestamp":"2026-10-15 12:27:16:2716"}
+{"level":"info","message":"Server running on port 4000 (0.0.0.0)","timestamp":"2026-10-15 12:27:16:2716"}
+{"level":"info","message":"Connected to MongoDB","timestamp":"2026-10-15 12:27:16:2716"}
+{"count":8,"level":"info","message":"SFU: initialized mediasoup workers","timestamp":"2026-10-15 12:27:16:2716"}
+{"level":"info","message":"SFU (mediasoup) initialized — SFU mode active for 3+ participant channels","timestamp":"2026-10-15 12:27:16:2716"}
+{"level":"error","message":"Cloudinary upload error for owner 6ad079aa384261d744f6eaf6: Simulated Cloudinary API Timeout / Network Error","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"Cloudinary destroy for chat_media/med_28ef21d1-24a8-4982-b130-8e9dc5dc71bc result: {\"result\":\"ok\"}","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"Cloudinary destroy for chat_media/med_28ef21d1-24a8-4982-b130-8e9dc5dc71bc result: {\"result\":\"not found\"}","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"error","message":"Cloudinary deletion error for key chat_media/med_28ef21d1-24a8-4982-b130-8e9dc5dc71bc: Cloudinary Deletion API Unavailable","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"Starting Media GC run. DryRun: false, Grace cutoff: 2026-10-13T06:58:50.754Z","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"Cloudinary destroy for chat_media/med_expired_123 result: {\"result\":\"ok\"}","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_016274a2-56a2-4afe-8f20-490334a50f21.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0389443e-be51-4c4e-b682-0b0335b2218a.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_046339c5-7b26-44b5-bc62-6d9846f4c673.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_04fd75fd-25be-4f01-828c-d9b029ed248b.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_06dfcd1d-6d1c-424c-a22e-9a4bb9e96c0d.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_09d47f42-9e1f-42ce-a327-0ebffa0baf74.png (46 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0b37d644-890a-4f0f-bb7c-b9eb7c07ea2e.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0d06721f-80fd-49bd-9882-1f0ea33b2210.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0dfbbe40-423e-42ae-b82d-788aa829a61a.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_115ae1fb-1371-4986-8c6a-c9a2c81b0be3.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_11a41416-8d32-4240-b529-0561954b0781.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_11f7ba18-24b6-43ac-8724-a6ede70e396f.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_13bb6af4-bda9-496e-b157-60791b64096f.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_14bdd8d9-6155-44d8-be86-8651149bfdd7.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1625f7d5-38f4-458a-9216-f7bcdc94bd27.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_16fb1ee5-8f6b-4436-a123-c06af0707021.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1a41a054-7ba4-4a51-9e40-7beab05e37b8.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1aa02922-dba7-4b3a-b1a1-7fbfdc5766ca.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1c061e66-9a7e-4705-a415-7280997d6884.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1f40d862-9438-42f1-b3a9-883ec128d4b9.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_20fe5bbf-5558-49d2-92d0-a73f16afbf8a.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_23fd9c45-6894-4314-b809-634864d20445.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_268d87a7-ed35-43ef-b710-ddd0aacfdb88.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_27454217-0728-4c31-9722-7f4df928de5a.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_27e9713d-13b3-4703-a12e-2d2a1299491d.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2ccc4398-da9c-4334-b8e1-0cae19221f4e.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2cf84fe7-fa43-4644-9ab4-db87bd2469b6.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2f9859b3-be55-4017-a194-04b56cec7b5d.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_32bd884a-0b40-4d76-a3ea-82b101d8e9c5.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3725d305-6208-4130-a074-e1dbf9b6af15.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3c963ad9-b755-4deb-9257-b7874588e5df.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3d0b9949-25b1-45ee-962c-5bc25ff6d39e.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3d9d3616-1b15-43a7-98f3-c92306b3ebbd.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3eedf10c-a8bc-4e9c-a57a-e17edb40f349.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_46b4a2ce-4f56-4c4c-bb8b-024e49a47649.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4c3f57a9-e386-4153-a081-e7004213f93c.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4c8c0e43-48c4-48ec-8336-ae481ec43467.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4f0ea5d3-8169-483d-88a4-0a943b60b8e5.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_525930fc-e44c-4047-bff5-016e8da7d433.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_56bdd233-9264-4ac5-bb0b-dfc46c440ebc.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59854101-46d7-4238-9547-88a72ee7eb58.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59c30aa7-ee04-4dc2-b577-09fd008f2c49.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59d9f782-2e33-4734-aa0a-9667fe4a0808.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5b52ce8f-29a3-4778-b9cc-06db212f265b.png (46 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5b80c6fa-fc6d-46e7-be7e-ca308fcbcf31.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5dfb25c3-7b0a-40a7-8534-45db19b0268e.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6037311a-a0be-4d20-9127-dd18d83ad759.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_663c289e-62aa-4f53-89ff-b979b6d437ec.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_674ac4b4-e9bb-4016-a953-f14625259507.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_68e4bf83-3250-4e32-b65a-f45c7b5af21e.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_69ed88dd-ab48-4440-9309-94db5e2eaa54.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6af5ce74-457d-4390-9300-fbc16407994b.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6b9af16b-9343-4030-9d6b-4509b6909268.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6d5c5bfe-bb82-4145-ac2a-b392e48c045d.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6f4e35b4-563b-45c4-ba37-e4433b0564fb.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_71213943-9da5-491f-9fdf-e2e6fefca68e.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_72ff07a9-72c2-47ee-bc85-e6e9521cc65a.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_749eff93-5800-4aa6-b36d-817c03734c2f.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_76096b79-1de4-46bf-b8cd-4f2f5965558c.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7b7f1c43-2b4a-47ac-b5fa-15310dc23092.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7b881673-fed1-4fea-b3ab-f9b9ea80deeb.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7d6de899-377c-478e-b2cd-018615abd0d3.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7e7a7595-46bc-4216-a19c-f29cb9ee1b23.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7ede58ac-3a0d-41c8-9eda-9801cd32a4e6.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_833aa571-416f-471a-8008-c78846de3a1a.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_84c97334-8074-43f8-832f-d71cda234896.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_863e631e-2e42-48b3-9f25-76abe04e942f.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8689ae3a-e5b1-4318-9be9-36821f9851c1.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_872b0f15-1d67-4e70-bb9c-5cc3e0abca44.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_876bb67c-618c-4657-8e61-ac6f13a29618.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8ae064a6-4d4f-4588-b62e-3d199b953463.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8fc8d280-634f-4bca-bf51-eebd859571cb.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_939ff859-ab5b-4f11-9ec6-4cb623cc38d2.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_93fd2082-d47a-457f-ab75-3fcc86439a24.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9845c463-2c09-4a41-a7d4-feb36de92364.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_998f7366-2b5b-452c-89ce-077ef89cf246.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9ab2e968-48c8-45f8-abc6-4b75e7cd0d37.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9d4ce4dd-28a3-4d40-a55d-675c947cfe03.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9ee3963f-6f0d-4a9f-ada9-21fdc8dddb15.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a169e51b-872d-4940-9253-b934ea6db74e.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a1a114a9-eaff-4dcf-85f8-8015c07d5dce.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a4f38bf7-a456-4052-8331-397325f84c2b.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a5a1473c-250f-46fa-98ce-e8e8064bf06c.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ad9d3dca-8ba9-47b5-ad80-2fe28a51f05e.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_af79d75b-d466-4a03-9ba6-795fadab3043.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_afc0df37-747d-419b-be10-7eb27d05d580.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b04f3da6-5d45-482e-9d10-b4eab9b5e982.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b19fe4fa-0d68-4bf0-b3d2-e177693bb005.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b32bc620-79d6-4fd8-af74-80a741d5bc3f.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b57c525e-6961-4f8b-9563-0331a99ecf0b.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b85cb043-a540-4fcb-9491-8c5dc3623a27.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b9a86982-111f-4e43-b180-1b9779e4de7d.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_bacde27f-8d5d-400b-b87e-dae19e64f897.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_bdb9eb3a-4ed2-4072-99b7-d25a2badd30a.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_be1a22de-a390-44ca-8c85-7bbb940fd93d.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c1a85fab-4359-4273-b946-86fdea6ce8fb.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c2373060-29d3-4d5d-b851-6785c76ef73b.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c350753e-fd6b-4ee1-baea-aa0850381aad.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c734d1f9-7b74-4751-9233-5be713437b1e.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c8d18326-e54c-4d10-a170-0d544915fba4.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ca50c2e7-36ad-4caf-9843-421fd9aea517.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_cf439de8-1442-4649-a595-3c07cb7ac771.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d3bb341c-1bfb-4dba-aa5f-0cae9bc180e3.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d4431d41-2976-48f4-81fb-61f48fa9636b.png (49 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d6181f47-047d-44fb-abda-366eaf31fc77.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d7d73b6c-27aa-4d3a-8362-de25023cc624.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_da3a0e6b-e7e1-45c1-8034-9bfb4a3e7b15.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_dabf2b60-e8cb-49f4-8f5d-12046a69b0d6.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_db540bb8-daed-4563-ace9-09a46859ad08.png (22 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ddda3f6d-6335-49db-a208-03c1b97dff60.png (46 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e0c47217-c6ca-4dca-b4d9-10088db2a4e3.png (41 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e29aba57-22d2-4a57-aa34-2554ea1d8d81.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e3505564-294c-470b-9191-0fe8b8ec816f.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e57fdc6c-87f9-4f23-bfd2-3ae226784493.png (46 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e5eb6998-f26c-4af2-b3cb-eae4be8b21d2.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e6ec59ec-19f1-462e-ac44-b850e257c247.png (54 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ec2313aa-c6f3-4bef-be00-7adabc8918be.png (22 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ecf7e04e-8ec8-4f36-bcc9-e71fe72ff7e4.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ef6f3087-1cc4-4711-a6f3-da4dfe6f71e2.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f69c4e5a-59c8-4e67-9142-581a455d2bdb.png (46 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f6a596ae-577b-4da2-995e-2cde6808394c.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f710c78b-8b58-4620-b9cc-9f5c7650874b.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f917175d-a77d-4502-90e1-f588916a1ff1.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fb4ef1fd-d5c8-4772-8d9d-bdcec1c89a02.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fbd94a55-24b2-4a8c-a911-2104a918db28.png (38 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fbe9afc6-05c0-4553-bfcd-0fc2613b58f1.png (44 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fd831b3d-c5b6-4393-854f-b603d103c5d9.png (47 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fe54522e-2e5c-44dd-aaa7-774493fc9ffb.png (45 bytes)","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"Finished Media GC run. Deleted: 1, Bytes Freed: 1024, Untracked Preserved: 128","timestamp":"2026-10-15 12:28:50:2850"}
+{"level":"info","message":"Duplicate key race detected for owner 6ad079aa384261d744f6eaf6 and contentHash ae18922d1f84bbd0dc9f7a020f46f723dc31c60f53ab7d6e7e81075545340573","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"Starting Media GC run. DryRun: false, Grace cutoff: 2026-10-13T06:58:51.638Z","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_016274a2-56a2-4afe-8f20-490334a50f21.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0389443e-be51-4c4e-b682-0b0335b2218a.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_046339c5-7b26-44b5-bc62-6d9846f4c673.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_04fd75fd-25be-4f01-828c-d9b029ed248b.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_06dfcd1d-6d1c-424c-a22e-9a4bb9e96c0d.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_09d47f42-9e1f-42ce-a327-0ebffa0baf74.png (46 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0b37d644-890a-4f0f-bb7c-b9eb7c07ea2e.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0d06721f-80fd-49bd-9882-1f0ea33b2210.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_0dfbbe40-423e-42ae-b82d-788aa829a61a.png (44 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_115ae1fb-1371-4986-8c6a-c9a2c81b0be3.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_11a41416-8d32-4240-b529-0561954b0781.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_11f7ba18-24b6-43ac-8724-a6ede70e396f.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_13bb6af4-bda9-496e-b157-60791b64096f.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_14bdd8d9-6155-44d8-be86-8651149bfdd7.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1625f7d5-38f4-458a-9216-f7bcdc94bd27.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_16fb1ee5-8f6b-4436-a123-c06af0707021.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1a41a054-7ba4-4a51-9e40-7beab05e37b8.png (44 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1aa02922-dba7-4b3a-b1a1-7fbfdc5766ca.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1c061e66-9a7e-4705-a415-7280997d6884.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_1f40d862-9438-42f1-b3a9-883ec128d4b9.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_20fe5bbf-5558-49d2-92d0-a73f16afbf8a.png (44 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_23fd9c45-6894-4314-b809-634864d20445.png (44 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_268d87a7-ed35-43ef-b710-ddd0aacfdb88.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_27454217-0728-4c31-9722-7f4df928de5a.png (47 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_27e9713d-13b3-4703-a12e-2d2a1299491d.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2ccc4398-da9c-4334-b8e1-0cae19221f4e.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2cf84fe7-fa43-4644-9ab4-db87bd2469b6.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_2f9859b3-be55-4017-a194-04b56cec7b5d.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_32bd884a-0b40-4d76-a3ea-82b101d8e9c5.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3725d305-6208-4130-a074-e1dbf9b6af15.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3c963ad9-b755-4deb-9257-b7874588e5df.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3d0b9949-25b1-45ee-962c-5bc25ff6d39e.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3d9d3616-1b15-43a7-98f3-c92306b3ebbd.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_3eedf10c-a8bc-4e9c-a57a-e17edb40f349.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_46b4a2ce-4f56-4c4c-bb8b-024e49a47649.png (47 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4c3f57a9-e386-4153-a081-e7004213f93c.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4c8c0e43-48c4-48ec-8336-ae481ec43467.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_4f0ea5d3-8169-483d-88a4-0a943b60b8e5.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_525930fc-e44c-4047-bff5-016e8da7d433.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_56bdd233-9264-4ac5-bb0b-dfc46c440ebc.png (47 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59854101-46d7-4238-9547-88a72ee7eb58.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59c30aa7-ee04-4dc2-b577-09fd008f2c49.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_59d9f782-2e33-4734-aa0a-9667fe4a0808.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5b52ce8f-29a3-4778-b9cc-06db212f265b.png (46 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5b80c6fa-fc6d-46e7-be7e-ca308fcbcf31.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_5dfb25c3-7b0a-40a7-8534-45db19b0268e.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6037311a-a0be-4d20-9127-dd18d83ad759.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_663c289e-62aa-4f53-89ff-b979b6d437ec.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_674ac4b4-e9bb-4016-a953-f14625259507.png (44 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_68e4bf83-3250-4e32-b65a-f45c7b5af21e.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_69ed88dd-ab48-4440-9309-94db5e2eaa54.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6af5ce74-457d-4390-9300-fbc16407994b.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6b9af16b-9343-4030-9d6b-4509b6909268.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6d5c5bfe-bb82-4145-ac2a-b392e48c045d.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_6f4e35b4-563b-45c4-ba37-e4433b0564fb.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_71213943-9da5-491f-9fdf-e2e6fefca68e.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_72ff07a9-72c2-47ee-bc85-e6e9521cc65a.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_749eff93-5800-4aa6-b36d-817c03734c2f.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_76096b79-1de4-46bf-b8cd-4f2f5965558c.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7b7f1c43-2b4a-47ac-b5fa-15310dc23092.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7b881673-fed1-4fea-b3ab-f9b9ea80deeb.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7d6de899-377c-478e-b2cd-018615abd0d3.png (44 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7e7a7595-46bc-4216-a19c-f29cb9ee1b23.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_7ede58ac-3a0d-41c8-9eda-9801cd32a4e6.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_833aa571-416f-471a-8008-c78846de3a1a.png (44 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_84c97334-8074-43f8-832f-d71cda234896.png (49 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_863e631e-2e42-48b3-9f25-76abe04e942f.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8689ae3a-e5b1-4318-9be9-36821f9851c1.png (47 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_872b0f15-1d67-4e70-bb9c-5cc3e0abca44.png (41 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_876bb67c-618c-4657-8e61-ac6f13a29618.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8ae064a6-4d4f-4588-b62e-3d199b953463.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_8fc8d280-634f-4bca-bf51-eebd859571cb.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_939ff859-ab5b-4f11-9ec6-4cb623cc38d2.png (45 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_93fd2082-d47a-457f-ab75-3fcc86439a24.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9845c463-2c09-4a41-a7d4-feb36de92364.png (47 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_998f7366-2b5b-452c-89ce-077ef89cf246.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9ab2e968-48c8-45f8-abc6-4b75e7cd0d37.png (54 bytes)","timestamp":"2026-10-15 12:28:51:2851"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9d4ce4dd-28a3-4d40-a55d-675c947cfe03.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_9ee3963f-6f0d-4a9f-ada9-21fdc8dddb15.png (41 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a169e51b-872d-4940-9253-b934ea6db74e.png (41 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a1a114a9-eaff-4dcf-85f8-8015c07d5dce.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a4f38bf7-a456-4052-8331-397325f84c2b.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_a5a1473c-250f-46fa-98ce-e8e8064bf06c.png (45 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ad9d3dca-8ba9-47b5-ad80-2fe28a51f05e.png (41 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_af79d75b-d466-4a03-9ba6-795fadab3043.png (41 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_afc0df37-747d-419b-be10-7eb27d05d580.png (49 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b04f3da6-5d45-482e-9d10-b4eab9b5e982.png (44 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b19fe4fa-0d68-4bf0-b3d2-e177693bb005.png (49 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b32bc620-79d6-4fd8-af74-80a741d5bc3f.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b57c525e-6961-4f8b-9563-0331a99ecf0b.png (44 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b85cb043-a540-4fcb-9491-8c5dc3623a27.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_b9a86982-111f-4e43-b180-1b9779e4de7d.png (47 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_bacde27f-8d5d-400b-b87e-dae19e64f897.png (45 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_bdb9eb3a-4ed2-4072-99b7-d25a2badd30a.png (45 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_be1a22de-a390-44ca-8c85-7bbb940fd93d.png (41 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c1a85fab-4359-4273-b946-86fdea6ce8fb.png (45 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c2373060-29d3-4d5d-b851-6785c76ef73b.png (47 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c350753e-fd6b-4ee1-baea-aa0850381aad.png (41 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c734d1f9-7b74-4751-9233-5be713437b1e.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_c8d18326-e54c-4d10-a170-0d544915fba4.png (49 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ca50c2e7-36ad-4caf-9843-421fd9aea517.png (49 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_cf439de8-1442-4649-a595-3c07cb7ac771.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d3bb341c-1bfb-4dba-aa5f-0cae9bc180e3.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d4431d41-2976-48f4-81fb-61f48fa9636b.png (49 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d6181f47-047d-44fb-abda-366eaf31fc77.png (47 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_d7d73b6c-27aa-4d3a-8362-de25023cc624.png (47 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_da3a0e6b-e7e1-45c1-8034-9bfb4a3e7b15.png (41 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_dabf2b60-e8cb-49f4-8f5d-12046a69b0d6.png (41 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_db540bb8-daed-4563-ace9-09a46859ad08.png (22 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ddda3f6d-6335-49db-a208-03c1b97dff60.png (46 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e0c47217-c6ca-4dca-b4d9-10088db2a4e3.png (41 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e29aba57-22d2-4a57-aa34-2554ea1d8d81.png (47 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e3505564-294c-470b-9191-0fe8b8ec816f.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e57fdc6c-87f9-4f23-bfd2-3ae226784493.png (46 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e5eb6998-f26c-4af2-b3cb-eae4be8b21d2.png (45 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_e6ec59ec-19f1-462e-ac44-b850e257c247.png (54 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ec2313aa-c6f3-4bef-be00-7adabc8918be.png (22 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ecf7e04e-8ec8-4f36-bcc9-e71fe72ff7e4.png (45 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_ef6f3087-1cc4-4711-a6f3-da4dfe6f71e2.png (44 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f69c4e5a-59c8-4e67-9142-581a455d2bdb.png (46 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f6a596ae-577b-4da2-995e-2cde6808394c.png (45 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f710c78b-8b58-4620-b9cc-9f5c7650874b.png (44 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_f917175d-a77d-4502-90e1-f588916a1ff1.png (47 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fb4ef1fd-d5c8-4772-8d9d-bdcec1c89a02.png (47 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fbd94a55-24b2-4a8c-a911-2104a918db28.png (38 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fbe9afc6-05c0-4553-bfcd-0fc2613b58f1.png (44 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fd831b3d-c5b6-4393-854f-b603d103c5d9.png (47 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"[GC_UNTRACKED] Found untracked med_* disk file (PRESERVED): med_fe54522e-2e5c-44dd-aaa7-774493fc9ffb.png (45 bytes)","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"info","message":"Finished Media GC run. Deleted: 0, Bytes Freed: 0, Untracked Preserved: 128","timestamp":"2026-10-15 12:28:52:2852"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-10-22 16:31:52:3152"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-10-22 16:31:52:3152"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-10-22 16:31:52:3152"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-10-22 16:31:52:3152"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-10-22 16:35:53:3553"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-10-22 16:35:53:3553"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-10-22 16:35:53:3553"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-10-22 16:35:53:3553"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-10-22 16:37:40:3740"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-10-22 16:37:40:3740"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-10-22 16:37:40:3740"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-10-22 16:37:40:3740"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-10-22 16:38:51:3851"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-10-22 16:38:51:3851"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-10-22 16:38:51:3851"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-10-22 16:38:51:3851"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-10-22 16:39:08:398"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-10-22 16:39:08:398"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-10-22 16:39:08:398"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-10-22 16:39:08:398"}
+{"level":"info","message":"TURN server configured","timestamp":"2026-10-22 16:43:35:4335","urls":"turn:free.expressturn.com:3478"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-11-12 01:46:16:4616"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-11-12 01:46:17:4617"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-11-12 01:46:17:4617"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-11-12 01:46:17:4617"}
+{"error":"jwt malformed","level":"error","message":"WebSocket authentication error","socketId":"vIaqWnTNGk1OUdi9AAAB","timestamp":"2026-11-12 01:46:17:4617"}
+{"handle":"alice_wanderer","level":"info","message":"WebSocket authentication successful","socketId":"Uh1aysbwrIWGPtQ4AAAD","timestamp":"2026-11-12 01:46:17:4617","userId":"64a1b2c3d4e5f60000000001"}
+{"handle":"alice_wanderer","level":"info","message":"User connected via WebSocket","socketId":"Uh1aysbwrIWGPtQ4AAAD","timestamp":"2026-11-12 01:46:17:4617","userId":"64a1b2c3d4e5f60000000001"}
+{"handle":"alice_wanderer","level":"info","message":"User joined notification rooms","room":"user:64a1b2c3d4e5f60000000001","timestamp":"2026-11-12 01:46:17:4617","userId":"64a1b2c3d4e5f60000000001"}
+{"level":"info","message":"[Presence] User 64a1b2c3d4e5f60000000001 is now ONLINE - broadcasted immediately","timestamp":"2026-11-12 01:46:17:4617"}
+{"level":"info","message":"Dating WebSocket handlers initialized","timestamp":"2026-11-12 01:46:17:4617"}
+{"handle":"bob_explorer","level":"info","message":"WebSocket authentication successful","socketId":"0Eg_Utq_b80DXknSAAAF","timestamp":"2026-11-12 01:46:17:4617","userId":"64a1b2c3d4e5f60000000002"}
+{"handle":"bob_explorer","level":"info","message":"User connected via WebSocket","socketId":"0Eg_Utq_b80DXknSAAAF","timestamp":"2026-11-12 01:46:17:4617","userId":"64a1b2c3d4e5f60000000002"}
+{"handle":"bob_explorer","level":"info","message":"User joined notification rooms","room":"user:64a1b2c3d4e5f60000000002","timestamp":"2026-11-12 01:46:17:4617","userId":"64a1b2c3d4e5f60000000002"}
+{"level":"info","message":"[Presence] User 64a1b2c3d4e5f60000000002 is now ONLINE - broadcasted immediately","timestamp":"2026-11-12 01:46:17:4617"}
+{"attemptedRoom":"user:64a1b2c3d4e5f60000000001","authenticatedUserId":"64a1b2c3d4e5f60000000002","level":"warn","message":"Security guard blocked unauthorized user room join","timestamp":"2026-11-12 01:46:17:4617"}
+{"level":"warn","message":"socket.join blocked unauthorized room","room":"user:64a1b2c3d4e5f60000000001","socketId":"0Eg_Utq_b80DXknSAAAF","timestamp":"2026-11-12 01:46:17:4617","userId":"64a1b2c3d4e5f60000000002"}
+{"level":"info","message":"User subscribed to map updates via convention","room":"map:updates","timestamp":"2026-11-12 01:46:17:4617","userId":"64a1b2c3d4e5f60000000001"}
+{"latitude":null,"level":"warn","longitude":-122.4,"message":"Invalid coordinates rejected for location room join","timestamp":"2026-11-12 01:46:17:4617","userId":"64a1b2c3d4e5f60000000001"}
+{"level":"info","message":"[ChatHandlers] User 64a1b2c3d4e5f60000000001 attempting to join chat [object Object]","timestamp":"2026-11-12 01:46:17:4617"}
+{"kind":"ObjectId","level":"error","message":"[ChatHandlers] Error joining chat: Cast to ObjectId failed for value \"{ chatId: 'chat_sample_123' }\" (type Object) at path \"_id\" for model \"Chat\"","path":"_id","reason":{},"stack":"CastError: Cast to ObjectId failed for value \"{ chatId: 'chat_sample_123' }\" (type Object) at path \"_id\" for model \"Chat\"\n    at SchemaObjectId.cast (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/schema/objectId.js:251:11)\n    at SchemaType.applySetters (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/schemaType.js:1262:12)\n    at SchemaType.castForQuery (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/schemaType.js:1698:17)\n    at cast (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/cast.js:319:34)\n    at Query.cast (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/query.js:5060:12)\n    at Query._castConditions (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/query.js:2374:10)\n    at model.Query._findOne (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/query.js:2697:8)\n    at model.Query.exec (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/query.js:4627:80)\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)\n    at async Socket.<anonymous> (/home/shahid/projects/WebSocket/src/websocket/chatHandlers.js:24:26)","stringValue":"\"{ chatId: 'chat_sample_123' }\"","timestamp":"2026-11-12 01:46:17:4617","value":{"chatId":"chat_sample_123"},"valueType":"Object"}
+{"level":"info","message":"Crossed paths feature not yet implemented","timestamp":"2026-11-12 01:46:17:4617"}
+{"error":"Operation `notifications.countDocuments()` buffering timed out after 10000ms","level":"error","message":"Get unread count error","timestamp":"2026-11-12 01:46:27:4627","userId":"64a1b2c3d4e5f60000000001"}
+{"error":"Operation `notifications.countDocuments()` buffering timed out after 10000ms","level":"error","message":"Error sending initial unread count","timestamp":"2026-11-12 01:46:27:4627","userId":"64a1b2c3d4e5f60000000001"}
+{"error":"Operation `notifications.countDocuments()` buffering timed out after 10000ms","level":"error","message":"Get unread count error","timestamp":"2026-11-12 01:46:27:4627","userId":"64a1b2c3d4e5f60000000002"}
+{"error":"Operation `notifications.countDocuments()` buffering timed out after 10000ms","level":"error","message":"Error sending initial unread count","timestamp":"2026-11-12 01:46:27:4627","userId":"64a1b2c3d4e5f60000000002"}
+{"level":"error","message":"Error in getDatingProfiles: Operation `datingprofiles.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `datingprofiles.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error in getBusinesses: Operation `businesses.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `businesses.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error in getEvents: Operation `events.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `events.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error in getFriends: Operation `friendships.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `friendships.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error in getGroups: Operation `groups.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `groups.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error fetching stories: Operation `stories.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `stories.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error fetching activities map services: Operation `mapservices.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `mapservices.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error fetching marketplace map services: Operation `mapservices.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `mapservices.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error fetching workspaces map services: Operation `mapservices.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `mapservices.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error fetching health map services: Operation `mapservices.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `mapservices.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error fetching culture map services: Operation `mapservices.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `mapservices.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"Error fetching transport map services: Operation `mapservices.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `mapservices.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:27:4627"}
+{"level":"error","message":"[Presence] Database update error: Operation `users.findOneAndUpdate()` buffering timed out after 10000ms","stack":"MongooseError: Operation `users.findOneAndUpdate()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:28:4628"}
+{"level":"error","message":"Error fetching meetings map services: Operation `mapservices.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `mapservices.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:37:4637"}
+{"level":"error","message":"Error fetching voice map services: Operation `mapservices.find()` buffering timed out after 10000ms","stack":"MongooseError: Operation `mapservices.find()` buffering timed out after 10000ms\n    at Timeout.<anonymous> (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:187:23)\n    at listOnTimeout (node:internal/timers:608:17)\n    at process.processTimers (node:internal/timers:543:7)","timestamp":"2026-11-12 01:46:37:4637"}
+{"level":"info","message":"Socket disconnected, cleaning up voice channels","reason":"client namespace disconnect","timestamp":"2026-11-12 01:46:37:4637","userId":"64a1b2c3d4e5f60000000001"}
+{"level":"info","message":"User disconnected from groups","timestamp":"2026-11-12 01:46:37:4637","userId":"64a1b2c3d4e5f60000000001"}
+{"level":"info","message":"User disconnected from WebSocket","reason":"client namespace disconnect","socketId":"Uh1aysbwrIWGPtQ4AAAD","timestamp":"2026-11-12 01:46:37:4637","userId":"64a1b2c3d4e5f60000000001"}
+{"level":"info","message":"Socket disconnected, cleaning up voice channels","reason":"client namespace disconnect","timestamp":"2026-11-12 01:46:37:4637","userId":"64a1b2c3d4e5f60000000002"}
+{"level":"info","message":"User disconnected from groups","timestamp":"2026-11-12 01:46:37:4637","userId":"64a1b2c3d4e5f60000000002"}
+{"level":"info","message":"User disconnected from WebSocket","reason":"client namespace disconnect","socketId":"0Eg_Utq_b80DXknSAAAF","timestamp":"2026-11-12 01:46:37:4637","userId":"64a1b2c3d4e5f60000000002"}
+{"code":"UNAUTHENTICATED_SOCKET","event":"ludo:create","gameId":null,"level":"warn","message":"Authentication required.","socketId":"sock-unauth","timestamp":"2026-11-12 15:27:59:2759","userId":null}
+{"gameId":"3e418ec5-d5da-4ae1-8532-60dbfb8747a2","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":null}
+{"gameId":"545433c2-b599-4444-8498-b3da58bc5dde","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":null}
+{"color":"GREEN","gameId":"545433c2-b599-4444-8498-b3da58bc5dde","level":"info","message":"Player joined Ludo game","timestamp":"2026-11-12 15:27:59:2759","userId":"player2-id-456"}
+{"gameId":"545433c2-b599-4444-8498-b3da58bc5dde","hostId":"host-id-123","level":"info","message":"Ludo game started by host","playerCount":2,"timestamp":"2026-11-12 15:27:59:2759"}
+{"code":"WRONG_TURN","event":"ludo:roll-dice","gameId":"545433c2-b599-4444-8498-b3da58bc5dde","level":"warn","message":"It is not your turn to roll.","socketId":"sock-2","timestamp":"2026-11-12 15:27:59:2759","userId":"player2-id-456"}
+{"code":"UNAUTHORIZED_CHANNEL_MEMBER","event":"ludo:create","gameId":null,"level":"warn","message":"You must be a member of the Voice Channel to start a game.","socketId":"sock-1","timestamp":"2026-11-12 15:27:59:2759","userId":"host-id-123"}
+{"gameId":"dcca30c2-d97a-4b3a-970b-c16d2ec58e79","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":"auth-chan-123"}
+{"gameId":"9d8599d0-6253-448e-8f74-83fcbebfed8a","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":null}
+{"gameId":"edabc236-43fc-4b1e-b2df-dd7612014893","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":null}
+{"color":"GREEN","gameId":"edabc236-43fc-4b1e-b2df-dd7612014893","level":"info","message":"Player joined Ludo game","timestamp":"2026-11-12 15:27:59:2759","userId":"player2-id-456"}
+{"gameId":"edabc236-43fc-4b1e-b2df-dd7612014893","hostId":"host-id-123","level":"info","message":"Ludo game started by host","playerCount":2,"timestamp":"2026-11-12 15:27:59:2759"}
+{"gameId":"3175bd78-b3b3-4d9f-bd84-e25b9d4dc99a","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":null}
+{"color":"GREEN","gameId":"3175bd78-b3b3-4d9f-bd84-e25b9d4dc99a","level":"info","message":"Player joined Ludo game","timestamp":"2026-11-12 15:27:59:2759","userId":"player2-id-456"}
+{"code":"HOST_ONLY_ACTION","event":"ludo:start","gameId":"3175bd78-b3b3-4d9f-bd84-e25b9d4dc99a","level":"warn","message":"Only the game host can start the game.","socketId":"sock-2","timestamp":"2026-11-12 15:27:59:2759","userId":"player2-id-456"}
+{"gameId":"c88410ad-b853-46a4-9b28-137edb3e23b6","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":null}
+{"code":"MINIMUM_PLAYERS_REQUIRED","event":"ludo:start","gameId":"c88410ad-b853-46a4-9b28-137edb3e23b6","level":"warn","message":"At least 2 human players are required to start.","socketId":"sock-1","timestamp":"2026-11-12 15:27:59:2759","userId":"host-id-123"}
+{"gameId":"1ecb7867-1c1f-4378-9938-cebad72f36ed","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":null}
+{"color":"GREEN","gameId":"1ecb7867-1c1f-4378-9938-cebad72f36ed","level":"info","message":"Player joined Ludo game","timestamp":"2026-11-12 15:27:59:2759","userId":"player2-id-456"}
+{"gameId":"1ecb7867-1c1f-4378-9938-cebad72f36ed","hostId":"host-id-123","level":"info","message":"Ludo game started by host","playerCount":2,"timestamp":"2026-11-12 15:27:59:2759"}
+{"code":"ALREADY_STARTED","event":"ludo:start","gameId":"1ecb7867-1c1f-4378-9938-cebad72f36ed","level":"warn","message":"Game has already started.","socketId":"sock-1","timestamp":"2026-11-12 15:27:59:2759","userId":"host-id-123"}
+{"gameId":"ef4e7d58-3903-4a20-af7f-18373f90ea92","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":null}
+{"code":"GAME_NOT_ACTIVE","event":"ludo:roll-dice","gameId":"ef4e7d58-3903-4a20-af7f-18373f90ea92","level":"warn","message":"Game is not currently active.","socketId":"sock-3","timestamp":"2026-11-12 15:27:59:2759","userId":"player3-id-789"}
+{"gameId":"a3babcb9-2202-4374-86f4-b2d00c0acb00","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:27:59:2759","voiceChannelId":null}
+{"color":"GREEN","gameId":"a3babcb9-2202-4374-86f4-b2d00c0acb00","level":"info","message":"Player joined Ludo game","timestamp":"2026-11-12 15:28:00:280","userId":"player2-id-456"}
+{"gameId":"a3babcb9-2202-4374-86f4-b2d00c0acb00","hostId":"host-id-123","level":"info","message":"Ludo game started by host","playerCount":2,"timestamp":"2026-11-12 15:28:00:280"}
+{"code":"WRONG_TURN","event":"ludo:roll-dice","gameId":"a3babcb9-2202-4374-86f4-b2d00c0acb00","level":"warn","message":"It is not your turn to roll.","socketId":"sock-2","timestamp":"2026-11-12 15:28:00:280","userId":"player2-id-456"}
+{"gameId":"75ca32b6-4990-4e9b-bbde-2f1ffdeeb8c9","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:28:00:280","voiceChannelId":null}
+{"color":"GREEN","gameId":"75ca32b6-4990-4e9b-bbde-2f1ffdeeb8c9","level":"info","message":"Player joined Ludo game","timestamp":"2026-11-12 15:28:00:280","userId":"player2-id-456"}
+{"gameId":"75ca32b6-4990-4e9b-bbde-2f1ffdeeb8c9","hostId":"host-id-123","level":"info","message":"Ludo game started by host","playerCount":2,"timestamp":"2026-11-12 15:28:00:280"}
+{"gameId":"0caef7b8-b693-4a85-9354-c30eae894b22","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:28:00:280","voiceChannelId":null}
+{"color":"GREEN","gameId":"0caef7b8-b693-4a85-9354-c30eae894b22","level":"info","message":"Player joined Ludo game","timestamp":"2026-11-12 15:28:00:280","userId":"player2-id-456"}
+{"gameId":"0caef7b8-b693-4a85-9354-c30eae894b22","hostId":"host-id-123","level":"info","message":"Ludo game started by host","playerCount":2,"timestamp":"2026-11-12 15:28:00:280"}
+{"code":"INVALID_MOVE","event":"ludo:move-token","gameId":"0caef7b8-b693-4a85-9354-c30eae894b22","level":"warn","message":"You must roll the dice before moving a token.","socketId":"sock-1","timestamp":"2026-11-12 15:28:00:280","userId":"host-id-123"}
+{"gameId":"7ce2b454-7ba1-44e1-9014-9a2b962fcd49","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:28:00:280","voiceChannelId":null}
+{"color":"GREEN","gameId":"7ce2b454-7ba1-44e1-9014-9a2b962fcd49","level":"info","message":"Player joined Ludo game","timestamp":"2026-11-12 15:28:00:280","userId":"player2-id-456"}
+{"gameId":"7ce2b454-7ba1-44e1-9014-9a2b962fcd49","hostId":"host-id-123","level":"info","message":"Ludo game started by host","playerCount":2,"timestamp":"2026-11-12 15:28:00:280"}
+{"gameId":"fef4e328-b84a-4b24-832f-da3e55799734","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:28:00:280","voiceChannelId":null}
+{"gameId":"fef4e328-b84a-4b24-832f-da3e55799734","level":"info","message":"Player reconnected to Ludo game","timestamp":"2026-11-12 15:28:00:280","userId":"host-id-123"}
+{"gameId":"6562df49-69b9-476a-8d1b-fcf1584743c4","hostId":"host-id-123","level":"info","message":"Ludo game room created","timestamp":"2026-11-12 15:28:00:280","voiceChannelId":null}
+{"level":"info","message":"TURN server configured","timestamp":"2026-11-18 14:45:59:4559","urls":"turn:free.expressturn.com:3478"}
+{"0":"S","1":"i","10":"D","11":"a","12":"t","13":"a","14":"b","15":"a","16":"s","17":"e","18":" ","19":"I","2":"m","20":"/","21":"O","22":" ","23":"F","24":"a","25":"i","26":"l","27":"u","28":"r","29":"e","3":"u","4":"l","5":"a","6":"t","7":"e","8":"d","9":" ","level":"error","message":"[P1.02] Error executing entities query on layer businesses:","timestamp":"2026-11-18 14:46:45:4645"}
+{"0":"o","1":"p","10":"e","11":"x","12":"c","13":"e","14":"e","15":"d","16":"e","17":"d","18":" ","19":"t","2":"e","20":"i","21":"m","22":"e","23":" ","24":"l","25":"i","26":"m","27":"i","28":"t","29":" ","3":"r","30":"(","31":"m","32":"a","33":"x","34":"T","35":"i","36":"m","37":"e","38":"M","39":"S","4":"a","40":":","41":" ","42":"2","43":"0","44":"0","45":"0","46":"m","47":"s","48":")","5":"t","6":"i","7":"o","8":"n","9":" ","level":"warn","message":"[P1.02] Count query timed out or failed on layer businesses:","timestamp":"2026-11-18 14:46:46:4646"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-12-03 15:53:18:5318"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-12-03 15:53:19:5319"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-12-03 15:53:19:5319"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-12-03 15:53:19:5319"}
+{"level":"error","message":"[RateLimiter] CRITICAL CONFIGURATION ERROR: RATE_LIMIT_SECRET environment variable is missing or shorter than 16 characters. Rate limiting cannot initialize without an HMAC secret.","timestamp":"2026-12-03 15:53:24:5324"}
+{"level":"error","message":"[RateLimiter] Redis unavailable or config error on protected route \"/api/auth/2fa/login-verify\". Failing closed.","timestamp":"2026-12-03 15:54:15:5415"}
+{"level":"error","message":"[RateLimiter] Redis unavailable or config error on protected route \"/api/auth/refresh\". Failing closed.","timestamp":"2026-12-03 15:54:15:5415"}
+{"level":"error","message":"[RateLimiter] Redis unavailable or config error on protected route \"/api/auth/google\". Failing closed.","timestamp":"2026-12-03 15:54:15:5415"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-12-03 15:54:24:5424"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-12-03 15:54:24:5424"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-12-03 15:54:24:5424"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-12-03 15:54:24:5424"}
+{"isDowngrade":true,"level":"info","message":"Privacy settings updated (deny-first)","policyRevision":2,"timestamp":"2026-12-03 15:54:26:5426","userId":"6b1143596e02f7426840ff93"}
+{"isDowngrade":true,"level":"info","message":"Privacy settings updated (deny-first)","policyRevision":2,"timestamp":"2026-12-03 15:54:26:5426","userId":"6b11435a6e02f7426841003e"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-12-03 15:54:28:5428"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-12-03 15:54:28:5428"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-12-03 15:54:28:5428"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-12-03 15:54:28:5428"}
+{"level":"info","message":"Media storage initialized with provider: local","timestamp":"2026-12-03 15:54:28:5428"}
+{"level":"info","message":"Connecting to Redis for distributed rate limiting...","timestamp":"2026-12-03 15:54:28:5428"}
+{"level":"info","message":"Connected to Redis — Distributed rate limiting active and ready","timestamp":"2026-12-03 15:54:28:5428"}
+{"level":"info","message":"Server running on port 0 (0.0.0.0)","timestamp":"2026-12-03 15:54:28:5428"}
+{"level":"info","message":"WebSocket server initialized with JWT authentication","timestamp":"2026-12-03 15:54:28:5428"}
+{"count":8,"level":"info","message":"SFU: initialized mediasoup workers","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"SFU (mediasoup) initialized — SFU mode active for 3+ participant channels","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Connecting to Redis for distributed rate limiting...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"error","message":"FATAL: Redis connection failed or client is not ready. Rate limiting and security services require Redis.","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Connecting to Redis for distributed rate limiting...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Connected to Redis — Distributed rate limiting active and ready","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server running on port 0 (0.0.0.0)","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"WebSocket server initialized with JWT authentication","timestamp":"2026-12-03 15:54:29:5429"}
+{"count":8,"level":"info","message":"SFU: initialized mediasoup workers","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"SFU (mediasoup) initialized — SFU mode active for 3+ participant channels","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"error","message":"[RateLimiter] Redis unavailable or config error on protected route \"/api/auth/login\". Failing closed.","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"error","message":"[RateLimiter] Redis unavailable or config error on protected route \"/api/auth/otp/send\". Failing closed.","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Connecting to Redis for distributed rate limiting...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Connected to Redis — Distributed rate limiting active and ready","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server running on port 0 (0.0.0.0)","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"WebSocket server initialized with JWT authentication","timestamp":"2026-12-03 15:54:29:5429"}
+{"count":8,"level":"info","message":"SFU: initialized mediasoup workers","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"SFU (mediasoup) initialized — SFU mode active for 3+ participant channels","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"error","message":"[RateLimiter] Redis unavailable or config error on protected route \"/api/auth/login\". Failing closed.","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Connecting to Redis for distributed rate limiting...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Connected to Redis — Distributed rate limiting active and ready","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server running on port 0 (0.0.0.0)","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"WebSocket server initialized with JWT authentication","timestamp":"2026-12-03 15:54:29:5429"}
+{"count":8,"level":"info","message":"SFU: initialized mediasoup workers","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"SFU (mediasoup) initialized — SFU mode active for 3+ participant channels","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Connecting to Redis for distributed rate limiting...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Connected to Redis — Distributed rate limiting active and ready","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server running on port 0 (0.0.0.0)","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"WebSocket server initialized with JWT authentication","timestamp":"2026-12-03 15:54:29:5429"}
+{"count":8,"level":"info","message":"SFU: initialized mediasoup workers","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"SFU (mediasoup) initialized — SFU mode active for 3+ participant channels","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"error","message":"FATAL: RATE_LIMIT_SECRET environment variable is missing or shorter than 16 characters. Rate limiting cannot initialize without an HMAC secret.","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"error","message":"FATAL: RATE_LIMIT_SECRET environment variable is missing or shorter than 16 characters. Rate limiting cannot initialize without an HMAC secret.","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"error","message":"FATAL: RATE_LIMIT_SECRET environment variable is missing or shorter than 16 characters. Rate limiting cannot initialize without an HMAC secret.","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"error","message":"FATAL: RATE_LIMIT_SECRET environment variable is missing or shorter than 16 characters. Rate limiting cannot initialize without an HMAC secret.","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:29:5429"}
+{"level":"error","message":"FATAL: RATE_LIMIT_SECRET environment variable is missing or shorter than 16 characters. Rate limiting cannot initialize without an HMAC secret.","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"Connecting to Redis for distributed rate limiting...","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"Connected to Redis — Distributed rate limiting active and ready","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"Server running on port 0 (0.0.0.0)","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"WebSocket server initialized with JWT authentication","timestamp":"2026-12-03 15:54:30:5430"}
+{"count":8,"level":"info","message":"SFU: initialized mediasoup workers","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"SFU (mediasoup) initialized — SFU mode active for 3+ participant channels","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"Gracefully shutting down server...","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"info","message":"Server and all connections closed gracefully","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-12-03 15:54:30:5430"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-12-03 15:54:33:5433"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-12-03 15:54:33:5433"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-12-03 15:54:33:5433"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-12-03 15:54:33:5433"}
+{"handle":"vc_owner","level":"info","message":"WebSocket authentication successful","socketId":"nRFf-l1H3xrcAtABAAAC","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfebf"}
+{"handle":"vc_owner","level":"info","message":"User connected via WebSocket","socketId":"nRFf-l1H3xrcAtABAAAC","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfebf"}
+{"handle":"vc_owner","level":"info","message":"User joined notification rooms","room":"user:6b114362d0dd908864edfebf","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfebf"}
+{"level":"info","message":"[Presence] User 6b114362d0dd908864edfebf is now ONLINE - broadcasted immediately","timestamp":"2026-12-03 15:54:34:5434"}
+{"level":"info","message":"Dating WebSocket handlers initialized","timestamp":"2026-12-03 15:54:34:5434"}
+{"handle":"vc_member","level":"info","message":"WebSocket authentication successful","socketId":"_N7563ZO9y4So_WKAAAD","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfec1"}
+{"handle":"vc_member","level":"info","message":"User connected via WebSocket","socketId":"_N7563ZO9y4So_WKAAAD","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfec1"}
+{"handle":"vc_member","level":"info","message":"User joined notification rooms","room":"user:6b114362d0dd908864edfec1","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfec1"}
+{"level":"info","message":"[Presence] User 6b114362d0dd908864edfec1 is now ONLINE - broadcasted immediately","timestamp":"2026-12-03 15:54:34:5434"}
+{"level":"info","message":"User approved to speak","roomId":"6b114362d0dd908864edfec7","targetUserId":"6b114362d0dd908864edfec1","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfebf"}
+{"level":"info","message":"Socket disconnected, cleaning up voice channels","reason":"server shutting down","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfebf"}
+{"level":"info","message":"Socket disconnected, cleaning up voice channels","reason":"server shutting down","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfec1"}
+{"channelId":"6b114362d0dd908864edfec3","level":"info","message":"Removed disconnected user from voice channel","reason":"server shutting down","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfec1"}
+{"level":"info","message":"User disconnected from groups","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfec1"}
+{"level":"info","message":"User disconnected from WebSocket","reason":"server shutting down","socketId":"_N7563ZO9y4So_WKAAAD","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfec1"}
+{"error":"No matching document found for id \"6b114362d0dd908864edfec3\" version 0 modifiedPaths \"participants\"","level":"error","message":"Error cleaning up voice channels on disconnect","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfebf"}
+{"level":"info","message":"User disconnected from groups","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfebf"}
+{"level":"info","message":"User disconnected from WebSocket","reason":"server shutting down","socketId":"nRFf-l1H3xrcAtABAAAC","timestamp":"2026-12-03 15:54:34:5434","userId":"6b114362d0dd908864edfebf"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-12-03 15:54:35:5435"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-12-03 15:54:35:5435"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-12-03 15:54:35:5435"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-12-03 15:54:35:5435"}
+{"errorLabelSet":{},"level":"error","message":"[Presence] Database update error: Client must be connected before running operations","stack":"MongoNotConnectedError: Client must be connected before running operations\n    at autoConnect (/home/shahid/projects/WebSocket/node_modules/mongodb/src/operations/execute_operation.ts:139:13)\n    at executeOperation (/home/shahid/projects/WebSocket/node_modules/mongodb/src/operations/execute_operation.ts:71:25)\n    at Collection.findOneAndUpdate (/home/shahid/projects/WebSocket/node_modules/mongodb/src/collection.ts:1041:34)\n    at NativeCollection.<computed> [as findOneAndUpdate] (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:246:33)\n    at model.Query._findOneAndUpdate (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/query.js:3536:43)\n    at model.Query.exec (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/query.js:4627:80)\n    at processTicksAndRejections (node:internal/process/task_queues:105:5)\n    at /home/shahid/.astra_worktrees/be_remediation/src/websocket/presenceHandlers.js:21:5","timestamp":"2026-12-03 15:54:35:5435"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-12-03 15:54:36:5436"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-12-03 15:54:36:5436"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-12-03 15:54:36:5436"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-12-03 15:54:36:5436"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-12-03 15:54:38:5438"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-12-03 15:54:38:5438"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-12-03 15:54:38:5438"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-12-03 15:54:38:5438"}
+{"handle":"ws_life_1796293478855","level":"info","message":"WebSocket authentication successful","socketId":"drh7w-OwF1O-hllDAAAB","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User connected via WebSocket","socketId":"drh7w-OwF1O-hllDAAAB","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User joined notification rooms","room":"user:6b11436627da0799c58c8dc6","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"[Presence] User 6b11436627da0799c58c8dc6 is now ONLINE - broadcasted immediately","timestamp":"2026-12-03 15:54:39:5439"}
+{"level":"info","message":"Dating WebSocket handlers initialized","timestamp":"2026-12-03 15:54:39:5439"}
+{"level":"info","message":"Socket disconnected, cleaning up voice channels","reason":"client namespace disconnect","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from groups","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from WebSocket","reason":"client namespace disconnect","socketId":"drh7w-OwF1O-hllDAAAB","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"WebSocket authentication successful","socketId":"xrOIYRngJSQcJJfVAAAD","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User connected via WebSocket","socketId":"xrOIYRngJSQcJJfVAAAD","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User joined notification rooms","room":"user:6b11436627da0799c58c8dc6","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"[Presence] User 6b11436627da0799c58c8dc6 is now ONLINE - broadcasted immediately","timestamp":"2026-12-03 15:54:39:5439"}
+{"level":"info","message":"Socket disconnected, cleaning up voice channels","reason":"client namespace disconnect","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from groups","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from WebSocket","reason":"client namespace disconnect","socketId":"xrOIYRngJSQcJJfVAAAD","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"WebSocket authentication successful","socketId":"aoYYst0kw1ukDwYPAAAF","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User connected via WebSocket","socketId":"aoYYst0kw1ukDwYPAAAF","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User joined notification rooms","room":"user:6b11436627da0799c58c8dc6","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"[Presence] User 6b11436627da0799c58c8dc6 is now ONLINE - broadcasted immediately","timestamp":"2026-12-03 15:54:39:5439"}
+{"level":"info","message":"Socket disconnected, cleaning up voice channels","reason":"client namespace disconnect","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from groups","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from WebSocket","reason":"client namespace disconnect","socketId":"aoYYst0kw1ukDwYPAAAF","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"WebSocket authentication successful","socketId":"CexIAsjr7Hh13g9VAAAH","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User connected via WebSocket","socketId":"CexIAsjr7Hh13g9VAAAH","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User joined notification rooms","room":"user:6b11436627da0799c58c8dc6","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"[Presence] User 6b11436627da0799c58c8dc6 is now ONLINE - broadcasted immediately","timestamp":"2026-12-03 15:54:39:5439"}
+{"level":"info","message":"Socket disconnected, cleaning up voice channels","reason":"client namespace disconnect","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from groups","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from WebSocket","reason":"client namespace disconnect","socketId":"CexIAsjr7Hh13g9VAAAH","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"WebSocket authentication successful","socketId":"kAGJV4SP8jnCz8ZAAAAJ","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User connected via WebSocket","socketId":"kAGJV4SP8jnCz8ZAAAAJ","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"handle":"ws_life_1796293478855","level":"info","message":"User joined notification rooms","room":"user:6b11436627da0799c58c8dc6","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"[Presence] User 6b11436627da0799c58c8dc6 is now ONLINE - broadcasted immediately","timestamp":"2026-12-03 15:54:39:5439"}
+{"level":"info","message":"Socket disconnected, cleaning up voice channels","reason":"server shutting down","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from groups","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"level":"info","message":"User disconnected from WebSocket","reason":"server shutting down","socketId":"kAGJV4SP8jnCz8ZAAAAJ","timestamp":"2026-12-03 15:54:39:5439","userId":"6b11436627da0799c58c8dc6"}
+{"errorLabelSet":{},"level":"error","message":"[Presence] Database update error: Client must be connected before running operations","stack":"MongoNotConnectedError: Client must be connected before running operations\n    at autoConnect (/home/shahid/projects/WebSocket/node_modules/mongodb/src/operations/execute_operation.ts:139:13)\n    at executeOperation (/home/shahid/projects/WebSocket/node_modules/mongodb/src/operations/execute_operation.ts:71:25)\n    at Collection.findOneAndUpdate (/home/shahid/projects/WebSocket/node_modules/mongodb/src/collection.ts:1041:34)\n    at NativeCollection.<computed> [as findOneAndUpdate] (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/drivers/node-mongodb-native/collection.js:246:33)\n    at model.Query._findOneAndUpdate (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/query.js:3536:43)\n    at model.Query.exec (/home/shahid/projects/WebSocket/node_modules/mongoose/lib/query.js:4627:80)\n    at processTicksAndRejections (node:internal/process/task_queues:105:5)\n    at runNextTicks (node:internal/process/task_queues:69:3)\n    at processTimers (node:internal/timers:540:9)\n    at /home/shahid/.astra_worktrees/be_remediation/src/websocket/presenceHandlers.js:21:5","timestamp":"2026-12-03 15:54:40:5440"}
+{"level":"warn","message":"No TURN server configured — calls may fail behind symmetric NAT. Set TURN_SERVER_URL, TURN_USERNAME, TURN_CREDENTIAL env vars.","timestamp":"2026-12-03 15:54:40:5440"}
+{"level":"warn","message":"OpenRouteService API key not configured. Routing will be limited.","timestamp":"2026-12-03 15:54:40:5440"}
+{"level":"warn","message":"Foursquare API key not configured. Place discovery will be limited.","timestamp":"2026-12-03 15:54:40:5440"}
+{"level":"warn","message":"Yelp API key not configured. Reviews will be limited.","timestamp":"2026-12-03 15:54:40:5440"}

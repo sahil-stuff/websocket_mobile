@@ -5,6 +5,7 @@
 
 import { getMigrationState } from '../core/storage/database';
 import { migrateChatHistory, MigrationResult } from './chatMigrationService';
+import { getSessionContext, isSessionCurrent, registerWorker } from '../core/auth/sessionLifecycle';
 
 export const MAX_CONCURRENT_MIGRATIONS = 1;
 
@@ -92,8 +93,13 @@ class ChatMigrationCoordinator {
     if (this.isRunning) return;
     this.isRunning = true;
 
+    const { accountId: capturedAccountId, generation: capturedGen } = getSessionContext();
+
     try {
       while (this.pendingQueue.length > 0 && this.activeJobs.size < MAX_CONCURRENT_MIGRATIONS) {
+        if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+          break;
+        }
         if (!this.networkOnline) {
           console.warn('[Coordinator] Network offline. Pausing background migration processing.');
           break;
@@ -109,11 +115,16 @@ class ChatMigrationCoordinator {
         this.activeJobs.add(chatId);
         console.log(`[Coordinator] Starting migration for chat: ${chatId}. Active jobs: ${this.activeJobs.size}`);
 
-        // Execute migration asynchronously without blocking the loop
-        this.runSingleMigration(chatId).finally(() => {
-          this.activeJobs.delete(chatId);
-          // Trigger next queue pass
-          setImmediate(() => this.processQueue());
+        const runJob = () => this.runSingleMigration(chatId, capturedAccountId, capturedGen);
+        const tracked = capturedAccountId
+          ? registerWorker(`migration:${chatId}`, capturedGen, runJob)
+          : runJob();
+
+        tracked.finally(() => {
+          if (!capturedAccountId || isSessionCurrent(capturedAccountId, capturedGen)) {
+            this.activeJobs.delete(chatId);
+            setImmediate(() => this.processQueue());
+          }
         });
       }
     } finally {
@@ -124,9 +135,22 @@ class ChatMigrationCoordinator {
   /**
    * Executes a single chat migration job and categorizes results.
    */
-  private async runSingleMigration(chatId: string): Promise<MigrationResult> {
+  private async runSingleMigration(
+    chatId: string,
+    capturedAccountId: string | null = null,
+    capturedGen: number = 0
+  ): Promise<MigrationResult> {
     try {
       const result = await migrateChatHistory(chatId, this.customFetchFn);
+
+      if (capturedAccountId && !isSessionCurrent(capturedAccountId, capturedGen)) {
+        return {
+          success: false,
+          status: 'TRANSIENT_ERROR',
+          migratedCount: 0,
+          message: 'Migration superseded by account switch',
+        };
+      }
 
       if (result.status === 'COMPLETED') {
         this.completedChats.add(chatId);
@@ -169,12 +193,16 @@ class ChatMigrationCoordinator {
     return Array.from(this.failedPermanentChats);
   }
 
-  public resetStateForTesting(): void {
+  public resetForAccountSwitch(): void {
     this.pendingQueue = [];
     this.activeJobs.clear();
     this.completedChats.clear();
     this.failedPermanentChats.clear();
     this.isRunning = false;
+  }
+
+  public resetStateForTesting(): void {
+    this.resetForAccountSwitch();
     this.networkOnline = true;
   }
 }

@@ -10,6 +10,7 @@ import { LeafletMapView } from '../../../src/components/map/LeafletMapView';
 import ModalWrapper from '../../../src/components/ui/ModalWrapper';
 import { useToast } from '../../../src/context/ToastContext';
 
+import { startExternalNavigation } from '../../../src/utils/navigationHelper';
 import * as Location from 'expo-location';
 
 const CATEGORY_MAP: Record<string, string> = {
@@ -211,9 +212,45 @@ export default function BusinessDiscoverScreen() {
           {item.location?.address && (
             <View style={s.metaItem}>
               <MaterialIcons name="place" size={14} color="#94a3b8" />
-              <Text style={s.metaText} numberOfLines={1}>{item.location.address}</Text>
+              <Text style={s.metaText} numberOfLines={1}>
+                {typeof item.location.address === 'string' ? item.location.address : item.location.address?.formatted || ''}
+              </Text>
             </View>
           )}
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+          <TouchableOpacity 
+            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#0d59f2', paddingVertical: 8, borderRadius: 10 }}
+            onPress={() => {
+              const coords = item.location?.coordinates;
+              if (coords && coords.length === 2) {
+                router.push({
+                  pathname: '/(tabs)/location',
+                  params: { navLat: coords[1], navLng: coords[0], navName: item.name }
+                } as any);
+              } else {
+                showError('Business location coordinates unavailable.');
+              }
+            }}
+          >
+            <MaterialIcons name="navigation" size={16} color="#ffffff" />
+            <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: 'bold' }}>Navigate</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' }}
+            onPress={() => {
+              const coords = item.location?.coordinates;
+              if (coords && coords.length === 2) {
+                startExternalNavigation(coords[1], coords[0], item.name);
+              } else {
+                showError('Business location coordinates unavailable.');
+              }
+            }}
+          >
+            <MaterialIcons name="open-in-new" size={16} color="#3b82f6" />
+          </TouchableOpacity>
         </View>
       </View>
     </View>

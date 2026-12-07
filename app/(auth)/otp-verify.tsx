@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform
 import { useRouter } from 'expo-router';
 import { useDispatch } from 'react-redux';
 import { setCredentials } from '../../src/features/auth/authSlice';
+import { activateAccountSession } from '../../src/core/auth/sessionLifecycle';
 import { setSecureItem } from '../../src/core/storage/secureStore';
 import { theme } from '../../src/theme/tokens';
 import { axiosClient } from '../../src/core/api/axiosClient';
@@ -25,7 +26,7 @@ export default function OTPVerifyScreen() {
       const user = data.user || data.data?.user;
       
       await setSecureItem('accessToken', token);
-      dispatch(setCredentials({ user, token }));
+      await activateAccountSession(user, token, dispatch);
       router.replace('/(tabs)' as any);
     } catch (error: any) {
       showError(error.response?.data?.message || error.message || 'Verification Error');

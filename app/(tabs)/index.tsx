@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, Modal, FlatList,
@@ -11,7 +11,7 @@ import { fetchFeed, toggleLike, postRemoved } from '../../src/features/post/post
 import { logout } from '../../src/features/auth/authSlice';
 import { removeSecureItem } from '../../src/core/storage/secureStore';
 import { socketClient } from '../../src/core/socket/socketClient';
-import { axiosClient } from '../../src/core/api/axiosClient';
+import { axiosClient, performCoordinatedLogout } from '../../src/core/api/axiosClient';
 import { ENDPOINTS, SOCKET_SERVER_URL } from '../../src/core/api/endpoints';
 import { usePresence } from '../../src/hooks/usePresence';
 import CommentsModal from '../../src/components/post/CommentsModal';
@@ -27,6 +27,8 @@ import { Video, ResizeMode } from 'expo-av';
 import { getMediaUrl } from '../../src/utils/mediaUtils';
 import { PostSkeleton } from '../../src/components/ui/PostSkeleton';
 import GlobalSearchModal from '../../src/components/search/GlobalSearchModal';
+import { FeedVideoPlayer } from '../../src/components/post/FeedVideoPlayer';
+import { MediaLightboxModal, LightboxMediaItem } from '../../src/components/ui/MediaLightboxModal';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -52,6 +54,24 @@ export default function HomeScreen() {
   const [isPosting, setIsPosting] = useState(false);
   const [storyGroups, setStoryGroups] = useState<any[]>([]);
   const { isOnline } = usePresence();
+
+  // Active Frame Video & Lightbox
+  const [activeVisiblePostId, setActiveVisiblePostId] = useState<string | null>(null);
+  const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
+
+  const viewabilityConfig = useRef({
+    itemVisiblePercentThreshold: 50,
+    waitForInteraction: false,
+  }).current;
+
+  const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
+    if (viewableItems && viewableItems.length > 0) {
+      const first = viewableItems[0];
+      if (first?.item) {
+        setActiveVisiblePostId(first.item.id || first.item._id || null);
+      }
+    }
+  }).current;
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -237,8 +257,7 @@ export default function HomeScreen() {
   const initials = (name: string) => name ? name.substring(0, 2).toUpperCase() : 'JB';
 
   const handleLogout = async () => {
-    await removeSecureItem('accessToken');
-    dispatch(logout());
+    await performCoordinatedLogout(() => dispatch(logout()));
     router.replace('/(auth)/login' as any);
   };
 
@@ -288,14 +307,35 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <ScrollView 
-        contentContainerStyle={s.scroll} 
+      <FlatList
+        data={feedLoading ? [] : feed}
+        keyExtractor={(item) => item.id || item._id}
+        contentContainerStyle={s.scroll}
         showsVerticalScrollIndicator={false}
+        ListFooterComponent={<View style={{ height: 100 }} />}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={['#3b82f6']} tintColor="#3b82f6" />
         }
-      >
-        {/* Search Bar */}
+        viewabilityConfig={viewabilityConfig}
+        onViewableItemsChanged={onViewableItemsChanged}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
+        ListEmptyComponent={!feedLoading ? () => (
+          <View style={[s.glassEmptyState, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+            <MaterialIcons name="dynamic-feed" size={44} color="#3b82f6" />
+            <Text style={[s.emptyTitle, { color: colors.textPrimary }]}>No posts yet</Text>
+            <Text style={[s.emptySubtitle, { color: colors.textMuted }]}>Be the first to share something with the community</Text>
+            <TouchableOpacity style={s.emptyActionBtn} onPress={() => dispatch(fetchFeed())}>
+              <MaterialIcons name="refresh" size={16} color="#ffffff" />
+              <Text style={s.emptyActionText}>Refresh Feed</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+        ListHeaderComponent={() => (
+          <View style={{ gap: 12 }}>
+            {/* Search Bar */}
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => setSearchModalVisible(true)}
@@ -479,34 +519,17 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {feedLoading ? (
-          <View style={{ marginTop: 12 }}>
-            <PostSkeleton />
-            <PostSkeleton />
-            <PostSkeleton />
-          </View>
-        ) : (
-          <FlatList
-            data={feed}
-            scrollEnabled={false}
-            initialNumToRender={4}
-            maxToRenderPerBatch={4}
-            windowSize={5}
-            removeClippedSubviews={Platform.OS === 'android'}
-            keyExtractor={(item) => item.id || item._id}
-            ListEmptyComponent={() => (
-              <View style={[s.glassEmptyState, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-                <MaterialIcons name="dynamic-feed" size={44} color="#3b82f6" />
-                <Text style={[s.emptyTitle, { color: colors.textPrimary }]}>No posts yet</Text>
-                <Text style={[s.emptySubtitle, { color: colors.textMuted }]}>Be the first to share something with the community</Text>
-                <TouchableOpacity style={s.emptyActionBtn} onPress={() => dispatch(fetchFeed())}>
-                  <MaterialIcons name="refresh" size={16} color="#ffffff" />
-                  <Text style={s.emptyActionText}>Refresh Feed</Text>
-                </TouchableOpacity>
+            {feedLoading && (
+              <View style={{ marginTop: 12 }}>
+                <PostSkeleton />
+                <PostSkeleton />
+                <PostSkeleton />
               </View>
             )}
-            renderItem={({ item: post }) => (
-              <View style={[s.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder, marginBottom: 10 }]}>
+          </View>
+        )}
+        renderItem={({ item: post }) => (
+          <View style={[s.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
                 <View style={s.postHead}>
                   <View style={s.userListLeft}>
                     <TouchableOpacity 
@@ -531,7 +554,7 @@ export default function HomeScreen() {
                         if (targetId) router.push(`/(tabs)/profile/${targetId}` as any);
                       }}
                     >
-                      <Text style={[s.userListName, { color: colors.textPrimary }]}>{post.author?.name || 'Unknown'}</Text>
+                      <Text style={[s.userListName, { color: colors.textPrimary }]}>{post.author?.name || post.author?.displayName || post.author?.username || (post.author?.handle ? `@${post.author.handle.replace(/^@+/, '')}` : 'User')}</Text>
                       <Text style={[s.postTime, { color: colors.textMuted }]}>{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</Text>
                     </TouchableOpacity>
                   </View>
@@ -547,37 +570,55 @@ export default function HomeScreen() {
                 
                 {/* Media rendering (Photos & Videos) */}
                 {(() => {
-                  const mediaList = post.media && post.media.length > 0 
-                    ? post.media 
-                    : (post.mediaUrl ? [{ url: post.mediaUrl, type: post.mediaType || (post.mediaUrl.match(/\.(mp4|mov|webm|avi)$/i) ? 'video' : 'image') }] : []);
+                  const mediaList = (post.media && post.media.length > 0)
+                    ? post.media
+                    : (post.attachments && post.attachments.length > 0)
+                    ? post.attachments
+                    : (post.images && post.images.length > 0)
+                    ? post.images
+                    : (post.mediaUrl ? [{ url: post.mediaUrl, type: post.mediaType || (post.mediaUrl.match(/\.(mp4|mov|webm|avi)$/i) ? 'video' : 'image') }] 
+                    : (post.image ? [{ url: post.image, type: 'image' }] : []));
                   
                   if (mediaList.length === 0) return null;
 
                   return (
                     <View style={{ marginTop: 8, borderRadius: 12, overflow: 'hidden', gap: 8 }}>
                       {mediaList.map((mItem: any, idx: number) => {
-                        const mediaSrc = getMediaUrl(mItem.url || mItem);
-                        const isVideo = mItem.type === 'video' || (typeof mItem.url === 'string' && mItem.url.match(/\.(mp4|mov|webm|avi|mkv)$/i));
+                        const rawUrl = typeof mItem === 'string' ? mItem : (mItem.url || mItem.filePath || mItem.path || '');
+                        const mediaSrc = getMediaUrl(rawUrl);
+                        const isVideo = mItem.type === 'video' || (typeof rawUrl === 'string' && rawUrl.match(/\.(mp4|mov|webm|avi|mkv)$/i));
                         
                         if (isVideo) {
                           return (
-                            <View key={idx} style={{ width: '100%', height: 240, backgroundColor: '#000', borderRadius: 12, overflow: 'hidden' }}>
-                              <Video
-                                source={{ uri: mediaSrc }}
-                                style={{ width: '100%', height: '100%' }}
-                                useNativeControls
-                                resizeMode={ResizeMode.CONTAIN}
-                                isLooping
-                              />
-                            </View>
+                            <FeedVideoPlayer
+                              key={idx}
+                              uri={mediaSrc}
+                              isActive={activeVisiblePostId === (post.id || post._id)}
+                              onPress={() => setLightboxMedia({
+                                url: mediaSrc,
+                                type: 'video',
+                                authorName: post.author?.name || 'Video Post',
+                                caption: post.content
+                              })}
+                            />
                           );
                         } else {
                           return (
-                            <Image
+                            <TouchableOpacity
                               key={idx}
-                              source={{ uri: mediaSrc }}
-                              style={{ width: '100%', height: 240, borderRadius: 12, resizeMode: 'cover' }}
-                            />
+                              activeOpacity={0.9}
+                              onPress={() => setLightboxMedia({
+                                url: mediaSrc,
+                                type: 'image',
+                                authorName: post.author?.name || 'Photo Post',
+                                caption: post.content
+                              })}
+                            >
+                              <Image
+                                source={{ uri: mediaSrc }}
+                                style={{ width: '100%', height: 240, borderRadius: 12, resizeMode: 'cover' as const }}
+                              />
+                            </TouchableOpacity>
                           );
                         }
                       })}
@@ -620,10 +661,7 @@ export default function HomeScreen() {
                 })()}
               </View>
             )}
-          />
-        )}
-        <View style={{ height: 100 }} />
-      </ScrollView>
+      />
 
       {/* Floating Create Post Button */}
       <TouchableOpacity 
@@ -702,20 +740,28 @@ export default function HomeScreen() {
             data={activeUsers}
             style={{ maxHeight: 300 }}
             keyExtractor={(item, i) => item.id || String(i)}
-            renderItem={({ item }) => (
-              <View style={[s.userListRow, { marginBottom: 10 }]}>
-                <View style={s.userListLeft}>
-                  <View style={[s.smallAvatar, { backgroundColor: '#0d9488' }]}>
-                    <Text style={s.smallAvatarText}>{item.avatar || initials(item.name || 'U')}</Text>
+            renderItem={({ item }) => {
+              const avatarRaw = typeof item.avatar === 'string' ? item.avatar : item.avatar?.url;
+              const isAvatarImage = Boolean(avatarRaw && (avatarRaw.startsWith('http') || avatarRaw.startsWith('/') || avatarRaw.includes('avatar') || avatarRaw.includes('.png') || avatarRaw.includes('.jpg') || avatarRaw.includes('.jpeg')));
+              return (
+                <View style={[s.userListRow, { marginBottom: 10 }]}>
+                  <View style={s.userListLeft}>
+                    <View style={[s.smallAvatar, { backgroundColor: '#0d9488', overflow: 'hidden' }]}>
+                      {isAvatarImage ? (
+                        <Image source={{ uri: getMediaUrl(avatarRaw) }} style={{ width: '100%', height: '100%', borderRadius: 16 }} resizeMode="cover" />
+                      ) : (
+                        <Text style={s.smallAvatarText}>{initials(item.name || 'U')}</Text>
+                      )}
+                    </View>
+                    <View>
+                      <Text style={s.userListName}>{item.name}</Text>
+                      <Text style={s.postTime}>{item.handle ? (item.handle.startsWith('@') ? item.handle : `@${item.handle}`) : (item.email || '')}</Text>
+                    </View>
                   </View>
-                  <View>
-                    <Text style={s.userListName}>{item.name}</Text>
-                    <Text style={s.postTime}>{item.handle || ''}</Text>
-                  </View>
+                  <View style={s.onlinePill}><Text style={s.onlinePillText}>● Online</Text></View>
                 </View>
-                <View style={s.onlinePill}><Text style={s.onlinePillText}>● Online</Text></View>
-              </View>
-            )}
+              );
+            }}
           />
         )}
       </ModalWrapper>
@@ -783,6 +829,13 @@ export default function HomeScreen() {
         visible={searchModalVisible}
         onClose={() => setSearchModalVisible(false)}
       />
+
+      {/* Media Lightbox with Zoom */}
+      <MediaLightboxModal
+        visible={!!lightboxMedia}
+        media={lightboxMedia}
+        onClose={() => setLightboxMedia(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -825,7 +878,7 @@ const s = StyleSheet.create({
     position: 'absolute', top: 6, right: 6,
     width: 7, height: 7, borderRadius: 4, backgroundColor: '#f43f5e',
   },
-  scroll: { padding: 16, gap: 14 },
+  scroll: { padding: 16, gap: 12 },
   searchBar: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     ...GLASS, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10,

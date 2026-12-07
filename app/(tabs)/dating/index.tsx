@@ -10,6 +10,7 @@ import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 
 import { useTheme } from '../../../src/hooks/useTheme';
+import { DatingSkeleton } from '../../../src/components/ui/DatingSkeleton';
 
 const { width, height } = Dimensions.get('window');
 
@@ -78,9 +79,7 @@ export default function DatingDiscoverScreen() {
       </View>
 
       {loading ? (
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#ec4899" />
-        </View>
+        <DatingSkeleton />
       ) : topProfile ? (
         <View style={s.cardContainer}>
           {/* Main Swipe Card */}
