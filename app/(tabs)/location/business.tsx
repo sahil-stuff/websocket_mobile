@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, StatusBar, Platform, TouchableOpacity,
-  FlatList, TextInput, ActivityIndicator, Modal, ScrollView, Image
+  FlatList, TextInput, ActivityIndicator, Modal, ScrollView, Image, Alert
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSelector } from 'react-redux';
 import { MaterialIcons } from '@expo/vector-icons';
 import { businessesApi } from '../../../src/services/locationApi';
+import { RootState } from '../../../src/store';
 import { LeafletMapView } from '../../../src/components/map/LeafletMapView';
 import ModalWrapper from '../../../src/components/ui/ModalWrapper';
 import { useToast } from '../../../src/context/ToastContext';
@@ -29,11 +31,14 @@ const CATEGORIES = ['Restaurant', 'Cafe', 'Retail', 'Service', 'Gym', 'Salon', '
 export default function BusinessDiscoverScreen() {
   const router = useRouter();
   const { showSuccess, showError, showInfo } = useToast();
+  const currentUser = useSelector((state: RootState) => state.auth?.user);
+  const currentUserId = currentUser?._id || (currentUser as any)?.id;
   const [businesses, setBusinesses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingBusiness, setEditingBusiness] = useState<any | null>(null);
 
   // Create form state
   const [form, setForm] = useState({
@@ -71,8 +76,9 @@ export default function BusinessDiscoverScreen() {
       });
       const list = res.data?.businesses || res.data || (Array.isArray(res) ? res : []);
       setBusinesses(Array.isArray(list) ? list : []);
-    } catch (err) {
+    } catch (err: any) {
       setBusinesses([]);
+      showError(err?.response?.data?.message || 'Could not load businesses. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -171,16 +177,72 @@ export default function BusinessDiscoverScreen() {
         }
       };
 
-      await businessesApi.create(payload);
-      showSuccess('Your business has been listed!');
+      if (editingBusiness) {
+        await businessesApi.update(editingBusiness._id, {
+          ...payload,
+          __v: editingBusiness.__v,
+        });
+        showSuccess('Business updated!');
+      } else {
+        await businessesApi.create(payload);
+        showSuccess('Your business has been listed!');
+      }
       setShowCreateModal(false);
+      setEditingBusiness(null);
       setForm({ name: '', description: '', category: 'Restaurant', address: '' });
       setSelectedLocation(null);
       fetchBusinesses();
     } catch (err: any) {
-      showError(err?.response?.data?.message || 'Could not create business. Please try again.');
+      showError(err?.response?.data?.message || 'Could not save business. Please try again.');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleEditBusiness = (item: any) => {
+    const matchedCat = Object.entries(CATEGORY_MAP).find(([, val]) => val === item.category)?.[0] || 'Other';
+    const addr = typeof item.location?.address === 'string'
+      ? item.location.address
+      : item.location?.address?.formatted || '';
+    setEditingBusiness(item);
+    setForm({
+      name: item.name || '',
+      description: item.description || '',
+      category: matchedCat,
+      address: addr,
+    });
+    if (Array.isArray(item.location?.coordinates) && item.location.coordinates.length === 2) {
+      setSelectedLocation({
+        latitude: item.location.coordinates[1],
+        longitude: item.location.coordinates[0],
+        address: addr,
+      });
+    } else {
+      setSelectedLocation(null);
+    }
+    setShowCreateModal(true);
+  };
+
+  const handleDeleteBusiness = (item: any) => {
+    const performDelete = async () => {
+      try {
+        await businessesApi.delete(item._id);
+        showSuccess('Business removed');
+        fetchBusinesses();
+      } catch (err: any) {
+        showError(err?.response?.data?.message || 'Failed to delete business.');
+      }
+    };
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        if (!window.confirm(`Remove "${item.name}" from the map?`)) return;
+      }
+      performDelete();
+    } else {
+      Alert.alert('Delete Business', `Remove "${item.name}" from the map?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: performDelete },
+      ]);
     }
   };
 
@@ -251,6 +313,23 @@ export default function BusinessDiscoverScreen() {
           >
             <MaterialIcons name="open-in-new" size={16} color="#3b82f6" />
           </TouchableOpacity>
+
+          {currentUserId && String(item.owner?._id || item.owner) === String(currentUserId) && (
+            <>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(59,130,246,0.15)', justifyContent: 'center', alignItems: 'center' }}
+                onPress={() => handleEditBusiness(item)}
+              >
+                <MaterialIcons name="edit" size={16} color="#60a5fa" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(239,68,68,0.15)', justifyContent: 'center', alignItems: 'center' }}
+                onPress={() => handleDeleteBusiness(item)}
+              >
+                <MaterialIcons name="delete-outline" size={16} color="#f87171" />
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </View>
     </View>
@@ -321,7 +400,17 @@ export default function BusinessDiscoverScreen() {
       )}
 
       {/* Create Business Modal */}
-      <ModalWrapper visible={showCreateModal} title="List a Business" onClose={() => setShowCreateModal(false)} maxModalHeight="85%">
+      <ModalWrapper
+        visible={showCreateModal}
+        title={editingBusiness ? 'Edit Business' : 'List a Business'}
+        onClose={() => {
+          setShowCreateModal(false);
+          setEditingBusiness(null);
+          setForm({ name: '', description: '', category: 'Restaurant', address: '' });
+          setSelectedLocation(null);
+        }}
+        maxModalHeight="85%"
+      >
         <ScrollView showsVerticalScrollIndicator={false}>
           <Text style={s.fieldLabel}>Business Name *</Text>
           <TextInput
@@ -412,7 +501,7 @@ export default function BusinessDiscoverScreen() {
             {creating ? (
               <ActivityIndicator size="small" color="#fff" />
             ) : (
-              <Text style={s.submitBtnText}>List Business</Text>
+              <Text style={s.submitBtnText}>{editingBusiness ? 'Save Changes' : 'List Business'}</Text>
             )}
           </TouchableOpacity>
         </ScrollView>

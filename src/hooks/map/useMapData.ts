@@ -48,6 +48,8 @@ export function useMapData(region: any, activeLayer: string) {
           ? 'groups'
           : layerParam === 'channel' || layerParam === 'channels'
           ? 'channels'
+          : layerParam === 'all'
+          ? 'businesses,groups,channels'
           : null;
 
       let res: any = null;
@@ -62,6 +64,30 @@ export function useMapData(region: any, activeLayer: string) {
           });
         } catch {
           res = null;
+        }
+      }
+
+      if (layerParam === 'all' && res?.schemaVersion === 2 && res?.layers) {
+        try {
+          const v1Res = await locationApi.getNearby({
+            lat: region.latitude,
+            lng: region.longitude,
+            radius: 50,
+            layers: 'friends,events',
+            ...bounds,
+            useCache: true,
+          } as any);
+          const v1Layers = v1Res?.data || v1Res || {};
+          if (v1Layers && typeof v1Layers === 'object') {
+            if (Array.isArray(v1Layers.users || v1Layers.friends)) {
+              res.layers.users = v1Layers.users || v1Layers.friends;
+            }
+            if (Array.isArray(v1Layers.events)) {
+              res.layers.events = v1Layers.events;
+            }
+          }
+        } catch {
+          // Keep v2 layers if v1 friends/events supplement fails
         }
       }
 
@@ -159,6 +185,8 @@ export function useMapData(region: any, activeLayer: string) {
           category: item.category || item.genre || item.tag || null,
           status: item.status || 'active',
           avatar: item.avatar || item.coverImage || item.imageUrl || null,
+          isApproximate: Boolean(item.isApproximate ?? (item.precision && item.precision !== 'exact')),
+          coarseRadiusMeters: typeof item.coarseRadiusMeters === 'number' ? item.coarseRadiusMeters : undefined,
           raw: item,
         };
       }).filter((m): m is NonNullable<typeof m> => m !== null);

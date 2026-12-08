@@ -156,12 +156,24 @@ export const businessesApi = {
     const res = await axiosClient.get(ENDPOINTS.BUSINESSES.LIST, { params });
     return res.data;
   },
+  getNearby: async (params: { lat: number; lng: number; radius?: number; category?: string; limit?: number }) => {
+    const res = await axiosClient.get(`${ENDPOINTS.BUSINESSES.LIST}/nearby`, { params });
+    return res.data;
+  },
   getById: async (id: string) => {
     const res = await axiosClient.get(`${ENDPOINTS.BUSINESSES.LIST}/${id}`);
     return res.data;
   },
   create: async (data: any) => {
     const res = await axiosClient.post(ENDPOINTS.BUSINESSES.LIST, data);
+    return res.data;
+  },
+  update: async (id: string, data: any) => {
+    const res = await axiosClient.put(`${ENDPOINTS.BUSINESSES.LIST}/${id}`, data);
+    return res.data;
+  },
+  delete: async (id: string) => {
+    const res = await axiosClient.delete(`${ENDPOINTS.BUSINESSES.LIST}/${id}`);
     return res.data;
   },
   toggleFavorite: async (id: string) => {

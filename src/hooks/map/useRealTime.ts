@@ -60,7 +60,9 @@ export function useRealTime(setMarkers: any, setLoading: any) {
       };
 
       setMarkers((prev: any[]) => {
-        if (prev.some(m => m.id === itemId)) return prev;
+        if (prev.some(m => m.id === itemId)) {
+          return prev.map(m => (m.id === itemId ? { ...m, ...newMarker } : m));
+        }
         return [newMarker, ...prev];
       });
 
