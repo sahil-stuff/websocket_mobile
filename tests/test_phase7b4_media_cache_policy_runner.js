@@ -189,7 +189,19 @@ class MockSQLiteDB {
     if (sql.includes('FROM local_media_cache') && sql.includes('WHERE media_id = ?')) {
       const [media_id] = params;
       const row = this.tables.local_media_cache.find((m) => m.media_id === media_id);
-      return row ? { ...row } : null;
+      return row
+        ? {
+            mediaId: row.media_id,
+            contentHash: row.content_hash,
+            localCacheUri: row.local_cache_uri,
+            mimeType: row.mime_type,
+            fileSize: row.file_size,
+            downloadStatus: row.download_status,
+            lastError: row.last_error,
+            createdAt: row.created_at,
+            lastAccessedAt: row.last_accessed_at,
+          }
+        : null;
     } else if (sql.includes('COUNT(*)') && sql.includes('WHERE download_status = \'CACHED\'')) {
       const cached = this.tables.local_media_cache.filter((m) => m.download_status === 'CACHED');
       const totalCount = cached.length;
@@ -197,7 +209,7 @@ class MockSQLiteDB {
       const timestamps = cached.map((c) => c.last_accessed_at);
       const oldestAccessedAt = timestamps.length ? Math.min(...timestamps) : null;
       const newestAccessedAt = timestamps.length ? Math.max(...timestamps) : null;
-      return { cachedCount: totalCount, totalBytes, oldestAccessedAt, newestAccessedAt };
+      return { cachedCount: totalCount, totalSizeBytes: totalBytes, oldestAccessedAt, newestAccessedAt };
     }
     return null;
   }
@@ -209,13 +221,36 @@ class MockSQLiteDB {
         .filter((m) => m.download_status === 'CACHED' && m.last_accessed_at <= cutoffTime)
         .sort((a, b) => a.last_accessed_at - b.last_accessed_at)
         .slice(0, limit);
-      return filtered.map((r) => ({ ...r }));
+      return filtered.map((r) => ({
+        mediaId: r.media_id,
+        contentHash: r.content_hash,
+        localCacheUri: r.local_cache_uri,
+        mimeType: r.mime_type,
+        fileSize: r.file_size,
+        downloadStatus: r.download_status,
+        lastError: r.last_error,
+        createdAt: r.created_at,
+        lastAccessedAt: r.last_accessed_at,
+      }));
     } else if (sql.includes('download_status IN (\'NOT_CACHED\'')) {
       const [thresholdTime] = params;
       const filtered = this.tables.local_media_cache
         .filter((m) => ['NOT_CACHED', 'TRANSIENT_FAILURE', 'PERMANENT_FAILURE', 'STORAGE_FULL'].includes(m.download_status) && m.last_accessed_at <= thresholdTime)
         .sort((a, b) => a.last_accessed_at - b.last_accessed_at);
-      return filtered.map((r) => ({ ...r }));
+      return filtered.map((r) => ({
+        mediaId: r.media_id,
+        contentHash: r.content_hash,
+        localCacheUri: r.local_cache_uri,
+        mimeType: r.mime_type,
+        fileSize: r.file_size,
+        downloadStatus: r.download_status,
+        lastError: r.last_error,
+        createdAt: r.created_at,
+        lastAccessedAt: r.last_accessed_at,
+      }));
+    } else if (sql.includes('FROM messages') && sql.includes('WHERE chat_id = ?')) {
+      const [chat_id] = params;
+      return this.tables.messages.filter((m) => m.chat_id === chat_id).map((m) => ({ ...m }));
     } else if (sql.includes('GROUP BY download_status')) {
       const counts = {};
       for (const item of this.tables.local_media_cache) {
