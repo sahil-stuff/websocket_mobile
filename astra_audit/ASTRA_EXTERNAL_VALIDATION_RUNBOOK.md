@@ -76,3 +76,4 @@
   adb -s 897f17df shell dumpsys batterystats com.websocket.app > /tmp/oneplus9r_battery.txt
   ```
 - **Current Status:** **Smoke Baseline PASS** (`task-1913`); Interactive 60s GPU / 30-min GPS walk / two-device call / battery profiling **`BLOCKED_EXTERNAL`** (requires human operator physical interaction & second peer device).
+
