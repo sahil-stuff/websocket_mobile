@@ -279,3 +279,96 @@ M client/src/components/map/v3/AliveMapOverlay.test.jsx
   subagent-Hub-Screen-Designer-self-f8eae97e      eb001ab Push
   subagent-Meetings-Screen-Designer-self-ff4100c3 eb001ab Push
 ```
+
+
+## 4. Pre-Integration Security & Hygiene Risk Classification
+
+### Must-Exclude / Delete Before Any Commit or Merge (BLOCKER)
+- **Secrets / PII / Password Scripts:**
+  - `W/check-password.js` (untracked: hardcoded bcrypt hash + candidate password list)
+  - `W/check-user.js` (untracked: queries `conwick007@gmail.com` & logs password hash)
+  - `W/src/tests/integration/manual-websocket-broadcast-test.js:57` (pre-existing tracked file: hardcoded `mongodb+srv://...` Atlas URI)
+- **Generated / Debug / Binary Artifacts:**
+  - `M/scratch/` (screenshots, XML dumps, `render_proxy_4000.js`, one-off scripts)
+  - `M/logs/`, `W/coverage/`, `M/coverage/`, `.ai-debug.pid`
+  - `M/astra_plans.zip`, `M/docs/user_discovery_architecture_plan.zip`
+  - `M/node_modules/.package-lock.json`, `M/.expo/devices.json`
+- **Release Config Drift:**
+  - `M/app.json` (`"usesCleartextTraffic": true` at L32, `version: 1.0.1` vs `app.config.js` `1.0.0`)
+
+### Safe Integration Ancestry (`W`)
+- `main` = `d32baaf34df4eabc7dcf8932efabbc2f2397612f`
+- `astra/sec-remediation` (`7e68e5f`) → direct fast-forward descendant of `main`
+- `astra/p2-motion-geometry` (`3225d05`) → direct fast-forward descendant of `astra/sec-remediation` (`0` merge-tree conflicts vs `main`)
+
+
+### Pre-Integration Remediation Gate Resolution (2026-12-07)
+- **Non-Destructive Remediations Applied (Zero Deletions / Zero Git Ops):**
+  - `W/src/tests/integration/manual-websocket-broadcast-test.js:57-61`: Removed hardcoded Atlas URI; requires `process.env.MONGODB_URI`.
+  - `W/src/websocket/index.js:182-201`: Fixed degraded-mode `userRateLimit` double-increment bug.
+  - `W/src/websocket/eventHandlers.js:102-134`: Added organizer/creator ownership check & `safeUpdates` whitelist on `event:notify_update`.
+  - `M/app.json:6,15,28-33`: Removed `usesCleartextTraffic: true` and aligned `version` (`1.0.0`) / `versionCode` (`1`) with `app.config.js`.
+  - `M/src/components/map/LeafletMapView.tsx:36,72`: Tightened CSP `img-src` and stripped `[<>]` from `id` in `sanitizeMarkersForBridge`.
+  - `W/.gitignore` & `M/.gitignore`: Added exclusions for `coverage/`, `scratch/`, `logs/`, `*.zip`, `.ai-debug.pid`, `check-password.js`, `check-user.js` (files preserved on disk).
+- **Independent Gate Verdicts:** Security Auditor (`ab53dbf8`) **`CONDITIONALLY READY`** (pending `git rm --cached` on previously-tracked excluded artifacts at commit time); Nemotron (`task-1219`) **`READY`** (`7/7 PASS`).
+- **Post-Final-Edit Regressions:** **372 / 372 PASS** (`M` `task-1207`: **210/210** + `tsc` 0 errors; `W` `task-1208`: **133/133**; `W/client`: **29/29**).
+
+
+## 5. Final Integration Readiness Audit Reconciliation (2026-12-08)
+- **Mobile (`M`) Current Git State:** `HEAD` on `master` at `926b471d Fixes` (previous working tree committed by owner). Current working tree: **0** staged, **6** unstaged (`M .gitignore`, `M app.json`, `M astra_audit/ASTRA_AUTHORITATIVE_PROGRESS_AUDIT.md`, `M astra_audit/ASTRA_GIT_INVENTORY.md`, `M docs/engineering/ASTRA_FULL_EXECUTION_PROGRESS.md`, `M src/components/map/LeafletMapView.tsx`), **1** untracked (`docs/engineering/ASTRA_EXTERNAL_VALIDATION_RUNBOOK.md`).
+- **Tracked Generated/Debug Artifacts in Git Index:**
+  - `M` (**59 files committed in `HEAD` `926b471d`**): `scratch/` (52), `logs/` (2), `astra_plans.zip` (1), `docs/user_discovery_architecture_plan.zip` (1), `.expo/` (2), `node_modules/.package-lock.json` (1). **Disposition:** `git rm --cached` before pushing `M`.
+  - `W` (**287 files tracked**): `coverage/`. **Disposition:** `git rm -r --cached coverage/` before committing/merging `W`.
+- **MongoDB URI Git History Exposure (`W`):** `git log --all --oneline -S "mongodb+srv://"` matched 10+ historical commits (`d2ba6c4`, `54df42a`, `87e35c5`, ..., `b40e9de`). Working tree is clean, but **MongoDB Atlas password rotation + optional history rewrite is mandatory**.
+
+
+## 6. Final Integration Security Remediation Closure (2026-12-08)
+- **Git Index Cleanup Plan (Prepared, Not Executed):** [ASTRA_GIT_CLEANUP_PLAN.md](file:///home/shahid/projects/WebSocket-Mobile/docs/engineering/ASTRA_GIT_CLEANUP_PLAN.md) — preserves all 59 `M` artifacts & 287 `W` `coverage/` files on disk, ready for owner-authorized `git rm --cached`.
+- **External Atlas Rotation Status:** Isolated external dependency (not yet rotated; requires Atlas console access; no credentials logged). Working tree clean; historical `mongodb+srv://` exposure documented for rotation + optional history rewrite.
+- **Reviewer Verdicts:** Security Auditor (`70783ef8`): **`APPROVED`**; Nemotron (`task-1300`): **`APPROVED`**.
+- **Post-Final-Edit Regression:** **374 / 374 PASS** (`M` `task-1301`: **211/211** + `tsc` 0 errors; `W` `task-1302`: **134/134**; `W/client`: **29/29**).
+
+
+## 7. Pre-Integration Finalization Verification (2026-12-08)
+- **Verified HEADs & Working Trees:**
+  - `M`: `HEAD` = `926b471d Fixes` (`master`); `8` unstaged modified + `2` untracked (`ASTRA_EXTERNAL_VALIDATION_RUNBOOK.md`, `ASTRA_GIT_CLEANUP_PLAN.md`); `0` staged.
+  - `W`: `HEAD` = `54ebe76 Backend Fix` (`astra/p2-motion-geometry`, above `3225d05` & `7e68e5f`); `3` non-coverage unstaged modified (`realTimeService.js`, `aliveMapPhase1.test.js`, `eventHandlers.js`) + `287` tracked `coverage/` files. Merge-tree vs `main` (`d32baaf`): **0 conflicts**.
+- **Verified Cleanup Lists (Zero Source/Test/Required Docs Excluded):**
+  - `M` (`59` tracked): `scratch/` (`52`), `logs/` (`2`), `astra_plans.zip` (`1`), `docs/user_discovery_architecture_plan.zip` (`1`), `.expo/` (`2`), `node_modules/.package-lock.json` (`1`). Retained: `astra_plans/*.md` and `docs/user_discovery_architecture_plan.md`.
+  - `W` (`287` tracked): `coverage/` (`287`).
+- **`MONGODB_URI` Consumers Requiring Updated Credentials After External Atlas Rotation:** `W/.env`, `W/render.yaml` (Render env), `W/docker-compose.yml`, staging `.env`/secret store (`W/index.js`, `W/src/config/database.js`, `W/src/config/platform.js`).
+
+
+## 8. Follow-Up Inventory & Ancestry Check (2026-12-08)
+- **Cleanup Targets Verified Unchanged:** `59` Mobile artifact files & `287` Backend `coverage/` files remain index-only (`git rm --cached`) targets; zero source or architecture markdown files excluded.
+- **Note:** `npx playwright test` updated `M/test-results/.last-run.json` and created `test-results/alive-map-.../` (preserved per no-destructive-cleanup rule).
+
+
+## 9. Final Pre-Integration Working-Tree Delta (2026-12-08)
+- Additional modified working-tree files from semantic/E2E fixes (preserved uncommitted):
+  - `M`: `playwright.config.js`, `tests/e2e/alive-map.spec.js`, `app/(tabs)/location/index.tsx`, `src/hooks/map/useMapData.ts`, `src/components/map/LeafletMapView.tsx`, `tests/test_mobile_alive_map_parity.ts`, and 3 ledger docs.
+  - `W`: `src/services/realTimeService.js`, `src/tests/services/aliveMapPhase1.test.js`, `src/websocket/eventHandlers.js`, plus 6 scrubbed root scripts (`fix-friends.js`, `test-curl2.js`, `test-curl3.js`, `test-fr01-direct.js`, `test-fr01.js`, `test-server.js`).
+
+
+## 10. Reconciled Current Working-Tree Inventory (2026-12-08)
+
+*(Reconciles Sections 7 and 9 using live `git status --short` and `git ls-files` outputs; all prior historical counts are preserved above.)*
+
+### A. Mobile (`/home/shahid/projects/WebSocket-Mobile`, `HEAD` = `926b471d Fixes`)
+- **Staged (`git diff --cached`):** **0** files.
+- **Unstaged Modified (`12` files):** `.gitignore`, `app.config.js`, `app.json`, `app/(tabs)/location/index.tsx`, `astra_audit/ASTRA_AUTHORITATIVE_PROGRESS_AUDIT.md`, `astra_audit/ASTRA_GIT_INVENTORY.md`, `docs/engineering/ASTRA_FULL_EXECUTION_PROGRESS.md`, `playwright.config.js`, `src/components/map/LeafletMapView.tsx`, `src/hooks/map/useMapData.ts`, `tests/e2e/alive-map.spec.js`, `tests/test_mobile_alive_map_parity.ts`.
+- **Untracked (`2` files):** `docs/engineering/ASTRA_EXTERNAL_VALIDATION_RUNBOOK.md`, `docs/engineering/ASTRA_GIT_CLEANUP_PLAN.md`.
+- **Cleanup Targets (`59` tracked files — index-only `git rm --cached`, preserved on disk):** `scratch/` (`52`), `logs/` (`2`), `astra_plans.zip` (`1`), `docs/user_discovery_architecture_plan.zip` (`1`), `.expo/` (`2`), `node_modules/.package-lock.json` (`1`). Zero `.ts`/`.tsx` source, test, orchestration, or `astra_plans/*.md` / `docs/user_discovery_architecture_plan.md` docs affected.
+
+### B. Backend (`/home/shahid/projects/WebSocket`, `HEAD` = `54ebe76 Backend Fix` on `astra/p2-motion-geometry`)
+- **Staged (`git diff --cached`):** **0** files.
+- **Unstaged Modified Non-Coverage (`9` files):** `fix-friends.js`, `src/services/realTimeService.js`, `src/tests/services/aliveMapPhase1.test.js`, `src/websocket/eventHandlers.js`, `test-curl2.js`, `test-curl3.js`, `test-fr01-direct.js`, `test-fr01.js`, `test-server.js`.
+- **Untracked Non-Coverage (`0` files):** *(all prior phase-1 files were committed in `54ebe76`; `check-password.js`/`check-user.js` are gitignored)*.
+- **Cleanup Targets (`287` tracked files — index-only `git rm -r --cached coverage/`, preserved on disk):** `coverage/` (`287`).
+- **6-Script Credential Check:** `CLEAN_0_MATCHES` for `mongodb+srv://` in working tree; historical Git exposure (`d2ba6c4`..`b40e9de`) requires external Atlas password rotation (**PENDING OWNER ACTION**).
+
+
+## 11. Handover Status Alignment (2026-12-08)
+- **Authoritative Status:** **`Integration Preparation: COMPLETE — OWNER-AUTHORIZED INTEGRATION PREREQUISITES OUTSTANDING`**.
+- **Verified HEADs:** `M` `master` = `926b471d Fixes` (`astra/mobile-sec-remediation` = `00b0b522`); `W` `astra/p2-motion-geometry` = `54ebe76 Backend Fix` (`astra/sec-remediation` = `7e68e5f`, `main` = `d32baaf`).
+- **Runbook & Rollback:** [ASTRA_GIT_CLEANUP_PLAN.md](file:///home/shahid/projects/WebSocket-Mobile/docs/engineering/ASTRA_GIT_CLEANUP_PLAN.md).

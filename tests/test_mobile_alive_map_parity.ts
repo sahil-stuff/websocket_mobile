@@ -57,25 +57,31 @@ async function run() {
   // 3. P2.05 locationApi.ts & useMapData.ts & useRealTime.ts static contract check
   const useMapDataSrc = fs.readFileSync(path.resolve(__dirname, '../src/hooks/map/useMapData.ts'), 'utf8');
   assert.ok(useMapDataSrc.includes('getMapDataV2'), 'useMapData.ts must wire getMapDataV2');
+  assert.ok(useMapDataSrc.includes('rawData[key]?.entities'), 'useMapData.ts must extract v2 layers[key].entities');
+  assert.ok(useMapDataSrc.includes("layerParam === 'business'"), 'useMapData.ts must normalize singular business layerParam');
   const useRealTimeSrc = fs.readFileSync(path.resolve(__dirname, '../src/hooks/map/useRealTime.ts'), 'utf8');
   assert.ok(useRealTimeSrc.includes('entity:revoked'), 'useRealTime.ts must handle entity:revoked tombstone purge');
   const locationIndexSrc = fs.readFileSync(path.resolve(__dirname, '../app/(tabs)/location/index.tsx'), 'utf8');
   assert.ok(locationIndexSrc.includes('accessibilityRole="summary"'), 'location/index.tsx must expose P4.06 Horizon summary accessibilityRole');
 
-  // 4. WebView CSP, SRI integrity, and XSS bridge sanitization
+  // 4. WebView CSP, SRI integrity, and XSS bridge allowlist sanitization
   const { sanitizeMarkersForBridge } = require('../src/components/map/LeafletMapView');
   const sanitized = sanitizeMarkersForBridge([
-    { id: '1', latitude: 12.9, longitude: 77.5, title: '<script>alert(1)</script>' },
+    { id: '<1>', latitude: 12.9, longitude: 77.5, title: '<script>alert(1)</script>', secretToken: 'SHOULD_STRIP' },
     { id: 'bad', latitude: NaN, longitude: 77.5, title: 'Invalid' },
   ]);
   assert.strictEqual(sanitized.length, 1, 'Invalid coordinate markers must be filtered out');
+  assert.strictEqual(sanitized[0].id, '1', 'Angle brackets must be stripped from marker id');
   assert.strictEqual(sanitized[0].title, 'scriptalert(1)/script', 'Angle brackets must be stripped from marker titles');
+  assert.strictEqual((sanitized[0] as any).secretToken, undefined, 'Non-allowlisted marker fields must not cross WebView bridge');
 
   const leafletSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/map/LeafletMapView.tsx'), 'utf8');
   assert.ok(leafletSrc.includes('Content-Security-Policy'), 'LeafletMapView must include CSP meta tag');
   assert.ok(leafletSrc.includes('integrity="sha256-'), 'LeafletMapView CDN assets must pin SRI integrity hashes');
+  assert.ok(!leafletSrc.includes("document.addEventListener('message'"), 'Duplicate document message listener must be removed');
+  assert.ok(leafletSrc.includes('Number.isFinite(parsedHeading)'), 'updateUserLocation must coerce headingAngle numerically');
 
-  console.log('ALL 4/4 MOBILE ALIVE MAP PARITY (P2.05 / P3.05 / P4.06 / WEBVIEW-SEC) TESTS PASSED.');
+  console.log('ALL 5/5 MOBILE ALIVE MAP PARITY (P2.05 / P3.05 / P4.06 / WEBVIEW-SEC) TESTS PASSED.');
 }
 
 run().catch((err) => {

@@ -27,15 +27,28 @@ export const MOBILE_BASEMAP_CONFIG = {
   bridgeBatchIntervalMs: 200,
 } as const;
 
+const cleanStr = (v: any) => (typeof v === 'string' ? v.replace(/[<>]/g, '') : undefined);
+
 export function sanitizeMarkersForBridge(markers: any[]) {
   if (!Array.isArray(markers)) return [];
   return markers
     .filter((m) => m && typeof m.latitude === 'number' && typeof m.longitude === 'number' && Number.isFinite(m.latitude) && Number.isFinite(m.longitude))
     .map((m) => ({
-      ...m,
-      id: String(m.id ?? ''),
-      title: typeof m.title === 'string' ? m.title.replace(/[<>]/g, '') : m.title,
-      name: typeof m.name === 'string' ? m.name.replace(/[<>]/g, '') : m.name,
+      id: String(m.id ?? '').replace(/[<>]/g, ''),
+      latitude: m.latitude,
+      longitude: m.longitude,
+      title: cleanStr(m.title),
+      name: cleanStr(m.name),
+      category: cleanStr(m.category),
+      type: cleanStr(m.type),
+      layerType: cleanStr(m.layerType),
+      isApproximate: Boolean(m.isApproximate),
+      coarseRadiusMeters: typeof m.coarseRadiusMeters === 'number' && Number.isFinite(m.coarseRadiusMeters) ? m.coarseRadiusMeters : undefined,
+      raw: m.raw && typeof m.raw === 'object' ? {
+        category: cleanStr(m.raw.category),
+        type: cleanStr(m.raw.type),
+        name: cleanStr(m.raw.name),
+      } : undefined,
     }));
 }
 
@@ -69,7 +82,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
     <!DOCTYPE html>
     <html>
       <head>
-        <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https://unpkg.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org data: blob:; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src * data: blob:;" />
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https://unpkg.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org data: blob:; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org data: blob:;" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
@@ -529,7 +542,8 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
           }
 
           function updateUserLocation(lat, lng, headingAngle) {
-            const angle = headingAngle || 0;
+            const parsedHeading = Number(headingAngle);
+            const angle = Number.isFinite(parsedHeading) ? parsedHeading : 0;
 
             if (!userLocationMarker) {
               const arrowContainer = document.createElement('div');
@@ -722,7 +736,6 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             }
           };
 
-          document.addEventListener('message', handleMessage);
           window.addEventListener('message', handleMessage);
         </script>
       </body>
@@ -741,12 +754,13 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
 
   useEffect(() => {
     if (!markers || !isLoadedRef.current) return;
-    const fingerprint = markers.map(m => `${m.id}:${m.latitude}:${m.longitude}:${m.title}`).join('|');
+    const fingerprint = markers.map(m => `${m.id}:${m.latitude}:${m.longitude}:${m.title}:${Boolean(m.isApproximate)}:${m.category || m.type || ''}`).join('|');
     if (fingerprint === lastMarkersFingerprint.current) return;
     lastMarkersFingerprint.current = fingerprint;
 
     const flushMarkers = () => {
       lastMarkerBridgeFlushRef.current = Date.now();
+      markerBridgeEpochRef.current += 1;
       const epoch = markerBridgeEpochRef.current;
       const payload = buildMarkerBridgePayload(markers, epoch);
       const script = `handleMessage({ data: JSON.stringify(${JSON.stringify(payload)}) }); true;`;
@@ -854,12 +868,20 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
         onMessage={(event) => {
           try {
             const data = JSON.parse(event.nativeEvent.data);
-            if (data.type === 'MARKER_PRESS') {
+            if (!data || typeof data.type !== 'string') return;
+            if (data.type === 'MARKER_PRESS' && typeof data.id === 'string') {
               const marker = markers.find(m => m.id === data.id);
               if (marker) onMarkerPress(marker);
-            } else if (data.type === 'LONG_PRESS' && onLongPress) {
+            } else if (data.type === 'LONG_PRESS' && onLongPress && Number.isFinite(data.lat) && Number.isFinite(data.lng)) {
               onLongPress({ latitude: data.lat, longitude: data.lng });
-            } else if (data.type === 'REGION_CHANGE' && onRegionChangeComplete) {
+            } else if (
+              data.type === 'REGION_CHANGE' &&
+              onRegionChangeComplete &&
+              Number.isFinite(data.latitude) &&
+              Number.isFinite(data.longitude) &&
+              Number.isFinite(data.latitudeDelta) &&
+              Number.isFinite(data.longitudeDelta)
+            ) {
               lastInjectedViewRef.current = { lat: data.latitude, lng: data.longitude };
               onRegionChangeComplete({
                 latitude: data.latitude,

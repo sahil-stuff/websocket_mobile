@@ -32,23 +32,33 @@ export function useMapData(region: any, activeLayer: string) {
       setLoading(true);
       lastFetchedRef.current = { lat: region.latitude, lng: region.longitude, layer: layerParam };
       
+      const clampLat = (v: number) => Math.max(-90, Math.min(90, v));
+      const clampLng = (v: number) => Math.max(-180, Math.min(180, v));
       const bounds = {
-        neLat: region.latitude + region.latitudeDelta / 2,
-        neLng: region.longitude + region.longitudeDelta / 2,
-        swLat: region.latitude - region.latitudeDelta / 2,
-        swLng: region.longitude - region.longitudeDelta / 2,
+        neLat: clampLat(region.latitude + region.latitudeDelta / 2),
+        neLng: clampLng(region.longitude + region.longitudeDelta / 2),
+        swLat: clampLat(region.latitude - region.latitudeDelta / 2),
+        swLng: clampLng(region.longitude - region.longitudeDelta / 2),
       };
 
+      const normalizedV2Layer =
+        layerParam === 'business' || layerParam === 'businesses'
+          ? 'businesses'
+          : layerParam === 'group' || layerParam === 'groups'
+          ? 'groups'
+          : layerParam === 'channel' || layerParam === 'channels'
+          ? 'channels'
+          : null;
+
       let res: any = null;
-      const v2SupportedLayer = layerParam === 'businesses' || layerParam === 'groups' || layerParam === 'channels';
-      if (v2SupportedLayer) {
+      if (normalizedV2Layer) {
         try {
           res = await locationApi.getMapDataV2({
-            lat: region.latitude,
-            lng: region.longitude,
+            lat: clampLat(region.latitude),
+            lng: clampLng(region.longitude),
             radius: 50,
             bbox: `${bounds.swLng},${bounds.swLat},${bounds.neLng},${bounds.neLat}`,
-            layers: layerParam,
+            layers: normalizedV2Layer,
           });
         } catch {
           res = null;
@@ -66,8 +76,8 @@ export function useMapData(region: any, activeLayer: string) {
         } as any);
       }
       
-      // Extract data payload: res.data || res
-      const rawData = res.data || res || [];
+      // Extract data payload: v2 { schemaVersion: 2, layers: { [k]: { entities: [...] } } } or v1 { data / layers }
+      const rawData = res?.schemaVersion === 2 && res?.layers ? res.layers : (res.data || res || []);
       let itemsList: { item: any; layerType: string }[] = [];
 
       if (Array.isArray(rawData)) {
@@ -80,16 +90,21 @@ export function useMapData(region: any, activeLayer: string) {
           return { item, layerType: t };
         });
       } else if (rawData && typeof rawData === 'object') {
-        // Multi-layer object response: { events: [...], businesses: [...], places: [...], dating: [...], users: [...], ... }
+        // Multi-layer object response: v1 arrays or v2 { entities: [...] }
         Object.keys(rawData).forEach(key => {
-          if (Array.isArray(rawData[key])) {
+          const layerBucket = Array.isArray(rawData[key])
+            ? rawData[key]
+            : Array.isArray(rawData[key]?.entities)
+            ? rawData[key].entities
+            : null;
+          if (layerBucket) {
             let mappedType = key.toLowerCase();
             if (mappedType === 'places' || mappedType === 'place' || mappedType === 'businesses') mappedType = 'business';
             else if (mappedType === 'events') mappedType = 'event';
             else if (mappedType === 'users') mappedType = 'user';
             else if (mappedType.endsWith('s')) mappedType = mappedType.slice(0, -1);
 
-            rawData[key].forEach((item: any) => {
+            layerBucket.forEach((item: any) => {
               const finalType = (item.type || mappedType).toLowerCase();
               itemsList.push({ item, layerType: finalType === 'places' || finalType === 'place' ? 'business' : finalType });
             });

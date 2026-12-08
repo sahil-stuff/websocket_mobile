@@ -29,4 +29,9 @@ orchestration/dist/
 
 # Design & Audit Documents
 documents/
+coverage/
+scratch/
+logs/
+*.zip
+.ai-debug.pid
 

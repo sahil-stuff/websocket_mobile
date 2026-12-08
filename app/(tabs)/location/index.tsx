@@ -683,6 +683,7 @@ export default function LocationHubScreen() {
             <View style={[s.searchContainer, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
               <MaterialIcons name="search" size={20} color={colors.textMuted} />
               <TextInput 
+                accessibilityLabel="Search map"
                 style={[s.searchInput, { color: colors.textPrimary }]}
                 placeholder="Search places..."
                 placeholderTextColor={colors.textMuted}

@@ -40,16 +40,18 @@ const config = {
       permissions: [
         'android.permission.ACCESS_COARSE_LOCATION',
         'android.permission.ACCESS_FINE_LOCATION',
+        'android.permission.ACCESS_BACKGROUND_LOCATION',
         'android.permission.CAMERA',
         'android.permission.RECORD_AUDIO',
-        'android.permission.READ_EXTERNAL_STORAGE',
-        'android.permission.WRITE_EXTERNAL_STORAGE',
+        'android.permission.MODIFY_AUDIO_SETTINGS',
         'android.permission.VIBRATE',
         'android.permission.RECEIVE_BOOT_COMPLETED',
       ],
       config: {
         googleMaps: {
-          apiKey: process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyDummyKeyForDevelopmentPurposesOnly123',
+          apiKey: IS_PROD
+            ? (process.env.GOOGLE_MAPS_API_KEY || '')
+            : (process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyDummyKeyForDevelopmentPurposesOnly123'),
         },
       },
     },
