@@ -71,3 +71,16 @@
 | **`BLK-01`** | Product Owner / Ops | Atlas Console access + Render/EAS env access | Rotate Atlas DB user password, update Render/staging `MONGODB_URI`, confirm old password fails auth, confirm `/health` DB connected | **`BLOCKED_EXTERNAL`** |
 | **`BLK-03`** | Product Owner / SRE | `BLK-01` + staging MongoDB replica-set | Run `W/src/migrations/aliveMapV2.js` rehearsal & multi-node transaction/failover checks against staging replica-set | **`BLOCKED_EXTERNAL`** |
 | **`BLK-02`** | QA / Product Owner | Physical USB Android device (`adb devices -l`) | Connect physical Android device, capture release/dev-client `gfxinfo` 60fps profile, real GPS walk, live call & 30-min battery delta | **`BLOCKED_EXTERNAL`** |
+
+## 5. Intervening Commit Diff & Final-HEAD Equivalence Proof
+
+- **Backend (`W`: `b7a6d03..b182e57`)**:
+  - `b182e57`: `test(p1.02): add mass-assignment and VersionError 409 unit assertions` — modified `src/tests/services/businessPhaseD.test.js` (`+62` lines) only.
+  - **Impact:** Zero application code, route, model, controller, service, or dependency changes. Re-executed `businessPhaseD.test.js`, `p0_01_otpLogging.test.js`, `p0_01_redisStartup.test.js`, `callHandlers.p0.test.js`, and `p1_01_roomConvention.test.js` at `b182e57`: **exit `0`** (`/tmp/w_final_head.log`).
+- **Mobile (`M`: `9be03b11..2421e378`)**:
+  - `867eed9c`: `chore(astra): fix 7b4 SQLite mock aliases and finalize completion matrix` (`tests/test_phase7b4_media_cache_policy_runner.js`, `astra_audit/ASTRA_COMPLETION_MASTER.md`)
+  - `edb2c38a`: `docs(astra): record final definition-of-success evidence audit and Nemotron APPROVED` (`astra_audit/ASTRA_FINAL_ACCEPTANCE_REPORT.md`)
+  - `2421e378`: `docs(astra): deliver consolidated final acceptance package and legacy impact analysis` (`astra_audit/ASTRA_FINAL_ACCEPTANCE_PACKAGE.md`)
+  - **Impact:** Zero application code (`src/`, `app/`), config, or dependency (`package.json`) changes; only `test_phase7b4_media_cache_policy_runner.js` mock SQLite aliases and `astra_audit/*.md` changed. Re-executed `npx tsc --noEmit` (`M_TSC_EXIT=0`, `/tmp/m_final_tsc.log`), `test_phase7b4_media_cache_policy_runner.js` (`M_7B4_EXIT=0`, `/tmp/m_final_7b4.log`), and `test_phase7b5_media_cache_eviction_runner.js` (`M_7B5_EXIT=0`, `/tmp/m_final_7b5.log`) at `2421e378`.
+
+
