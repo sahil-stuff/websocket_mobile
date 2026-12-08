@@ -688,17 +688,75 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             }));
           });
 
+          let perfActive = false;
+          let perfRafId = null;
+          let perfLastTs = 0;
+          let perfDeltas = [];
+          let tileLoadCount = 0;
+          let tileErrorCount = 0;
+
+          if (typeof primaryTile !== 'undefined' && typeof primaryTile.on === 'function') {
+            primaryTile.on('tileload', function() { tileLoadCount += 1; });
+            primaryTile.on('tileerror', function() { tileErrorCount += 1; });
+          }
+          if (typeof fallbackTile !== 'undefined' && typeof fallbackTile.on === 'function') {
+            fallbackTile.on('tileload', function() { tileLoadCount += 1; });
+            fallbackTile.on('tileerror', function() { tileErrorCount += 1; });
+          }
+
+          const samplePerfFrame = function(now) {
+            if (!perfActive) return;
+            if (perfLastTs > 0) {
+              perfDeltas.push(now - perfLastTs);
+            }
+            perfLastTs = now;
+            perfRafId = requestAnimationFrame(samplePerfFrame);
+          };
+
+          map.on('movestart zoomstart', function() {
+            perfActive = true;
+            perfLastTs = 0;
+            perfDeltas = [];
+            if (perfRafId) cancelAnimationFrame(perfRafId);
+            perfRafId = requestAnimationFrame(samplePerfFrame);
+          });
+
+          const stopPerfSampling = function() {
+            perfActive = false;
+            if (perfRafId) {
+              cancelAnimationFrame(perfRafId);
+              perfRafId = null;
+            }
+          };
+
+          map.on('zoomend', stopPerfSampling);
+
           map.on('moveend', function() {
+            stopPerfSampling();
             const center = map.getCenter();
             const bounds = map.getBounds();
             const latDelta = Math.abs(bounds.getNorth() - bounds.getSouth());
             const lngDelta = Math.abs(bounds.getEast() - bounds.getWest());
+            let perfPayload = null;
+            if (perfDeltas.length > 0) {
+              const sorted = perfDeltas.slice().sort(function(a, b) { return a - b; });
+              const p50 = sorted[Math.floor(sorted.length * 0.5)] || 0;
+              const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] || 0;
+              perfPayload = {
+                frames: sorted.length,
+                p50Ms: Number(p50.toFixed(2)),
+                p95Ms: Number(p95.toFixed(2)),
+                tilesLoaded: tileLoadCount,
+                tileErrors: tileErrorCount
+              };
+            }
             window.ReactNativeWebView.postMessage(JSON.stringify({
               type: 'REGION_CHANGE',
               latitude: center.lat,
               longitude: center.lng,
               latitudeDelta: latDelta,
-              longitudeDelta: lngDelta
+              longitudeDelta: lngDelta,
+              perf: perfPayload
             }));
           });
 
@@ -882,6 +940,9 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
               Number.isFinite(data.latitudeDelta) &&
               Number.isFinite(data.longitudeDelta)
             ) {
+              if (data.perf) {
+                console.log('[LeafletPerf]', JSON.stringify(data.perf));
+              }
               lastInjectedViewRef.current = { lat: data.latitude, lng: data.longitude };
               onRegionChangeComplete({
                 latitude: data.latitude,
