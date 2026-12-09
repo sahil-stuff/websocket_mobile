@@ -20,9 +20,9 @@ interface LeafletMapViewProps {
 
 export const MOBILE_BASEMAP_CONFIG = {
   neutralBackground: '#09080f',
-  primaryTileUrl: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-  primaryAttribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-  fallbackTileUrl: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  primaryTileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  primaryAttribution: '&copy; OpenStreetMap contributors',
+  fallbackTileUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
   fallbackFilter: 'invert(1) saturate(0.15) brightness(0.75) contrast(0.90)',
   bridgeBatchIntervalMs: 200,
 } as const;
@@ -82,7 +82,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
     <!DOCTYPE html>
     <html>
       <head>
-        <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https://unpkg.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org data: blob:; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org data: blob:;" />
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https://unpkg.com https://server.arcgisonline.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org data: blob:; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src https://server.arcgisonline.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org data: blob:;" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
@@ -117,8 +117,30 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             transform: rotateX(15deg) scale(1.03);
             transform-origin: 50% 80%;
           }
+          .dark-mode-arcgis-tile {
+            filter: brightness(0.70) contrast(1.40) saturate(0.85);
+          }
           .dark-mode-fallback-tile {
-            filter: invert(1) saturate(0.15) brightness(0.75) contrast(0.90);
+            filter: ${MOBILE_BASEMAP_CONFIG.fallbackFilter};
+          }
+          .leaflet-control-attribution {
+            position: fixed !important;
+            bottom: 8px !important;
+            left: 10px !important;
+            right: auto !important;
+            margin: 0 !important;
+            padding: 2px 6px !important;
+            border-radius: 6px !important;
+            background: rgba(9, 8, 15, 0.72) !important;
+            color: rgba(226, 232, 240, 0.78) !important;
+            font-size: 10px !important;
+            line-height: 1.3 !important;
+            z-index: 700 !important;
+            backdrop-filter: blur(4px);
+          }
+          .leaflet-control-attribution a {
+            color: rgba(148, 163, 184, 0.9) !important;
+            text-decoration: none !important;
           }
           /* Anti-jitter smooth transition for Leaflet markers */
           .leaflet-marker-pane .leaflet-marker-icon {
@@ -454,25 +476,24 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             renderCategoryHeatmap();
           });
 
-          // P3.05 Basemap Parity: Native-dark CartoDB primary tile (no inversion) + OSM filtered fallback
-          const primaryTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          // P3.05 Basemap Parity: Keyless OSM with calibrated ASTRA dark CSS filter for crisp roads & labels + ArcGIS fallback
+          const primaryTile = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
-            subdomains: 'abcd',
-            keepBuffer: 4,
-            updateWhenIdle: true,
-            updateWhenZooming: false,
-            attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
-          });
-
-          // Secondary Fallback: OSM Light with exact ASTRA dark CSS filter chain
-          const fallbackTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            subdomains: 'abc',
             keepBuffer: 4,
             updateWhenIdle: true,
             updateWhenZooming: false,
             className: 'dark-mode-fallback-tile',
             attribution: '&copy; OpenStreetMap contributors'
+          });
+
+          // Secondary Fallback: ArcGIS Dark Gray Base (no API key)
+          const fallbackTile = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 16,
+            keepBuffer: 4,
+            updateWhenIdle: true,
+            updateWhenZooming: false,
+            className: 'dark-mode-arcgis-tile',
+            attribution: '&copy; Esri, HERE, Garmin, OpenStreetMap contributors'
           });
 
           let fallbackActivated = false;
@@ -485,6 +506,12 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
           });
 
           primaryTile.addTo(map);
+          if (map.attributionControl && typeof map.attributionControl.getContainer === 'function') {
+            const attrEl = map.attributionControl.getContainer();
+            if (attrEl && mapWrapperEl && attrEl.parentNode !== mapWrapperEl) {
+              mapWrapperEl.appendChild(attrEl);
+            }
+          }
 
           let currentMarkers = {};
           let userLocationMarker = null;

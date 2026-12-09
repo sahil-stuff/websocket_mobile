@@ -35,8 +35,8 @@ async function run() {
 
   // 1. P3.05 Basemap config parity
   assert.strictEqual(MOBILE_BASEMAP_CONFIG.neutralBackground, '#09080f', 'Neutral fallback background must match #09080f');
-  assert.ok(MOBILE_BASEMAP_CONFIG.primaryTileUrl.includes('basemaps.cartocdn.com/dark_all'), 'Primary tile must use native-dark CartoDB');
-  assert.ok(MOBILE_BASEMAP_CONFIG.fallbackTileUrl.includes('tile.openstreetmap.org'), 'Fallback tile must use OSM');
+  assert.ok(MOBILE_BASEMAP_CONFIG.primaryTileUrl.includes('tile.openstreetmap.org'), 'Primary tile must use keyless OSM dark-filtered');
+  assert.ok(MOBILE_BASEMAP_CONFIG.fallbackTileUrl.includes('World_Dark_Gray_Base'), 'Fallback tile must use ArcGIS Dark Gray');
   assert.strictEqual(
     MOBILE_BASEMAP_CONFIG.fallbackFilter,
     'invert(1) saturate(0.15) brightness(0.75) contrast(0.90)',
