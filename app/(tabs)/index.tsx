@@ -29,6 +29,7 @@ import { PostSkeleton } from '../../src/components/ui/PostSkeleton';
 import GlobalSearchModal from '../../src/components/search/GlobalSearchModal';
 import { FeedVideoPlayer } from '../../src/components/post/FeedVideoPlayer';
 import { MediaLightboxModal, LightboxMediaItem } from '../../src/components/ui/MediaLightboxModal';
+import { PostCard } from '../../src/components/post/PostCard';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -529,139 +530,20 @@ export default function HomeScreen() {
           </View>
         )}
         renderItem={({ item: post }) => (
-          <View style={[s.postCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-                <View style={s.postHead}>
-                  <View style={s.userListLeft}>
-                    <TouchableOpacity 
-                      onPress={() => {
-                        const avatarPath = post.author?.avatar?.url || post.author?.avatar;
-                        if (avatarPath) setSelectedAvatarModalUrl(getMediaUrl(avatarPath));
-                      }}
-                    >
-                      <View style={[s.smallAvatar, { backgroundColor: '#3b82f6', overflow: 'hidden' }]}>
-                        {post.author?.avatar ? (
-                          <Image source={{ uri: getMediaUrl(post.author.avatar.url || post.author.avatar) }} style={{ width: '100%', height: '100%' }} />
-                        ) : (
-                          <Text style={s.smallAvatarText}>
-                            {post.author?.name ? initials(post.author.name) : 'U'}
-                          </Text>
-                        )}
-                      </View>
-                    </TouchableOpacity>
-                    <TouchableOpacity 
-                      onPress={() => {
-                        const targetId = post.author?._id || post.author?.id;
-                        if (targetId) router.push(`/(tabs)/profile/${targetId}` as any);
-                      }}
-                    >
-                      <Text style={[s.userListName, { color: colors.textPrimary }]}>{post.author?.name || post.author?.displayName || post.author?.username || (post.author?.handle ? `@${post.author.handle.replace(/^@+/, '')}` : 'User')}</Text>
-                      <Text style={[s.postTime, { color: colors.textMuted }]}>{post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => setSelectedPostForOptions(post)}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    activeOpacity={0.7}
-                  >
-                    <Feather name="more-horizontal" size={18} color={colors.textMuted} />
-                  </TouchableOpacity>
-                </View>
-                {post.content ? <Text style={[s.postBody, { color: colors.textSecondary }]}>{post.content}</Text> : null}
-                
-                {/* Media rendering (Photos & Videos) */}
-                {(() => {
-                  const mediaList = (post.media && post.media.length > 0)
-                    ? post.media
-                    : (post.attachments && post.attachments.length > 0)
-                    ? post.attachments
-                    : (post.images && post.images.length > 0)
-                    ? post.images
-                    : (post.mediaUrl ? [{ url: post.mediaUrl, type: post.mediaType || (post.mediaUrl.match(/\.(mp4|mov|webm|avi)$/i) ? 'video' : 'image') }] 
-                    : (post.image ? [{ url: post.image, type: 'image' }] : []));
-                  
-                  if (mediaList.length === 0) return null;
-
-                  return (
-                    <View style={{ marginTop: 8, borderRadius: 12, overflow: 'hidden', gap: 8 }}>
-                      {mediaList.map((mItem: any, idx: number) => {
-                        const rawUrl = typeof mItem === 'string' ? mItem : (mItem.url || mItem.filePath || mItem.path || '');
-                        const mediaSrc = getMediaUrl(rawUrl);
-                        const isVideo = mItem.type === 'video' || (typeof rawUrl === 'string' && rawUrl.match(/\.(mp4|mov|webm|avi|mkv)$/i));
-                        
-                        if (isVideo) {
-                          return (
-                            <FeedVideoPlayer
-                              key={idx}
-                              uri={mediaSrc}
-                              isActive={activeVisiblePostId === (post.id || post._id)}
-                              onPress={() => setLightboxMedia({
-                                url: mediaSrc,
-                                type: 'video',
-                                authorName: post.author?.name || 'Video Post',
-                                caption: post.content
-                              })}
-                            />
-                          );
-                        } else {
-                          return (
-                            <TouchableOpacity
-                              key={idx}
-                              activeOpacity={0.9}
-                              onPress={() => setLightboxMedia({
-                                url: mediaSrc,
-                                type: 'image',
-                                authorName: post.author?.name || 'Photo Post',
-                                caption: post.content
-                              })}
-                            >
-                              <Image
-                                source={{ uri: mediaSrc }}
-                                style={{ width: '100%', height: 240, borderRadius: 12, resizeMode: 'cover' as const }}
-                              />
-                            </TouchableOpacity>
-                          );
-                        }
-                      })}
-                    </View>
-                  );
-                })()}
-
-                {(() => {
-                  const liked = post?.isLiked || (Array.isArray(post?.likes) && authUser?._id ? post.likes.some((id: any) => id === authUser._id || id?._id === authUser._id || String(id) === String(authUser._id)) : false);
-                  const count = typeof post?.likesCount === 'number' ? post.likesCount : (typeof post?.likeCount === 'number' ? post.likeCount : (Array.isArray(post?.likes) ? post.likes.length : (typeof post?.likes === 'number' ? post.likes : 0)));
-                  const commentsCount = typeof post?.commentsCount === 'number' ? post.commentsCount : (typeof post?.commentCount === 'number' ? post.commentCount : (Array.isArray(post?.comments) ? post.comments.length : (typeof post?.comments === 'number' ? post.comments : 0)));
-
-                  return (
-                    <View style={s.postActions}>
-                      <TouchableOpacity 
-                        style={s.postActionBtn}
-                        onPress={() => dispatch(toggleLike(post.id || post._id))}
-                      >
-                        <Feather 
-                          name="heart" 
-                          size={14} 
-                          color={liked ? '#ef4444' : colors.textMuted} 
-                        />
-                        <Text style={[s.postActionText, { color: colors.textSecondary }, liked && { color: '#ef4444' }]}>
-                          {count}
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity 
-                        style={s.postActionBtn}
-                        onPress={() => setSelectedPostForComments(post)}
-                      >
-                        <Feather name="message-circle" size={14} color={colors.textMuted} />
-                        <Text style={[s.postActionText, { color: colors.textSecondary }]}>{commentsCount}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={s.postActionBtn}>
-                        <Feather name="share-2" size={14} color={colors.textMuted} />
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })()}
-              </View>
-            )}
-      />
+          <PostCard
+            post={post}
+            authUser={authUser}
+            activeVisiblePostId={activeVisiblePostId}
+            onPressLightbox={setLightboxMedia}
+            onPressOptions={setSelectedPostForOptions}
+            onPressComments={setSelectedPostForComments}
+            onPressLike={(postId) => dispatch(toggleLike(postId))}
+            onPressAvatar={(avatarPath) => setSelectedAvatarModalUrl(getMediaUrl(avatarPath))}
+            onPressProfile={(userId) => router.push(`/tabs/profile/${userId}` as any)}
+            colors={colors}
+            isVideoActive={(postId) => activeVisiblePostId === postId}
+          />
+        )}      />
 
       {/* Floating Create Post Button */}
       <TouchableOpacity 

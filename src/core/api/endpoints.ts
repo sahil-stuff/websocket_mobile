@@ -50,12 +50,20 @@ const isProduction =
 const activeDevIp = getDevServerIp();
 const hasLanIp = !!activeDevIp && activeDevIp !== 'localhost' && activeDevIp !== '127.0.0.1' && activeDevIp !== '10.0.2.2';
 
+// Check if adb reverse is active (set EXPO_PUBLIC_ADB_REVERSE_ACTIVE=true when running `adb reverse tcp:4000 tcp:4000`)
+// When true, emulator should use localhost instead of 10.0.2.2
+const isAdbReverseActive = process.env.EXPO_PUBLIC_ADB_REVERSE_ACTIVE === 'true';
+
+// For Android emulator: use localhost when adb reverse is active, otherwise 10.0.2.2
+const getEmulatorApiUrl = () => isAdbReverseActive ? 'http://localhost:4000/api' : 'http://10.0.2.2:4000/api';
+const getEmulatorSocketUrl = () => isAdbReverseActive ? 'http://localhost:4000' : 'http://10.0.2.2:4000';
+
 export const CANDIDATE_API_URLS = isProduction
   ? [RENDER_API_URL]
   : Platform.OS === 'android'
     ? isAndroidEmulator
       ? [
-          'http://10.0.2.2:4000/api',
+          getEmulatorApiUrl(),
           ...(hasLanIp ? [`http://${activeDevIp}:4000/api`] : []),
         ]
       : [
@@ -72,7 +80,7 @@ export const CANDIDATE_SOCKET_URLS = isProduction
   : Platform.OS === 'android'
     ? isAndroidEmulator
       ? [
-          'http://10.0.2.2:4000',
+          getEmulatorSocketUrl(),
           ...(hasLanIp ? [`http://${activeDevIp}:4000`] : []),
         ]
       : [

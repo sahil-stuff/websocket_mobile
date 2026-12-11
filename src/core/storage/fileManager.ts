@@ -1,6 +1,11 @@
 import * as FileSystem from 'expo-file-system';
 import { getAccountStorageHash } from '../auth/sessionLifecycle';
 
+let Platform: { OS: string } = { OS: 'ios' };
+try {
+  Platform = require('react-native').Platform;
+} catch {}
+
 const BASE_DIR = `${FileSystem.documentDirectory}AppStorage/`;
 const MEDIA_DIR = `${BASE_DIR}media/`;
 const MEDIA_CACHE_DIR = `${BASE_DIR}media-cache/`;
@@ -15,6 +20,9 @@ export function getAccountMediaCacheDir(accountId: string): string {
 
 export async function ensureAccountMediaCacheDir(accountId: string): Promise<string> {
   const dir = getAccountMediaCacheDir(accountId);
+  if (Platform.OS === 'web') {
+    return dir;
+  }
   const info = await FileSystem.getInfoAsync(dir);
   if (!info.exists) {
     await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
@@ -23,6 +31,9 @@ export async function ensureAccountMediaCacheDir(accountId: string): Promise<str
 }
 
 export async function deleteAccountMediaCacheDir(accountId: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    return;
+  }
   const dir = getAccountMediaCacheDir(accountId);
   await FileSystem.deleteAsync(dir, { idempotent: true });
 }
