@@ -133,3 +133,46 @@ git push origin fix/auth-socket-call-lifecycle
 - astra_audit/ASTRA_ARCHITECTURE_INTEGRATION_AUDIT.md - Original audit identifying these risks
 - .agents/rules/engineering_orchestration_standards.md - Code review standards followed
 - src/core/auth/sessionLifecycle.ts - Canonical session generation source
+
+---
+
+## Coordinator Review & Remediation (Post-`b1427de`)
+
+**Reviewed Commit:** `b1427de3e2ece0e5045550d8b7c9c7eb6d82aaef`  
+**Remediation Commit:** `148b00b4a8280746893e8735e23780460e7a94d7` (`148b00b4`)  
+**Branch:** `fix/auth-socket-call-lifecycle`
+
+### Audit Findings on `b1427de`
+1. **Runtime Crash in `socketEventBus.ts`**: `b1427de` used `const { axiosClient, ENDPOINTS } = require('../api/axiosClient')`, but `axiosClient.ts` does not export `ENDPOINTS`. At runtime `ENDPOINTS.AUTH.REFRESH` threw `TypeError` on `auth:token-expired` (missed by `tsc` due to untyped `require()`). It also used `axiosClient.post(...)` and a separate `isRefreshingToken` boolean without `getSessionGeneration()` checks.
+2. **Socket Instance Lifecycle Gap in `useCallManager.ts`**: `useEffect` captured `socketClient.getSocket()` once on mount; if `null` on mount or replaced by a new `io()` instance on failover, listeners never bound or re-bound.
+3. **Stale Socket Closure in `handleCallAccepted`**: `call:offer` emitted on the captured `socket` instead of `socketClient.getSocket()`.
+4. **Missing `isVoiceChannel` Dependencies**: `getOrCreatePC`, `handleIncomingOffer`, `joinCall`, and `changeRole` omitted `isVoiceChannel` from `useCallback` dependency arrays.
+5. **Missing Unit Tests**: `b1427de` only ran `npx tsc --noEmit` without executing unit tests.
+
+### Fixes Implemented (`148b00b4`)
+- **`src/core/auth/tokenRefresh.ts`** *(created)*: Extracted single-flight `refreshAccessToken()` using raw `axios.post`, coalescing concurrent callers within the same `sessionGeneration`, and checking `getSessionGeneration()` before/after every `await`.
+- **`src/core/api/axiosClient.ts`** *(modified)*: Routed 401 refresh through `refreshAccessToken()` with generation-guarded `clearSessionOnRefreshFailure()` and `invalidateInFlightRefresh()` in `invalidateAuthSession()`.
+- **`src/core/socket/socketEventBus.ts`** *(modified)*: Removed broken `require('../api/axiosClient').ENDPOINTS` and local `isRefreshingToken`; routed `auth:token-expired` through `refreshAccessToken()` with `getSessionGeneration()` guards.
+- **`src/core/socket/socketClient.ts`** *(modified)*: Added `onSocketChange(listener)` subscription API notified on `connect()` socket creation and `disconnect()`.
+- **`src/hooks/useCallManager.ts`** *(modified)*: Subscribed to `socketClient.onSocketChange()` for delayed connect and `io()` failover swap, kept `connect` `handleReconnect` for in-place reconnects, updated `handleCallAccepted` (`call:offer`) to use `socketClient.getSocket()`, and added `isVoiceChannel` to `getOrCreatePC`, `handleIncomingOffer`, `joinCall`, and `changeRole` dependency arrays.
+- **`tests/test_auth_socket_call_lifecycle.ts`** *(created)*: Added mocked unit tests for (A) concurrent 401 + `auth:token-expired` coalescing, (B) mid-refresh logout abort via `getSessionGeneration()`, and (C) `useCallManager` delayed connect + `io()` swap re-binding.
+
+### Verification Commands & Exact Outputs
+1. **TypeScript Check**:
+   ```bash
+   npx tsc --noEmit
+   # Exit code 0 (0 errors)
+   ```
+2. **Lifecycle Unit Tests**:
+   ```bash
+   npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
+   # ✓ Test A: Concurrent 401 + auth:token-expired coalesce into single refresh call
+   # ✓ Test B: Logout mid-refresh aborts cleanly via getSessionGeneration()
+   # ✓ Test C: useCallManager binds on delayed connect and re-binds cleanly on socket swap
+   # ALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: 3/3
+   ```
+3. **P0-SEC Auth Security Regression Suite**:
+   ```bash
+   npx --yes tsx tests/test_p0_sec_auth_security.ts
+   # ALL P0-SEC TESTS PASSED: 10/10
+   ```
