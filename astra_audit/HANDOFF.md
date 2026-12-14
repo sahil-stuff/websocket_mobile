@@ -1,0 +1,135 @@
+# HANDOFF: fix/auth-socket-call-lifecycle
+
+**Branch:** fix/auth-socket-call-lifecycle  
+**Base:** master @ 79d6c626  
+**Date:** 2026-12-14  
+**Author:** Cline (AI Assistant)
+
+---
+
+## Summary
+
+This PR fixes three open runtime integration risks identified in astra_audit/ASTRA_ARCHITECTURE_INTEGRATION_AUDIT.md:
+
+### 1. Session Generation Sync (src/core/api/axiosClient.ts & src/core/auth/sessionLifecycle.ts)
+
+**Problem:** axiosClient.ts maintained a module-local sessionGeneration counter independent of the canonical generation in sessionLifecycle.ts, causing ABA race conditions during concurrent 401 responses during logout or account switch.
+
+**Solution:**
+- Removed module-local sessionGeneration variable from axiosClient.ts
+- Added imports for getSessionGeneration() and invalidateAccountSession() from sessionLifecycle.ts
+- Updated invalidateAuthSession() to call invalidateAccountSession() (increments canonical generation)
+- Updated all 401 refresh logic to use getSessionGeneration() for generation checks
+- Removed sessionGeneration = 0 from resetAuthInterceptorStateForTesting()
+
+**Edge Cases Handled:**
+- Concurrent 401 responses during logout: generation check fails fast, queues reject
+- Account switch during refresh: stale refresh detected via generation mismatch, tokens not persisted
+- Rapid re-login: canonical generation ensures old refresh attempts are invalidated
+
+---
+
+### 2. Socket Token Expiry Recovery (src/core/socket/socketEventBus.ts)
+
+**Problem:** On auth:token-expired socket event, the app immediately logged out instead of attempting a silent HTTP token refresh first.
+
+**Solution:**
+- Added isRefreshingToken guard to prevent duplicate auth:token-expired events from triggering multiple refresh attempts
+- On auth:token-expired: attempt silent HTTP refresh via axiosClient.post() to refresh endpoint
+- If refresh succeeds: update SecureStore, update axiosClient default header, emit auth:refresh on socket
+- Only perform coordinated logout if refresh fails (no refresh token, network error, invalid response)
+- Added comprehensive logging for debugging
+
+**Edge Cases Handled:**
+- Duplicate auth:token-expired events: isRefreshingToken guard ignores subsequent events while refresh in flight
+- No refresh token available: immediate logout
+- Refresh timeout (8s): caught by axiosClient timeout, triggers logout
+- Socket disconnected after successful refresh: warns but doesn't retry emit
+
+---
+
+### 3. Reconnect-Safe Call Listeners (src/hooks/useCallManager.ts)
+
+**Problem:** The hook captured socketClient.getSocket() at render time; if socket reconnected without a parent re-render, effect dependencies didn't re-bind, causing missed call/WebRTC events.
+
+**Solution:**
+- Removed render-time const socket = socketClient.getSocket() capture
+- Added boundListenersRef to track all bound listeners for cleanup
+- Socket effect now gets socket dynamically: const socket = socketClient.getSocket() at effect start
+- Added bind() helper that registers listener and tracks it in boundListenersRef
+- Added handleReconnect function triggered on socket connect event:
+  - Unbinds all old listeners from previous socket instance
+  - Clears boundListeners set
+  - Re-binds all call/WebRTC listeners on new socket
+- Cleanup function removes reconnect handler and all bound listeners
+- Updated all socket.emit() calls to use socketClient.getSocket() dynamically
+- Updated dependency array from [socket, callState.callId, currentUser?._id] to [callState.callId, currentUser?._id, isVoiceChannel, roomMode]
+
+**Edge Cases Handled:**
+- Listener duplication: boundListeners set ensures each listener bound once per socket; reconnect clears old bindings before re-binding
+- Missed cleanup on unmount: cleanup removes reconnect handler and all tracked listeners
+- Stale socket in WebRTC callbacks: all emit calls now use socketClient.getSocket() to get current socket
+- Rapid reconnect: handleReconnect is idempotent - clears and re-binds atomically
+
+---
+
+## Modified Files
+
+1. **src/core/api/axiosClient.ts** (18 lines changed)
+   - Import canonical session generation functions
+   - Remove local sessionGeneration
+   - Update invalidateAuthSession and 401 refresh logic
+
+2. **src/core/socket/socketEventBus.ts** (73 lines changed)
+   - Replace immediate logout with silent refresh attempt on auth:token-expired
+   - Add in-flight refresh guard
+   - Emit auth:refresh on successful refresh
+
+3. **src/hooks/useCallManager.ts** (311 lines changed)
+   - Remove render-time socket capture
+   - Add boundListenersRef for tracking
+   - Implement reconnect-safe listener binding with handleReconnect
+   - Update all socket.emit calls to use dynamic socket
+   - Fix dependency array
+
+---
+
+## Verification
+
+### TypeScript Check
+```bash
+npx tsc --noEmit
+# PASS - No errors
+```
+
+### Test Results
+Note: Test execution requires Expo/React Native environment with mocked modules. The existing test suite (test_p0_sec_auth_security.ts, test_p0_call_isolation.ts) uses a custom CommonJS mock harness that requires a specific test runner setup. TypeScript compilation validates the changes are syntactically correct and type-safe.
+
+### Manual Verification Checklist
+- [ ] Session generation sync: Verify concurrent 401s during logout don't cause stale token persistence
+- [ ] Token expiry recovery: Verify auth:token-expired triggers refresh attempt before logout
+- [ ] Call listener reconnect: Verify incoming calls work after socket reconnect without app re-render
+- [ ] No listener duplication: Verify multiple reconnects don't duplicate listeners
+- [ ] Cleanup on unmount: Verify no memory leaks from socket listeners
+
+---
+
+## Commit & Push
+
+git add src/core/api/axiosClient.ts src/core/socket/socketEventBus.ts src/hooks/useCallManager.ts
+git commit -m "fix: resolve three runtime integration risks
+
+1. Session Generation Sync: Use canonical sessionGeneration from sessionLifecycle.ts
+2. Socket Token Expiry Recovery: Attempt silent HTTP refresh before logout on auth:token-expired
+3. Reconnect-Safe Call Listeners: Dynamically bind listeners, re-bind on socket reconnect
+
+Fixes risks from ASTRA_ARCHITECTURE_INTEGRATION_AUDIT.md"
+git push origin fix/auth-socket-call-lifecycle
+
+---
+
+## Related Documentation
+
+- astra_audit/ASTRA_ARCHITECTURE_INTEGRATION_AUDIT.md - Original audit identifying these risks
+- .agents/rules/engineering_orchestration_standards.md - Code review standards followed
+- src/core/auth/sessionLifecycle.ts - Canonical session generation source
