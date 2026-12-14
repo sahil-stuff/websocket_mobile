@@ -1,7 +1,15 @@
 import axios, { InternalAxiosRequestConfig, AxiosError } from 'axios';
-import { API_BASE_URL, getApiBaseUrl, rotateToNextCandidateUrl, probeAndSelectActiveEndpoint, CANDIDATE_API_URLS, ENDPOINTS } from './endpoints';
-import { getSecureItem, setSecureItem, removeSecureItem } from '../storage/secureStore';
+import { getApiBaseUrl, rotateToNextCandidateUrl, CANDIDATE_API_URLS, ENDPOINTS } from './endpoints';
+import { getSecureItem, removeSecureItem } from '../storage/secureStore';
 import { getSessionGeneration, invalidateAccountSession } from '../auth/sessionLifecycle';
+import {
+  REFRESH_TIMEOUT_MS,
+  refreshAccessToken,
+  invalidateInFlightRefresh,
+  resetTokenRefreshStateForTesting,
+} from '../auth/tokenRefresh';
+
+export { REFRESH_TIMEOUT_MS };
 
 export const axiosClient = axios.create({
   headers: {
@@ -26,22 +34,7 @@ axiosClient.interceptors.request.use(
 );
 
 // Response Interceptor: Handle 401 Silent Token Refresh & Network Failover
-export const REFRESH_TIMEOUT_MS = 8000;
-let isRefreshing = false;
-let failedQueue: Array<{ resolve: (token: string) => void; reject: (error: Error) => void }> = [];
-
-const processQueue = (error: Error | null, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else if (token) {
-      prom.resolve(token);
-    } else {
-      prom.reject(new Error('Authentication refresh failed'));
-    }
-  });
-  failedQueue = [];
-};
+let lastClearedGeneration: number | null = null;
 
 const isIdempotentForFailover = (config?: InternalAxiosRequestConfig & { _allowFailoverRetry?: boolean }): boolean => {
   if (!config) return false;
@@ -108,8 +101,7 @@ const clearSessionOnRefreshFailure = async () => {
  */
 export const invalidateAuthSession = () => {
   invalidateAccountSession(); // Increments canonical sessionGeneration
-  isRefreshing = false;
-  processQueue(new Error('Authentication session invalidated'), null);
+  invalidateInFlightRefresh();
   delete axiosClient.defaults.headers.common.Authorization;
   try {
     const { socketClient } = require('../socket/socketClient');
@@ -132,8 +124,8 @@ export const performCoordinatedLogout = async (dispatchLogout?: () => void) => {
 };
 
 export const resetAuthInterceptorStateForTesting = () => {
-  isRefreshing = false;
-  failedQueue = [];
+  lastClearedGeneration = null;
+  resetTokenRefreshStateForTesting();
 };
 
 axiosClient.interceptors.response.use(
@@ -157,80 +149,30 @@ axiosClient.interceptors.response.use(
       console.warn(`[Network Warning] Cannot connect to backend at ${activeBaseUrl}.`);
     }
 
-    // 401 Silent Token Refresh
+    // 401 Silent Token Refresh (coalesced via shared refreshAccessToken)
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !originalRequest.url?.includes(ENDPOINTS.AUTH.LOGIN)) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            if (originalRequest.headers) {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-            }
-            return axiosClient(originalRequest);
-          })
-          .catch((err) => Promise.reject(err));
-      }
-
       originalRequest._retry = true;
-      isRefreshing = true;
       const requestGen = getSessionGeneration();
 
       try {
-        const refreshToken = await getSecureItem('refreshToken');
-        if (requestGen !== getSessionGeneration()) {
-          const staleErr = new Error('Authentication session invalidated during refresh');
-          processQueue(staleErr, null);
-          return Promise.reject(error);
-        }
-        if (!refreshToken) {
-          const missingErr = new Error('No refresh token available');
-          processQueue(missingErr, null);
-          await clearSessionOnRefreshFailure();
-          return Promise.reject(error);
-        }
-
-        const res = await axios.post(
-          `${getApiBaseUrl()}${ENDPOINTS.AUTH.REFRESH}`,
-          { refreshToken },
-          { timeout: REFRESH_TIMEOUT_MS }
-        );
+        const accessToken = await refreshAccessToken();
 
         if (requestGen !== getSessionGeneration()) {
-          throw new Error('Session invalidated during token refresh');
-        }
-
-        const { accessToken, refreshToken: newRefreshToken } = res.data?.data || res.data || {};
-        if (!accessToken) {
-          throw new Error('Refresh response missing accessToken');
-        }
-        await setSecureItem('accessToken', accessToken);
-        if (newRefreshToken) {
-          await setSecureItem('refreshToken', newRefreshToken);
-        }
-
-        if (requestGen !== getSessionGeneration()) {
-          await clearSessionOnRefreshFailure();
-          throw new Error('Session invalidated after token refresh');
+          return Promise.reject(new Error('Authentication session invalidated during refresh'));
         }
 
         axiosClient.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
         if (originalRequest.headers) {
           originalRequest.headers.Authorization = `Bearer ${accessToken}`;
         }
-        processQueue(null, accessToken);
 
         return axiosClient(originalRequest);
       } catch (refreshErr) {
-        if (requestGen === getSessionGeneration()) {
-          processQueue(refreshErr as Error, null);
+        if (requestGen === getSessionGeneration() && lastClearedGeneration !== requestGen) {
+          lastClearedGeneration = requestGen;
           await clearSessionOnRefreshFailure();
         }
         return Promise.reject(refreshErr);
-      } finally {
-        if (requestGen === getSessionGeneration()) {
-          isRefreshing = false;
-        }
       }
     }
 

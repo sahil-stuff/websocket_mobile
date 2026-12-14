@@ -2,6 +2,9 @@ import { socketClient } from './socketClient';
 import { Store } from '@reduxjs/toolkit';
 import { saveLocalMessage, deleteLocalChatAtomic } from '../storage/database';
 import { syncDeletedChats, reconcileActiveChats } from '../../services/chatSyncService';
+import { refreshAccessToken } from '../auth/tokenRefresh';
+import { getSessionGeneration } from '../auth/sessionLifecycle';
+import { axiosClient, performCoordinatedLogout } from '../api/axiosClient';
 
 let incomingCallListener: ((data: any) => void) | null = null;
 let callEndedListener: (() => void) | null = null;
@@ -544,74 +547,36 @@ export function registerSocketEventBus(store: Store): void {
     store.dispatch({ type: 'presence/userUnfollowed', payload: data });
   });
 
-  // 13. Auth token expiry — attempt silent HTTP refresh before logout
-  let isRefreshingToken = false;
+  // 13. Auth token expiry — attempt silent HTTP refresh via shared single-flight refreshAccessToken
   socket.on('auth:token-expired', async () => {
-    // Guard against duplicate auth:token-expired events while refresh is in flight
-    if (isRefreshingToken) {
-      console.log('[SocketEventBus] auth:token-expired received but refresh already in flight, ignoring');
-      return;
-    }
-
-    isRefreshingToken = true;
+    const requestGen = getSessionGeneration();
     try {
-      const { axiosClient, ENDPOINTS } = require('../api/axiosClient');
-      const { getSecureItem, setSecureItem, removeSecureItem } = require('../storage/secureStore');
-      const { socketClient } = require('./socketClient');
+      console.log('[SocketEventBus] auth:token-expired received, attempting shared token refresh...');
+      const accessToken = await refreshAccessToken();
 
-      const refreshToken = await getSecureItem('refreshToken');
-      if (!refreshToken) {
-        console.log('[SocketEventBus] No refresh token available, logging out');
-        const { performCoordinatedLogout } = require('../api/axiosClient');
-        performCoordinatedLogout(() => store.dispatch({ type: 'auth/tokenExpired' })).catch(() => {
-          store.dispatch({ type: 'auth/tokenExpired' });
-        });
+      if (requestGen !== getSessionGeneration()) {
+        console.log('[SocketEventBus] Session invalidated during refresh; skipping auth:refresh emit');
         return;
       }
 
-      // Attempt silent HTTP token refresh
-      console.log('[SocketEventBus] Attempting silent token refresh...');
-      const res = await axiosClient.post(
-        `${require('../api/endpoints').getApiBaseUrl()}${ENDPOINTS.AUTH.REFRESH}`,
-        { refreshToken },
-        { timeout: 8000 }
-      );
-
-      const { accessToken, refreshToken: newRefreshToken } = res.data?.data || res.data || {};
-      if (!accessToken) {
-        throw new Error('Refresh response missing accessToken');
-      }
-
-      // Update SecureStore with new tokens
-      await setSecureItem('accessToken', accessToken);
-      if (newRefreshToken) {
-        await setSecureItem('refreshToken', newRefreshToken);
-      }
-
-      // Update axiosClient default header
       axiosClient.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
 
-      // Emit auth:refresh on the socket to notify backend of new token
-      const socket = socketClient.getSocket();
-      if (socket && socket.connected) {
-        socket.emit('auth:refresh', { accessToken });
+      const currentSocket = socketClient.getSocket();
+      if (currentSocket && currentSocket.connected) {
+        currentSocket.emit('auth:refresh', { accessToken });
         console.log('[SocketEventBus] Silent token refresh succeeded, emitted auth:refresh');
       } else {
         console.warn('[SocketEventBus] Silent refresh succeeded but socket not connected');
       }
     } catch (refreshErr) {
-      console.error('[SocketEventBus] Silent token refresh failed:', refreshErr);
-      // Refresh failed — perform coordinated logout
-      try {
-        const { performCoordinatedLogout } = require('../api/axiosClient');
-        performCoordinatedLogout(() => store.dispatch({ type: 'auth/tokenExpired' })).catch(() => {
-          store.dispatch({ type: 'auth/tokenExpired' });
-        });
-      } catch {
-        store.dispatch({ type: 'auth/tokenExpired' });
+      if (requestGen !== getSessionGeneration()) {
+        console.log('[SocketEventBus] Session already invalidated during refresh; skipping logout dispatch');
+        return;
       }
-    } finally {
-      isRefreshingToken = false;
+      console.error('[SocketEventBus] Silent token refresh failed:', refreshErr);
+      performCoordinatedLogout(() => store.dispatch({ type: 'auth/tokenExpired' })).catch(() => {
+        store.dispatch({ type: 'auth/tokenExpired' });
+      });
     }
   });
 

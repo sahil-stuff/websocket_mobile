@@ -1,0 +1,387 @@
+/**
+ * Regression Suite: Auth Refresh Coalescing, Session Generation Abort, & Call Socket Lifecycle
+ *
+ * Verifies:
+ * 1. Concurrent Axios 401 + Socket `auth:token-expired` coalesce into a single `axios.post` refresh call.
+ * 2. Logout (`performCoordinatedLogout`) mid-refresh aborts via `getSessionGeneration()`, prevents stale token persistence, and skips `auth:refresh` emit.
+ * 3. `useCallManager` binds listeners when `socketClient` connects after mount (`null -> socket1`) and re-binds cleanly when `socketClient` swaps to a new `io()` instance (`socket1 -> socket2`).
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const assert = require('assert');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const Module = require('module');
+
+// --- Mocked Storage & Event Emitter Helpers ---
+const secureStoreMap = new Map<string, string>();
+const asyncStorageMap = new Map<string, string>();
+
+const mockSecureStore = {
+  getItemAsync: async (k: string) => secureStoreMap.get(k) ?? null,
+  setItemAsync: async (k: string, v: string) => {
+    secureStoreMap.set(k, v);
+  },
+  deleteItemAsync: async (k: string) => {
+    secureStoreMap.delete(k);
+  },
+};
+
+const mockAsyncStorage = {
+  getItem: async (k: string) => asyncStorageMap.get(k) ?? null,
+  setItem: async (k: string, v: string) => {
+    asyncStorageMap.set(k, v);
+  },
+  removeItem: async (k: string) => {
+    asyncStorageMap.delete(k);
+  },
+};
+
+class MockSocket {
+  public id: string;
+  public connected = true;
+  public handlers = new Map<string, Set<(...args: any[]) => void>>();
+  public emitted: Array<{ event: string; data: any }> = [];
+
+  constructor(id: string) {
+    this.id = id;
+  }
+
+  on(event: string, fn: (...args: any[]) => void) {
+    if (!this.handlers.has(event)) this.handlers.set(event, new Set());
+    this.handlers.get(event)!.add(fn);
+    return this;
+  }
+
+  off(event: string, fn?: (...args: any[]) => void) {
+    if (!this.handlers.has(event)) return this;
+    if (fn) {
+      this.handlers.get(event)!.delete(fn);
+    } else {
+      this.handlers.delete(event);
+    }
+    return this;
+  }
+
+  emit(event: string, data?: any) {
+    this.emitted.push({ event, data });
+    return true;
+  }
+
+  trigger(event: string, data?: any) {
+    const set = this.handlers.get(event);
+    if (!set) return;
+    for (const fn of Array.from(set)) {
+      fn(data);
+    }
+  }
+
+  disconnect() {
+    this.connected = false;
+  }
+}
+
+// --- Minimal React Hooks Harness for useCallManager ---
+const hookSlots: any[] = [];
+let hookIndex = 0;
+let pendingEffects: Array<{ idx: number; create: () => void | (() => void); deps?: any[] }> = [];
+const activeCleanups = new Map<number, () => void>();
+
+const mockReact = {
+  useState: <T>(initial: T | (() => T)) => {
+    const idx = hookIndex++;
+    if (!(idx in hookSlots)) {
+      hookSlots[idx] = typeof initial === 'function' ? (initial as () => T)() : initial;
+    }
+    const setState = (updater: T | ((prev: T) => T)) => {
+      hookSlots[idx] = typeof updater === 'function' ? (updater as (prev: T) => T)(hookSlots[idx]) : updater;
+    };
+    return [hookSlots[idx], setState];
+  },
+  useRef: <T>(initial: T) => {
+    const idx = hookIndex++;
+    if (!(idx in hookSlots)) {
+      hookSlots[idx] = { current: initial };
+    }
+    return hookSlots[idx];
+  },
+  useCallback: <T extends (...args: any[]) => any>(fn: T) => fn,
+  useEffect: (create: () => void | (() => void), deps?: any[]) => {
+    const idx = hookIndex++;
+    pendingEffects.push({ idx, create, deps });
+  },
+};
+
+function renderHook<T>(fn: () => T): T {
+  hookIndex = 0;
+  pendingEffects = [];
+  const result = fn();
+  for (const eff of pendingEffects) {
+    const prev = hookSlots[eff.idx];
+    const changed = !prev || !eff.deps || eff.deps.some((d, i) => !Object.is(d, prev[i]));
+    if (changed) {
+      const oldCleanup = activeCleanups.get(eff.idx);
+      if (oldCleanup) oldCleanup();
+      const cleanup = eff.create();
+      if (typeof cleanup === 'function') activeCleanups.set(eff.idx, cleanup);
+      hookSlots[eff.idx] = eff.deps;
+    }
+  }
+  return result;
+}
+
+function unmountHooks() {
+  for (const cleanup of activeCleanups.values()) cleanup();
+  activeCleanups.clear();
+  hookSlots.length = 0;
+}
+
+// --- Controllable SocketClient Mock ---
+let currentMockSocket: MockSocket | null = null;
+const socketChangeListeners = new Set<(s: any) => void>();
+const mockSocketClient = {
+  getSocket: () => currentMockSocket,
+  isConnected: () => Boolean(currentMockSocket?.connected),
+  disconnect: () => {
+    if (currentMockSocket) {
+      currentMockSocket.disconnect();
+      currentMockSocket = null;
+      socketChangeListeners.forEach((l) => l(null));
+    }
+  },
+  onSocketChange: (listener: (s: any) => void) => {
+    socketChangeListeners.add(listener);
+    return () => socketChangeListeners.delete(listener);
+  },
+  setMockSocket: (next: MockSocket | null) => {
+    currentMockSocket = next;
+    socketChangeListeners.forEach((l) => l(next));
+  },
+};
+
+const dispatchedActions: any[] = [];
+const mockStore: any = {
+  dispatch: (action: any) => dispatchedActions.push(action),
+  getState: () => ({ auth: { user: { _id: 'caller-1', name: 'Caller' } } }),
+};
+
+// --- Intercept Module._load ---
+const originalLoad = (Module as any)._load;
+(Module as any)._load = function (request: string, parent: any, isMain: boolean) {
+  if (request === 'expo-secure-store') return mockSecureStore;
+  if (request === '@react-native-async-storage/async-storage') return mockAsyncStorage;
+  if (request === 'react') return mockReact;
+  if (request === 'react-redux') {
+    return { useSelector: (sel: any) => sel(mockStore.getState()), useDispatch: () => mockStore.dispatch };
+  }
+  if (request === 'expo-av') return { Audio: { setAudioModeAsync: async () => {} } };
+  if (request === 'react-native') return { Platform: { OS: 'ios' }, AppState: { addEventListener: () => ({ remove: () => {} }) } };
+  if (request === 'react-native-webrtc') {
+    return {
+      RTCPeerConnection: class {
+        onicecandidate: any = null;
+        ontrack: any = null;
+        onaddstream: any = null;
+        oniceconnectionstatechange: any = null;
+        getSenders() { return []; }
+        addTrack() {}
+        createOffer = async () => ({ type: 'offer', sdp: 'mock-sdp' });
+        setLocalDescription = async () => {};
+        close() {}
+      },
+      RTCSessionDescription: class { init: any; constructor(init: any) { this.init = init; } },
+      RTCIceCandidate: class { init: any; constructor(init: any) { this.init = init; } },
+      mediaDevices: { getUserMedia: async () => ({ getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] }) },
+    };
+  }
+  if (request.endsWith('/socketClient') || request.endsWith('\\socketClient') || request === './socketClient') {
+    return { socketClient: mockSocketClient };
+  }
+  if (request.endsWith('/storage/database') || request.endsWith('\\storage\\database')) {
+    return {
+      saveLocalMessage: async () => {},
+      deleteLocalChatAtomic: async () => {},
+      updateOutboxItemStatus: async () => {},
+      closeDatabase: async () => {},
+    };
+  }
+  if (request.endsWith('/services/chatSyncService') || request.endsWith('/services/outboxService') || request.endsWith('/services/chatMigrationCoordinator') || request.endsWith('/services/mediaCacheService')) {
+    return {
+      syncDeletedChats: async () => {},
+      reconcileActiveChats: async () => {},
+      outboxService: { setStore: () => {}, processOutbox: async () => {}, resetForAccountSwitch: () => {} },
+      chatMigrationCoordinator: { resetForAccountSwitch: () => {} },
+      mediaCacheService: { resetForAccountSwitch: () => {} },
+    };
+  }
+  if (request.endsWith('/auth/sessionLifecycle') && parent?.filename?.includes('axiosClient')) {
+    return originalLoad.call(this, request, parent, isMain);
+  }
+  if (request === '../../store' || request.endsWith('/store')) {
+    return { store: mockStore };
+  }
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+async function runTests() {
+  const axios = require('axios');
+  const {
+    axiosClient,
+    performCoordinatedLogout,
+    resetAuthInterceptorStateForTesting,
+  } = require('../src/core/api/axiosClient');
+  const { registerSocketEventBus } = require('../src/core/socket/socketEventBus');
+  const { useCallManager } = require('../src/hooks/useCallManager');
+
+  let passed = 0;
+
+  // Test A: Concurrent 401 + auth:token-expired coalesce into ONE refresh call
+  {
+    resetAuthInterceptorStateForTesting();
+    secureStoreMap.clear();
+    dispatchedActions.length = 0;
+    await mockSecureStore.setItemAsync('accessToken', 'expired-a');
+    await mockSecureStore.setItemAsync('refreshToken', 'valid-r');
+
+    const sock = new MockSocket('sock-auth-1');
+    mockSocketClient.setMockSocket(sock);
+    registerSocketEventBus(mockStore);
+
+    let refreshPosts = 0;
+    let resolveRefresh!: (v: any) => void;
+    const origPost = axios.post;
+    (axios as any).post = () => {
+      refreshPosts += 1;
+      return new Promise((resolve) => {
+        resolveRefresh = resolve;
+      });
+    };
+
+    let apiAttempt = 0;
+    axiosClient.defaults.adapter = async (config: any) => {
+      apiAttempt += 1;
+      if (config.headers?.Authorization === 'Bearer fresh-a') {
+        return { data: { ok: true }, status: 200, statusText: 'OK', headers: {}, config };
+      }
+      const err: any = new Error('Unauthorized');
+      err.config = config;
+      err.response = { status: 401, data: {} };
+      throw err;
+    };
+
+    const reqPromise = axiosClient.get('/api/protected');
+    await new Promise((r) => setTimeout(r, 10));
+    // Fire socket auth:token-expired while 401 refresh is already in flight
+    sock.trigger('auth:token-expired');
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.strictEqual(refreshPosts, 1, 'Concurrent 401 + auth:token-expired must coalesce into a single refresh call');
+
+    resolveRefresh({ data: { accessToken: 'fresh-a', refreshToken: 'fresh-r' } });
+    const res = await reqPromise;
+    await new Promise((r) => setTimeout(r, 10));
+    (axios as any).post = origPost;
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(apiAttempt, 2);
+    assert.strictEqual(await mockSecureStore.getItemAsync('accessToken'), 'fresh-a');
+    assert.strictEqual(await mockSecureStore.getItemAsync('refreshToken'), 'fresh-r');
+    const authRefreshEmits = sock.emitted.filter((e) => e.event === 'auth:refresh');
+    assert.strictEqual(authRefreshEmits.length, 1);
+    assert.strictEqual(authRefreshEmits[0].data.accessToken, 'fresh-a');
+    passed++;
+    console.log('✓ Test A: Concurrent 401 + auth:token-expired coalesce into single refresh call');
+  }
+
+  // Test B: Logout mid-refresh aborts cleanly via getSessionGeneration()
+  {
+    resetAuthInterceptorStateForTesting();
+    secureStoreMap.clear();
+    dispatchedActions.length = 0;
+    await mockSecureStore.setItemAsync('accessToken', 'expired-b');
+    await mockSecureStore.setItemAsync('refreshToken', 'valid-r-b');
+
+    const sock = new MockSocket('sock-auth-2');
+    mockSocketClient.setMockSocket(sock);
+    registerSocketEventBus(mockStore);
+
+    let resolveRefresh!: (v: any) => void;
+    const origPost = axios.post;
+    (axios as any).post = () =>
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      });
+
+    axiosClient.defaults.adapter = async (config: any) => {
+      const err: any = new Error('Unauthorized');
+      err.config = config;
+      err.response = { status: 401, data: {} };
+      throw err;
+    };
+
+    const reqPromise = axiosClient.get('/api/protected-b').catch((e: any) => e);
+    await new Promise((r) => setTimeout(r, 10));
+    sock.trigger('auth:token-expired');
+    await new Promise((r) => setTimeout(r, 10));
+
+    let logoutDispatched = false;
+    await performCoordinatedLogout(() => {
+      logoutDispatched = true;
+    });
+
+    resolveRefresh({ data: { accessToken: 'stale-a', refreshToken: 'stale-r' } });
+    const reqErr = await reqPromise;
+    await new Promise((r) => setTimeout(r, 10));
+    (axios as any).post = origPost;
+
+    assert.strictEqual(logoutDispatched, true);
+    assert.strictEqual(reqErr instanceof Error, true);
+    assert.strictEqual(await mockSecureStore.getItemAsync('accessToken'), null, 'Stale accessToken must not be persisted after logout');
+    assert.strictEqual(await mockSecureStore.getItemAsync('refreshToken'), null, 'Stale refreshToken must not be persisted after logout');
+    assert.strictEqual(sock.emitted.filter((e) => e.event === 'auth:refresh').length, 0, 'Must not emit auth:refresh after logout');
+    passed++;
+    console.log('✓ Test B: Logout mid-refresh aborts cleanly via getSessionGeneration()');
+  }
+
+  // Test C: useCallManager binds when socket connects after mount and when socket swaps to new io() instance
+  {
+    unmountHooks();
+    mockSocketClient.setMockSocket(null); // null on initial mount!
+
+    renderHook(() => useCallManager('call-123', 'audio', false));
+    assert.strictEqual(currentMockSocket, null);
+
+    // 1. Socket connects AFTER mount
+    const sock1 = new MockSocket('call-sock-1');
+    mockSocketClient.setMockSocket(sock1);
+    assert.strictEqual((sock1.handlers.get('call:accepted')?.size ?? 0) > 0, true, 'call:accepted must bind when socket connects after mount');
+
+    // 2. Socket swaps to a new io() instance (failover)
+    const sock2 = new MockSocket('call-sock-2');
+    mockSocketClient.setMockSocket(sock2);
+
+    assert.strictEqual(sock1.handlers.get('call:accepted')?.size ?? 0, 0, 'Old socket listeners must be unbound on socket swap');
+    assert.strictEqual((sock2.handlers.get('call:accepted')?.size ?? 0) > 0, true, 'New socket must have call:accepted bound');
+
+    // Trigger call:accepted on sock2 and verify call:offer is emitted on sock2 (not sock1)
+    sock2.trigger('call:accepted', { callId: 'call-123', acceptedBy: 'callee-2' });
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.strictEqual(sock1.emitted.filter((e) => e.event === 'call:offer').length, 0, 'Old socket must not emit call:offer');
+    assert.strictEqual(sock2.emitted.filter((e) => e.event === 'call:offer').length, 1, 'New socket must emit call:offer');
+
+    unmountHooks();
+    assert.strictEqual(sock2.handlers.get('call:accepted')?.size ?? 0, 0, 'Unmount must clean up all listeners on active socket');
+    passed++;
+    console.log('✓ Test C: useCallManager binds on delayed connect and re-binds cleanly on socket swap');
+  }
+
+  console.log(`\nALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: ${passed}/3`);
+}
+
+runTests().catch((err) => {
+  console.error('TEST FAILED:', err);
+  process.exit(1);
+});
+
+export {};
+

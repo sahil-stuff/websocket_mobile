@@ -14,6 +14,24 @@ class SocketClient {
   private messageQueue: QueuedMessage[] = [];
   private readonly QUEUE_TIMEOUT_MS = 5000;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private socketChangeListeners = new Set<(socket: Socket | null) => void>();
+
+  public onSocketChange(listener: (socket: Socket | null) => void): () => void {
+    this.socketChangeListeners.add(listener);
+    return () => {
+      this.socketChangeListeners.delete(listener);
+    };
+  }
+
+  private notifySocketChange(socket: Socket | null): void {
+    this.socketChangeListeners.forEach((listener) => {
+      try {
+        listener(socket);
+      } catch (err) {
+        console.warn('[SocketClient] onSocketChange listener error:', err);
+      }
+    });
+  }
 
   public connect(token: string): Socket {
     if (this.socket && this.token === token && this.socket.connected) {
@@ -73,6 +91,7 @@ class SocketClient {
       }
     });
 
+    this.notifySocketChange(this.socket);
     return this.socket;
   }
 
@@ -91,6 +110,7 @@ class SocketClient {
       this.socket = null;
       this.token = null;
       this.messageQueue = [];
+      this.notifySocketChange(null);
       console.log('[SocketClient] Socket disconnected and cleared.');
     }
   }

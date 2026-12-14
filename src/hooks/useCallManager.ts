@@ -219,19 +219,13 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     return () => cleanup();
   }, [cleanup]);
 
-  // ─── Socket events — reconnect-safe ────────────────────────────────────────────
+  // ─── Socket events — lifecycle & reconnect-safe ────────────────────────────────
   useEffect(() => {
-    // Get current socket dynamically (always up-to-date after reconnect)
-    const socket = socketClient.getSocket();
-    if (!socket) return;
-
-    // Track all bound listeners for cleanup on unmount or socket swap
     const boundListeners = boundListenersRef.current;
-    boundListeners.clear();
+    let activeSocket: any = null;
 
-    // Helper to bind a listener and track it for cleanup
-    const bind = (event: string, handler: (...args: any[]) => void) => {
-      socket.on(event, handler);
+    const bindOn = (targetSocket: any, event: string, handler: (...args: any[]) => void) => {
+      targetSocket.on(event, handler);
       boundListeners.add({ event, handler });
     };
 
@@ -517,8 +511,9 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
               attachLocalTracks(pc, localStreamRef.current);
               const offer = await pc.createOffer();
               await pc.setLocalDescription(offer);
-              if (socket && callIdRef.current) {
-                socket.emit('call:offer', { callId: callIdRef.current, offer, to: targetUser });
+              const currentSocket = socketClient.getSocket();
+              if (currentSocket && callIdRef.current) {
+                currentSocket.emit('call:offer', { callId: callIdRef.current, offer, to: targetUser });
               }
             }
           } catch (err) {
@@ -617,84 +612,72 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       });
     };
 
-    // Bind all call listeners
-    if (isVoiceChannel) {
-      bind('spatial:move-made', handleMoveMade);
-    }
-
-    bind(isVoiceChannel ? 'voice:user-joined' : 'call:user-joined', handleUserJoined);
-    bind('voice-channel:user-joined', handleUserJoined);
-    bind(isVoiceChannel ? 'voice:user-left' : 'call:user-left', handleUserLeft);
-    bind('voice-channel:user-left', handleUserLeft);
-    bind('voice:role-updated', handleRoleUpdated);
-    bind('voice:access-granted', handleRoleUpdated);
-    bind('voice:participant-promoted', handleRoleUpdated);
-    bind('voice:participant-demoted', handleRoleUpdated);
-    bind('voice:user-role-changed', handleRoleUpdated);
-    bind(isVoiceChannel ? 'voice:offer' : 'call:offer', handleOffer);
-    bind(isVoiceChannel ? 'voice:answer' : 'call:answer', handleAnswer);
-    bind(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', handleIceCandidate);
-    bind(isVoiceChannel ? 'channel:ended' : 'call:ended', handleCallEnded);
-    bind(isVoiceChannel ? 'voice:joined' : 'call:joined', handleJoined);
-    bind('call:accepted', handleCallAccepted);
-    bind('call:rejected', handleCallRejected);
-    bind('call:initiated', handleCallInitiated);
-    if (!isVoiceChannel) {
-      bind('call:cancelled', handleCallCancelled);
-    }
-    bind(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
-    bind(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
-    bind('voice:participant-muted', handleAudioToggled);
-
-    // Re-bind listeners on socket reconnect
-    const handleReconnect = () => {
-      console.log('[CallManager] Socket reconnected — re-binding call listeners');
-      // Unbind old listeners first (they're on the old socket instance)
-      boundListeners.forEach(({ event, handler }) => {
-        socket.off(event, handler);
-      });
-      boundListeners.clear();
-      
-      // Re-bind all listeners on the new socket
+    const attachCallListeners = (targetSocket: any) => {
       if (isVoiceChannel) {
-        bind('spatial:move-made', handleMoveMade);
+        bindOn(targetSocket, 'spatial:move-made', handleMoveMade);
       }
-      bind(isVoiceChannel ? 'voice:user-joined' : 'call:user-joined', handleUserJoined);
-      bind('voice-channel:user-joined', handleUserJoined);
-      bind(isVoiceChannel ? 'voice:user-left' : 'call:user-left', handleUserLeft);
-      bind('voice-channel:user-left', handleUserLeft);
-      bind('voice:role-updated', handleRoleUpdated);
-      bind('voice:access-granted', handleRoleUpdated);
-      bind('voice:participant-promoted', handleRoleUpdated);
-      bind('voice:participant-demoted', handleRoleUpdated);
-      bind('voice:user-role-changed', handleRoleUpdated);
-      bind(isVoiceChannel ? 'voice:offer' : 'call:offer', handleOffer);
-      bind(isVoiceChannel ? 'voice:answer' : 'call:answer', handleAnswer);
-      bind(isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', handleIceCandidate);
-      bind(isVoiceChannel ? 'channel:ended' : 'call:ended', handleCallEnded);
-      bind(isVoiceChannel ? 'voice:joined' : 'call:joined', handleJoined);
-      bind('call:accepted', handleCallAccepted);
-      bind('call:rejected', handleCallRejected);
-      bind('call:initiated', handleCallInitiated);
+      bindOn(targetSocket, isVoiceChannel ? 'voice:user-joined' : 'call:user-joined', handleUserJoined);
+      bindOn(targetSocket, 'voice-channel:user-joined', handleUserJoined);
+      bindOn(targetSocket, isVoiceChannel ? 'voice:user-left' : 'call:user-left', handleUserLeft);
+      bindOn(targetSocket, 'voice-channel:user-left', handleUserLeft);
+      bindOn(targetSocket, 'voice:role-updated', handleRoleUpdated);
+      bindOn(targetSocket, 'voice:access-granted', handleRoleUpdated);
+      bindOn(targetSocket, 'voice:participant-promoted', handleRoleUpdated);
+      bindOn(targetSocket, 'voice:participant-demoted', handleRoleUpdated);
+      bindOn(targetSocket, 'voice:user-role-changed', handleRoleUpdated);
+      bindOn(targetSocket, isVoiceChannel ? 'voice:offer' : 'call:offer', handleOffer);
+      bindOn(targetSocket, isVoiceChannel ? 'voice:answer' : 'call:answer', handleAnswer);
+      bindOn(targetSocket, isVoiceChannel ? 'voice:ice-candidate' : 'call:ice-candidate', handleIceCandidate);
+      bindOn(targetSocket, isVoiceChannel ? 'channel:ended' : 'call:ended', handleCallEnded);
+      bindOn(targetSocket, isVoiceChannel ? 'voice:joined' : 'call:joined', handleJoined);
+      bindOn(targetSocket, 'call:accepted', handleCallAccepted);
+      bindOn(targetSocket, 'call:rejected', handleCallRejected);
+      bindOn(targetSocket, 'call:initiated', handleCallInitiated);
       if (!isVoiceChannel) {
-        bind('call:cancelled', handleCallCancelled);
+        bindOn(targetSocket, 'call:cancelled', handleCallCancelled);
       }
-      bind(isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
-      bind(isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
-      bind('voice:participant-muted', handleAudioToggled);
+      bindOn(targetSocket, isVoiceChannel ? 'voice:video-status' : 'call:video-toggled', handleVideoToggled);
+      bindOn(targetSocket, isVoiceChannel ? 'voice:user-muted' : 'call:audio-toggled', handleAudioToggled);
+      bindOn(targetSocket, 'voice:participant-muted', handleAudioToggled);
     };
 
-    socket.on('connect', handleReconnect);
-
-    return () => {
-      // Remove reconnect handler
-      socket.off('connect', handleReconnect);
-      
-      // Remove all bound listeners
+    const unbindFromActiveSocket = () => {
+      if (!activeSocket) return;
+      activeSocket.off('connect', handleReconnect);
       boundListeners.forEach(({ event, handler }) => {
-        socket.off(event, handler);
+        activeSocket.off(event, handler);
       });
       boundListeners.clear();
+      activeSocket = null;
+    };
+
+    const handleReconnect = () => {
+      if (!activeSocket) return;
+      console.log('[CallManager] Socket reconnected — re-binding call listeners');
+      boundListeners.forEach(({ event, handler }) => {
+        activeSocket.off(event, handler);
+      });
+      boundListeners.clear();
+      attachCallListeners(activeSocket);
+    };
+
+    const bindToSocket = (nextSocket: any) => {
+      if (activeSocket === nextSocket) return;
+      unbindFromActiveSocket();
+      if (!nextSocket) return;
+      activeSocket = nextSocket;
+      attachCallListeners(activeSocket);
+      activeSocket.on('connect', handleReconnect);
+    };
+
+    bindToSocket(socketClient.getSocket());
+    const unsubscribeSocketChange = socketClient.onSocketChange((nextSocket) => {
+      bindToSocket(nextSocket);
+    });
+
+    return () => {
+      unsubscribeSocketChange();
+      unbindFromActiveSocket();
     };
   }, [callState.callId, currentUser?._id, isVoiceChannel, roomMode]);
 
@@ -833,7 +816,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       peerConnections.current.set(participantId, pc);
     }
     return pc;
-  }, [startDurationTimer]);
+  }, [startDurationTimer, isVoiceChannel]);
 
   const handleIncomingOffer = useCallback(async (from: string, offer: any) => {
     if (!RTCSessionDescription || !RTCPeerConnection) return;
@@ -865,7 +848,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         currentSocket.emit('call:answer', { callId: targetCallId, answer, to: from });
       }
     }
-  }, [getOrCreatePC, callState.callId, attachLocalTracks, startDurationTimer]);
+  }, [getOrCreatePC, callState.callId, attachLocalTracks, startDurationTimer, isVoiceChannel]);
 
   const getUserMedia = useCallback(async (type: 'audio' | 'video', role: CallRole = 'speaker') => {
     if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') return null;
@@ -984,7 +967,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       setCallState(prev => ({ ...prev, status: 'failed', error: error.message }));
       throw error;
     }
-  }, [currentUser, getUserMedia, callState.callType]);
+  }, [currentUser, getUserMedia, callState.callType, isVoiceChannel]);
 
   const leaveCall = useCallback(async () => {
     const { callId: currentCallId } = callState;
@@ -1143,7 +1126,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         }
       }
     }
-  }, [callState.role, callState.localStream, callState.callType, callState.callId, getUserMedia]);
+  }, [callState.role, callState.localStream, callState.callType, callState.callId, getUserMedia, isVoiceChannel]);
 
   const updateParticipantRole = useCallback((targetUserId: string, newRole: CallRole) => {
     if (targetUserId === currentUser?._id) {
