@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getApiBaseUrl, ENDPOINTS } from '../api/endpoints';
+import { getApiBaseUrl, ENDPOINTS, isNgrokUrl } from '../api/endpoints';
 import { getSecureItem, setSecureItem } from '../storage/secureStore';
 import { getSessionGeneration } from './sessionLifecycle';
 
@@ -46,10 +46,16 @@ export const refreshAccessToken = (): Promise<string> => {
       throw new Error('No refresh token available');
     }
 
+    const refreshBaseUrl = getApiBaseUrl();
     const res = await axios.post(
-      `${getApiBaseUrl()}${ENDPOINTS.AUTH.REFRESH}`,
+      `${refreshBaseUrl}${ENDPOINTS.AUTH.REFRESH}`,
       { refreshToken },
-      { timeout: REFRESH_TIMEOUT_MS }
+      {
+        timeout: REFRESH_TIMEOUT_MS,
+        ...(isNgrokUrl(refreshBaseUrl)
+          ? { headers: { 'ngrok-skip-browser-warning': 'true' } }
+          : {}),
+      }
     );
 
     if (requestGen !== getSessionGeneration()) {

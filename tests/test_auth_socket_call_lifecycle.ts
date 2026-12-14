@@ -375,7 +375,30 @@ async function runTests() {
     console.log('✓ Test C: useCallManager binds on delayed connect and re-binds cleanly on socket swap');
   }
 
-  console.log(`\nALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: ${passed}/3`);
+  // Test D: ngrok-skip-browser-warning header attached for ngrok dev URLs and NOT for Render
+  {
+    const { isNgrokUrl } = require('../src/core/api/endpoints');
+    assert.strictEqual(isNgrokUrl('https://abc123.ngrok-free.app/api'), true);
+    assert.strictEqual(isNgrokUrl('https://abc123.ngrok-free.dev'), true);
+    assert.strictEqual(isNgrokUrl('https://websocket-chat-app-docker.onrender.com/api'), false);
+
+    let capturedHeaders: Record<string, any> = {};
+    axiosClient.defaults.adapter = async (config: any) => {
+      capturedHeaders = config.headers || {};
+      return { data: { ok: true }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+
+    await axiosClient.get('/health', { baseURL: 'https://abc123.ngrok-free.app' });
+    assert.strictEqual(capturedHeaders['ngrok-skip-browser-warning'], 'true', 'Must attach ngrok-skip-browser-warning for ngrok URLs');
+
+    await axiosClient.get('/health', { baseURL: 'https://websocket-chat-app-docker.onrender.com' });
+    assert.strictEqual(capturedHeaders['ngrok-skip-browser-warning'], undefined, 'Must NOT attach ngrok header for Render URLs');
+
+    passed++;
+    console.log('✓ Test D: ngrok-skip-browser-warning header attached only for ngrok URLs');
+  }
+
+  console.log(`\nALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: ${passed}/4`);
 }
 
 runTests().catch((err) => {

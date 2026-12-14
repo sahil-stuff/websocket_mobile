@@ -105,6 +105,9 @@ export const rotateToNextCandidateUrl = (): string => {
   return API_BASE_URL;
 };
 
+export const isNgrokUrl = (url?: string | null): boolean =>
+  Boolean(url && /ngrok/i.test(url));
+
 export const getApiBaseUrl = (): string => {
   if (isProduction) {
     return RENDER_API_URL;

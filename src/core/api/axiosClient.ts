@@ -1,5 +1,5 @@
 import axios, { InternalAxiosRequestConfig, AxiosError } from 'axios';
-import { getApiBaseUrl, rotateToNextCandidateUrl, CANDIDATE_API_URLS, ENDPOINTS } from './endpoints';
+import { getApiBaseUrl, rotateToNextCandidateUrl, CANDIDATE_API_URLS, ENDPOINTS, isNgrokUrl } from './endpoints';
 import { getSecureItem, removeSecureItem } from '../storage/secureStore';
 import { getSessionGeneration, invalidateAccountSession } from '../auth/sessionLifecycle';
 import {
@@ -23,6 +23,9 @@ axiosClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     if (!config.baseURL) {
       config.baseURL = getApiBaseUrl();
+    }
+    if (isNgrokUrl(config.baseURL) && config.headers) {
+      config.headers['ngrok-skip-browser-warning'] = 'true';
     }
     const token = await getSecureItem('accessToken');
     if (token && config.headers) {

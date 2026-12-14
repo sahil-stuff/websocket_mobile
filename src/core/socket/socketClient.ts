@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { SOCKET_SERVER_URL, getSocketServerUrl, rotateToNextCandidateUrl, probeAndSelectActiveEndpoint } from '../api/endpoints';
+import { SOCKET_SERVER_URL, getSocketServerUrl, rotateToNextCandidateUrl, probeAndSelectActiveEndpoint, isNgrokUrl } from '../api/endpoints';
 
 interface QueuedMessage {
   event: string;
@@ -53,6 +53,9 @@ class SocketClient {
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
       timeout: 4000,
+      ...(isNgrokUrl(socketUrl)
+        ? { extraHeaders: { 'ngrok-skip-browser-warning': 'true' } }
+        : {}),
     });
 
     this.socket.on('connect', () => {
