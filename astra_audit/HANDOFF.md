@@ -176,3 +176,67 @@ git push origin fix/auth-socket-call-lifecycle
    npx --yes tsx tests/test_p0_sec_auth_security.ts
    # ALL P0-SEC TESTS PASSED: 10/10
    ```
+
+---
+
+## BLK-03 & BLK-02 Local Replica-Set + Ngrok Outdoor QA Runbook
+
+**Mobile Branch:** `feat/local-replica-ngrok-qa` (branched from `fix/auth-socket-call-lifecycle` @ `dd1d5c41`)  
+**Mobile Code Commit:** `297473d9` (`297473d9f1f213864965ad32004bd48e5c06f7b3`)  
+**Backend (`W`) Commit:** `b4ca64d` (`b4ca64d29ff851f045a70cc9082d974f5e0e8223`)
+
+### 1. Start Local Docker Replica Set + Redis + Backend (`BLK-03`)
+From `/home/shahid/projects/WebSocket`:
+```bash
+docker-compose -f docker-compose.replica.yml up -d --build
+docker-compose -f docker-compose.replica.yml ps
+```
+- Uses free community images (`mongo:7.0`, `redis:7-alpine`) on isolated dev ports (`27018:27017`, `6380:6379`, `4001:4000`) so host services on `27017`/`6379`/`4000` do not collide.
+- `mongodb` healthcheck idempotently runs `rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb:27017' }] })` and blocks `backend` startup until `db.hello().isWritablePrimary === true` and `redis-cli ping` returns `PONG`.
+
+### 2. Run & Verify `P1.09` Migration Against Local Replica Set
+```bash
+cd /home/shahid/projects/WebSocket
+docker-compose -f docker-compose.replica.yml exec -T backend node -e "
+const mongoose = require('mongoose');
+const { runAliveMapV2Migration } = require('./src/migrations/aliveMapV2');
+(async () => {
+  await mongoose.connect(process.env.MONGODB_URI);
+  const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+  console.log('REPLICA_HELLO:', JSON.stringify({ setName: hello.setName, isWritablePrimary: hello.isWritablePrimary }));
+  console.log('P109_DRY_RUN:', JSON.stringify(await runAliveMapV2Migration({ dryRun: true, pageSize: 500 })));
+  console.log('P109_LIVE_1:', JSON.stringify(await runAliveMapV2Migration({ dryRun: false, pageSize: 500 })));
+  console.log('P109_LIVE_2_IDEMPOTENT:', JSON.stringify(await runAliveMapV2Migration({ dryRun: false, pageSize: 500 })));
+  await mongoose.disconnect();
+})();
+"
+```
+**Observed Output:**
+```text
+REPLICA_HELLO: {"setName":"rs0","isWritablePrimary":true}
+P109_DRY_RUN: {"dryRun":true,"pageSize":500,"scanned":0,"migrated":0,"skippedInvalid":0,"lastProcessedId":null}
+P109_LIVE_1: {"dryRun":false,"pageSize":500,"scanned":0,"migrated":0,"skippedInvalid":0,"lastProcessedId":null}
+P109_LIVE_2_IDEMPOTENT: {"dryRun":false,"pageSize":500,"scanned":0,"migrated":0,"skippedInvalid":0,"lastProcessedId":null}
+```
+**Endpoint Verification:**
+- `GET http://localhost:4001/health` -> `HTTP 200` `{"success":true,"message":"Server is running","redis":true}`
+- `GET http://localhost:4001/api/map/data?lat=28.6139&lng=77.2090` -> `HTTP 200` `{"success":true,"data":{...}}`
+
+### 3. Point Two Physical Android Phones at `ngrok` for Outdoor QA (`BLK-02`)
+1. Start free `ngrok` tunnel targeting the Docker backend port (`4001`):
+   ```bash
+   ngrok http 4001
+   # Copy the HTTPS forwarding URL, e.g. https://<id>.ngrok-free.app
+   ```
+2. On the dev machine in `/home/shahid/projects/WebSocket-Mobile`, start Metro with the ngrok URL exported (dev-only; production Render routing is untouched):
+   ```bash
+   EXPO_PUBLIC_API_BASE_URL=https://<id>.ngrok-free.app/api \
+   EXPO_PUBLIC_SOCKET_SERVER_URL=https://<id>.ngrok-free.app \
+   npx expo start --dev-client -c
+   ```
+3. Mobile automatically attaches `ngrok-skip-browser-warning: 'true'` on Axios requests (`axiosClient.ts`, `tokenRefresh.ts`) and Socket.io handshakes (`socketClient.ts` `extraHeaders`) whenever `isNgrokUrl()` matches `ngrok`.
+4. Open the dev-client app on both physical Android phones over cellular/outdoor Wi-Fi (or scan the Expo QR / tunnel URL) and verify live map movement, Ghost Mode, and call signaling.
+
+### 4. Mobile Verification Results (`297473d9`)
+- `npx tsc --noEmit` -> Exit code `0` (`0` errors)
+- `npx --yes tsx tests/test_auth_socket_call_lifecycle.ts` -> `ALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: 4/4` (includes Test D verifying `ngrok-skip-browser-warning` header is attached for `ngrok` URLs and omitted for Render).
