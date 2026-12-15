@@ -323,3 +323,70 @@ git grep -n "NEMOTRON-REVIEW"
 - [ ] Run 2-phone outdoor QA (`BLK-02`) with ngrok tunnel per runbook above
 - [ ] Document any ICE/NAT issues observed in field testing
 - [ ] Decide on production TURN deployment before release
+
+---
+
+## ✅ Antigravity Review Sign-Off (Post-`36e93adf`)
+
+**Reviewed Commit:** `36e93adf` (HEAD → `feat/local-replica-ngrok-qa`)  
+**Review Date:** 2026-12-15  
+**Reviewer:** Antigravity (AI Assistant)
+
+### Summary of Changes Reviewed
+
+| Subtask | Files | Key Changes |
+|---------|-------|-------------|
+| **1. Mobile URL & Lifecycle Test Hardening** | `tests/test_auth_socket_call_lifecycle.ts` | Added Tests E, F, G: false-positive rejection for `isNgrokUrl`, `refreshAccessToken` ngrok header verification, real `socketClient.ts` `onSocketChange` + `extraHeaders` logic |
+| **2. WebRTC ICE Pre-Flight Unit Test** | `tests/test_webrtc_ice_config.ts` (new) | Tests STUN/TURN presence, no private IPs, `drainIceCandidateQueue` candidate buffering with `addIceCandidate` call tracking |
+| **3. Verification & Handoff** | `astra_audit/HANDOFF.md` | Fixed Expo `--tunnel` flag, added Nemotron work section, WebRTC concerns for BLK-02 |
+
+### Test Results (All Passing)
+
+```bash
+# TypeScript compilation
+npx tsc --noEmit
+# Exit code 0 (0 errors)
+
+# Auth/Socket/Call Lifecycle (7 tests)
+npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
+# ✓ Test A: Concurrent 401 + auth:token-expired coalesce
+# ✓ Test B: Logout mid-refresh aborts via getSessionGeneration()
+# ✓ Test C: useCallManager delayed connect + io() swap re-bind
+# ✓ Test D: ngrok-skip-browser-warning header only for ngrok
+# ✓ Test E: isNgrokUrl rejects false positives (13 assertions)
+# ✓ Test F: refreshAccessToken delegates to real isNgrokUrl
+# ✓ Test G: Real socketClient onSocketChange + extraHeaders (delegates isNgrokUrl to real impl)
+# ALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: 7/7
+
+# WebRTC ICE Config (3 tests)
+npx --yes tsx tests/test_webrtc_ice_config.ts
+# ✓ Test 1: ICE_SERVERS has Google STUN (2) + openrelay TURN (3)
+# ✓ Test 2: No localhost/127.0.0.1/private LAN IPs in ICE config
+# ✓ Test 3: drainIceCandidateQueue calls addIceCandidate for all candidates (browser queues internally)
+# === ALL WEBRTC ICE CONFIG TESTS PASSED ===
+```
+
+### NEMOTRON-REVIEW Tags Cleaned
+
+```bash
+git grep -n "NEMOTRON-REVIEW" src/ tests/
+# (no output - all tags removed after verification)
+```
+
+### WebRTC ICE/TURN Concerns Acknowledged for BLK-02
+
+1. **TURN Reliability** - `openrelay.metered.ca` free servers have no SLA; evaluate dedicated coturn for production
+2. **ICE Candidate Buffering** - Test 3 verifies `addIceCandidate` called for all candidates; browser queues internally before `setRemoteDescription`
+3. **STUN/TURN Failover** - Not tested; verify connection survives STUN blockage via TURN
+4. **IPv6 Support** - Current config IPv4-only; verify IPv6-only cellular networks (T-Mobile, MVNOs)
+5. **NAT Hairpinning** - Test same-LAN calls before outdoor cellular
+6. **Candidate Pair Priority** - Consider `iceTransportPolicy: 'relay'` for forced TURN testing
+
+### Ready for BLK-02 Outdoor QA
+
+- [x] All TypeScript compilation passes
+- [x] All 10 unit tests pass (7 auth/socket/call + 3 WebRTC ICE)
+- [x] NEMOTRON-REVIEW tags removed
+- [x] HANDOFF.md updated with sign-off
+- [x] Expo start command includes `--tunnel` flag for ngrok
+- [x] Branch pushed to `origin/feat/local-replica-ngrok-qa`

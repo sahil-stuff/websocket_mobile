@@ -507,7 +507,6 @@ async function runTests() {
   }
 
   // Test G: Real socketClient.ts onSocketChange + extraHeaders logic (mocking only socket.io-client)
-  // [NEMOTRON-REVIEW]: Test real socketClient.ts module with mocked socket.io-client to verify onSocketChange notifications and extraHeaders logic
   {
     unmountHooks();
     
@@ -517,6 +516,10 @@ async function runTests() {
     let capturedSocketUrl: string = '';
     let currentTestSocketUrl = 'https://test123.ngrok-free.app';
     let mockIoSocket: MockSocket | null = null;
+    
+    // Load the REAL isNgrokUrl from the actual endpoints module to delegate to it
+    const realEndpointsModule = require('../src/core/api/endpoints');
+    const realIsNgrokUrl = realEndpointsModule.isNgrokUrl;
     
     // Mock socket.io-client's io() to capture the options passed
     // Also mock endpoints.getSocketServerUrl to return our test URL
@@ -535,10 +538,10 @@ async function runTests() {
           },
         };
       }
-      // Mock endpoints module to return our test socket URL
+      // Mock endpoints module to return our test socket URL, but delegate isNgrokUrl to REAL implementation
       if (request === '../api/endpoints' || request.endsWith('/api/endpoints') || request === '../../core/api/endpoints') {
         const mod = testOriginalLoad.call(this, request, parent, isMain);
-        return { ...mod, getSocketServerUrl: () => currentTestSocketUrl, isNgrokUrl: (url: string) => url?.includes('ngrok-free.app') ?? false };
+        return { ...mod, getSocketServerUrl: () => currentTestSocketUrl, isNgrokUrl: realIsNgrokUrl };
       }
       if (request === 'expo-secure-store') return mockSecureStore;
       if (request === '@react-native-async-storage/async-storage') return mockAsyncStorage;

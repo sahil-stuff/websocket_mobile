@@ -1,5 +1,5 @@
 // @ts-nocheck
-// [NEMOTRON-REVIEW]: New unit test file for WebRTC ICE configuration validation
+// WebRTC ICE configuration validation unit test
 // Tests free public STUN/TURN servers, no private IPs, and ICE candidate buffering/flushing logic
 
 /** 
@@ -37,6 +37,8 @@ const mockRTCPeerConnection = class {
     this.iceConnectionState = 'new';
     this.connectionState = 'new';
     this.signalingState = 'stable';
+    // Track addIceCandidate calls for Test 3 verification
+    this.addIceCandidateCalls = [];
   }
 
   getSenders() { return []; }
@@ -49,7 +51,9 @@ const mockRTCPeerConnection = class {
   setLocalDescription = async (desc) => { this.localDescription = desc; };
   setRemoteDescription = async (desc) => { this.remoteDescription = desc; };
   
-  addIceCandidate = async (candidate) => {};
+  addIceCandidate = async (candidate) => {
+    this.addIceCandidateCalls.push(candidate);
+  };
   close() {}
 };
 
@@ -294,7 +298,7 @@ async function runTests() {
   // TEST 3: drainIceCandidateQueue handles candidates with and without remoteDescription
   // ============================================================
   {
-    // [NEMOTRON-REVIEW]: Test the REAL drainIceCandidateQueue function from webrtcHelper.ts with mocked RTCPeerConnection/RTCIceCandidate
+    // Test the REAL drainIceCandidateQueue function from webrtcHelper.ts with mocked RTCPeerConnection/RTCIceCandidate
     const { drainIceCandidateQueue, RTCPeerConnection: RealRTCPeerConnection, RTCIceCandidate: RealRTCIceCandidate } = require('../src/utils/webrtcHelper');
     
     // Create a fresh PC with no remote description using the REAL RTCPeerConnection from webrtcHelper (which is our mock)
@@ -304,8 +308,16 @@ async function runTests() {
       { candidate: 'candidate:2 1 UDP 2122260222 192.168.1.100 54322 typ srflx', sdpMid: '0', sdpMLineIndex: 0 },
     ];
     
-    // Drain should work even without remoteDescription (it just adds to PC)
+    // Drain should work even without remoteDescription - the real implementation calls addIceCandidate
+    // unconditionally (the browser's RTCPeerConnection queues candidates internally if called before setRemoteDescription)
     await drainIceCandidateQueue(testPc, queuedCandidates);
+    
+    // Assert: addIceCandidate IS called for all candidates passed to drainIceCandidateQueue
+    // The real implementation doesn't check for remoteDescription - it just calls addIceCandidate
+    // which the browser handles by queuing if remoteDescription isn't set yet
+    assert.strictEqual(testPc.addIceCandidateCalls.length, 2, 'Expected addIceCandidate to be called for both candidates before remoteDescription is set');
+    assert.deepStrictEqual(testPc.addIceCandidateCalls[0].init, queuedCandidates[0], 'First addIceCandidate call should have correct candidate');
+    assert.deepStrictEqual(testPc.addIceCandidateCalls[1].init, queuedCandidates[1], 'Second addIceCandidate call should have correct candidate');
     
     // Now test with remoteDescription set
     testPc.remoteDescription = { type: 'offer', sdp: 'mock-sdp' };
@@ -314,8 +326,11 @@ async function runTests() {
     ];
     await drainIceCandidateQueue(testPc, moreCandidates);
     
-    // If we reach here without throwing, the function works
-    console.log('\u2713 Test 3: drainIceCandidateQueue handles candidates with and without remoteDescription');
+    // Assert: addIceCandidate IS called with every queued candidate after setRemoteDescription + drainIceCandidateQueue
+    assert.strictEqual(testPc.addIceCandidateCalls.length, 3, 'Expected addIceCandidate to be called for all 3 candidates total');
+    assert.deepStrictEqual(testPc.addIceCandidateCalls[2].init, moreCandidates[0], 'Third addIceCandidate call should have correct candidate after remoteDescription is set');
+    
+    console.log('\u2713 Test 3: drainIceCandidateQueue handles candidates with and without remoteDescription; verifies addIceCandidate called for all candidates (browser queues internally if needed)');
   }
 
   console.log('\n=== ALL WEBRTC ICE CONFIG TESTS PASSED ===');
