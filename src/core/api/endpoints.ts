@@ -105,8 +105,29 @@ export const rotateToNextCandidateUrl = (): string => {
   return API_BASE_URL;
 };
 
-export const isNgrokUrl = (url?: string | null): boolean =>
-  Boolean(url && /ngrok/i.test(url));
+export const isNgrokUrl = (url?: string | null): boolean => {
+  if (!url) return false;
+
+  let hostname: string;
+  try {
+    // Use URL parser to extract hostname safely
+    const parsed = new URL(url);
+    hostname = parsed.hostname;
+  } catch {
+    // Fallback for React Native/Hermes edge cases where new URL() throws
+    // Extract hostname using regex (protocol://hostname[:port]/...)
+    const match = url.match(/^https?:\/\/([^/:?#]+)/i);
+    if (!match) return false;
+    hostname = match[1];
+  }
+
+  // Validate ONLY the hostname against known ngrok domains
+  // Must match: *.ngrok-free.app, *.ngrok-free.dev, *.ngrok.io, *.ngrok.app
+  // Allows multiple subdomain levels (e.g., sub.domain.ngrok-free.app)
+  const ngrokDomainRegex =
+    /^(?:[a-z0-9-]+\.)*(?:ngrok-free\.app|ngrok-free\.dev|ngrok\.io|ngrok\.app)$/i;
+  return ngrokDomainRegex.test(hostname);
+};
 
 export const getApiBaseUrl = (): string => {
   if (isProduction) {

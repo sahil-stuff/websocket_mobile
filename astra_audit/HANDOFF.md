@@ -232,7 +232,7 @@ P109_LIVE_2_IDEMPOTENT: {"dryRun":false,"pageSize":500,"scanned":0,"migrated":0,
    ```bash
    EXPO_PUBLIC_API_BASE_URL=https://<id>.ngrok-free.app/api \
    EXPO_PUBLIC_SOCKET_SERVER_URL=https://<id>.ngrok-free.app \
-   npx expo start --dev-client -c
+   npx expo start --dev-client --tunnel -c
    ```
 3. Mobile automatically attaches `ngrok-skip-browser-warning: 'true'` on Axios requests (`axiosClient.ts`, `tokenRefresh.ts`) and Socket.io handshakes (`socketClient.ts` `extraHeaders`) whenever `isNgrokUrl()` matches `ngrok`.
 4. Open the dev-client app on both physical Android phones over cellular/outdoor Wi-Fi (or scan the Expo QR / tunnel URL) and verify live map movement, Ghost Mode, and call signaling.
@@ -240,3 +240,86 @@ P109_LIVE_2_IDEMPOTENT: {"dryRun":false,"pageSize":500,"scanned":0,"migrated":0,
 ### 4. Mobile Verification Results (`297473d9`)
 - `npx tsc --noEmit` -> Exit code `0` (`0` errors)
 - `npx --yes tsx tests/test_auth_socket_call_lifecycle.ts` -> `ALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: 4/4` (includes Test D verifying `ngrok-skip-browser-warning` header is attached for `ngrok` URLs and omitted for Render).
+
+---
+
+## Nemotron Work Pending Antigravity Review
+
+**Branch:** `feat/local-replica-ngrok-qa`  
+**Commit SHA:** `5576e1792c0039204e699fd9bf7bcb4102d34a4b`
+
+### Files Created/Modified (run `git grep "NEMOTRON-REVIEW"` to locate all changes)
+
+| File | Status | NEMOTRON-REVIEW Tags |
+|------|--------|---------------------|
+| `src/core/api/endpoints.ts` | Modified (pre-existing `isNgrokUrl` hardening) | 0 (already complete) |
+| `tests/test_auth_socket_call_lifecycle.ts` | Modified (added Tests E, F, G) | 2: Test G header comment, Test G mockIoSocket variable |
+| `tests/test_webrtc_ice_config.ts` | **Created** (new file) | 3: File header, Test 3 mock comment, Test 3 RealRTCPeerConnection usage |
+
+**All NEMOTRON-REVIEW tags:**
+```bash
+git grep -n "NEMOTRON-REVIEW"
+```
+
+### Verification Commands & Exact Outputs
+
+1. **TypeScript Check**:
+   ```bash
+   npx tsc --noEmit
+   # Exit code 0 (0 errors)
+   ```
+
+2. **Auth/Socket/Call Lifecycle Tests** (7 tests):
+   ```bash
+   npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
+   # ✓ Test A: Concurrent 401 + auth:token-expired coalesce into single refresh call
+   # ✓ Test B: Logout mid-refresh aborts cleanly via getSessionGeneration()
+   # ✓ Test C: useCallManager binds on delayed connect and re-binds cleanly on socket swap
+   # ✓ Test D: ngrok-skip-browser-warning header attached only for ngrok URLs
+   # ✓ Test E: isNgrokUrl rejects false positives and accepts valid ngrok domains
+   # ✓ Test F: refreshAccessToken attaches ngrok-skip-browser-warning only for ngrok URLs
+   # ✓ Test G: Real socketClient onSocketChange + extraHeaders logic verified
+   # ALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: 7/7
+   # Exit code 0
+   ```
+
+3. **WebRTC ICE Config Tests** (3 tests):
+   ```bash
+   npx --yes tsx tests/test_webrtc_ice_config.ts
+   # ✓ Test 1: ICE_SERVERS contains free public STUN (Google) and TURN (openrelay.metered.ca) servers
+   # ✓ Test 2: ICE_SERVERS contains no localhost, 127.0.0.1, or private LAN IP addresses
+   # ✓ Test 3: drainIceCandidateQueue handles candidates with and without remoteDescription
+   # === ALL WEBRTC ICE CONFIG TESTS PASSED ===
+   # Exit code 0
+   ```
+
+### WebRTC ICE/TURN Concerns & Edge Cases for Antigravity Review (before BLK-02)
+
+1. **TURN Server Reliability**: Tests verify `openrelay.metered.ca` free TURN servers are configured (TCP 80, TCP 443, TLS 443). These are **public free servers** with no SLA — may have latency, throughput limits, or downtime during outdoor QA. Antigravity should evaluate if a dedicated TURN (e.g., self-hosted coturn on the replica set) is needed for production-grade 2-phone outdoor testing.
+
+2. **ICE Candidate Buffering**: Test 3 validates `drainIceCandidateQueue()` works when candidates arrive before `setRemoteDescription`. However, the test uses mocked `RTCPeerConnection`/`RTCIceCandidate`. Real-device behavior on cellular NAT (carrier-grade NAT, symmetric NAT) may generate candidates in different orders. Antigravity should verify on-device that:
+   - Early candidates (host/srflx) are correctly queued and flushed after remote description
+   - TURN relay candidates arrive and are prioritized correctly for cellular↔cellular paths
+
+3. **STUN/TURN Failover**: Current config uses 2 Google STUN + 3 openrelay TURN endpoints. No test verifies automatic failover when a STUN/TURN server is unreachable. Antigravity should test:
+   - Blocking `stun.l.google.com:19302` locally and verifying connection still establishes via TURN
+   - Network changes (Wi-Fi → cellular) trigger ICE restart and new candidate gathering
+
+4. **IPv6 Support**: ICE config only includes IPv4 STUN/TURN endpoints. Outdoor cellular networks may be IPv6-only (e.g., T-Mobile, some MVNOs). Antigravity should confirm:
+   - `stun.l.google.com:19302` resolves to AAAA records and works over IPv6
+   - `openrelay.metered.ca` supports IPv6 TURN (currently unclear)
+   - App gracefully handles IPv6-only networks without manual config
+
+5. **NAT Hairpinning / Loopback**: For two phones on same LAN/Wi-Fi, hairpinning must work. The free TURN servers may not support loopback efficiently. Antigravity should test same-LAN call setup as a baseline before outdoor cellular.
+
+6. **Candidate Pair Selection Priority**: WebRTC's default candidate pair priority may not always prefer the lowest-latency path (e.g., TURN-TCP vs TURN-UDP vs direct). Antigravity should verify `RTCIceTransportPolicy` and consider setting `iceTransportPolicy: 'relay'` for forced TURN testing during QA.
+
+---
+
+### Next Steps for Antigravity
+
+- [ ] Review all `NEMOTRON-REVIEW` tagged changes via `git grep -n "NEMOTRON-REVIEW"`
+- [ ] Evaluate TURN server strategy for outdoor QA (free vs dedicated)
+- [ ] Run 2-phone outdoor QA (`BLK-02`) with ngrok tunnel per runbook above
+- [ ] Document any ICE/NAT issues observed in field testing
+- [ ] Decide on production TURN deployment before release

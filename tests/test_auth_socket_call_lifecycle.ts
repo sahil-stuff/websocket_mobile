@@ -166,6 +166,8 @@ const mockStore: any = {
 
 // --- Intercept Module._load ---
 const originalLoad = (Module as any)._load;
+// Save originalLoad for Test G which needs to load real modules
+const savedOriginalLoad = originalLoad;
 (Module as any)._load = function (request: string, parent: any, isMain: boolean) {
   if (request === 'expo-secure-store') return mockSecureStore;
   if (request === '@react-native-async-storage/async-storage') return mockAsyncStorage;
@@ -398,7 +400,255 @@ async function runTests() {
     console.log('✓ Test D: ngrok-skip-browser-warning header attached only for ngrok URLs');
   }
 
-  console.log(`\nALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: ${passed}/4`);
+  // Test E: isNgrokUrl rejects false positives (ngrok in path/query/non-ngrok domain)
+  {
+    const { isNgrokUrl } = require('../src/core/api/endpoints');
+    
+    // False positives - should return false
+    assert.strictEqual(isNgrokUrl('https://example.com/ngrok-test'), false, 'Must reject ngrok in path');
+    assert.strictEqual(isNgrokUrl('https://evilngrok.com'), false, 'Must reject evilngrok.com domain');
+    assert.strictEqual(isNgrokUrl('https://ngrok.example.com/api'), false, 'Must reject ngrok subdomain of non-ngrok domain');
+    assert.strictEqual(isNgrokUrl('https://example.com?ngrok=true'), false, 'Must reject ngrok in query');
+    assert.strictEqual(isNgrokUrl('https://example.com#ngrok'), false, 'Must reject ngrok in hash');
+    assert.strictEqual(isNgrokUrl('https://myngrokapp.com'), false, 'Must reject domain containing ngrok but not ngrok TLD');
+    assert.strictEqual(isNgrokUrl('http://localhost:4000'), false, 'Must reject localhost');
+    assert.strictEqual(isNgrokUrl('http://10.0.2.2:4000'), false, 'Must reject emulator IP');
+    assert.strictEqual(isNgrokUrl(null), false, 'Must handle null');
+    assert.strictEqual(isNgrokUrl(undefined), false, 'Must handle undefined');
+    assert.strictEqual(isNgrokUrl(''), false, 'Must handle empty string');
+    assert.strictEqual(isNgrokUrl('not-a-url'), false, 'Must handle invalid URL');
+    
+    // True positives - should return true
+    assert.strictEqual(isNgrokUrl('https://abc.ngrok-free.app/api'), true, 'Must accept ngrok-free.app subdomain');
+    assert.strictEqual(isNgrokUrl('https://abc.ngrok-free.dev'), true, 'Must accept ngrok-free.dev subdomain');
+    assert.strictEqual(isNgrokUrl('https://xyz.ngrok.io'), true, 'Must accept ngrok.io subdomain');
+    assert.strictEqual(isNgrokUrl('https://xyz.ngrok.app'), true, 'Must accept ngrok.app subdomain');
+    assert.strictEqual(isNgrokUrl('https://ngrok-free.app'), true, 'Must accept bare ngrok-free.app');
+    assert.strictEqual(isNgrokUrl('https://ngrok-free.dev'), true, 'Must accept bare ngrok-free.dev');
+    assert.strictEqual(isNgrokUrl('https://ngrok.io'), true, 'Must accept bare ngrok.io');
+    assert.strictEqual(isNgrokUrl('https://ngrok.app'), true, 'Must accept bare ngrok.app');
+    assert.strictEqual(isNgrokUrl('https://sub.domain.ngrok-free.app/path?query=1'), true, 'Must accept nested subdomain with path/query');
+    
+    passed++;
+    console.log('✓ Test E: isNgrokUrl rejects false positives and accepts valid ngrok domains');
+  }
+
+  // Test F: tokenRefresh.ts (refreshAccessToken) attaches ngrok-skip-browser-warning for ngrok URLs
+  {
+    // Set up mock BEFORE requiring modules (CommonJS named imports are copied, not live)
+    const originalLoad = (Module as any)._load;
+    (Module as any)._load = function (request: string, parent: any, isMain: boolean) {
+      if (request === '../api/endpoints' || request.endsWith('/api/endpoints') || request === '../../core/api/endpoints') {
+        const mod = originalLoad.call(this, request, parent, isMain);
+        return { ...mod, getApiBaseUrl: () => 'https://test123.ngrok-free.app/api' };
+      }
+      return originalLoad.call(this, request, parent, isMain);
+    };
+    
+    // Clear require cache so modules pick up mocked getApiBaseUrl
+    Object.keys(require.cache).forEach(key => {
+      if (key.includes('tokenRefresh') || key.includes('api/endpoints')) {
+        delete require.cache[key];
+      }
+    });
+    
+    const { refreshAccessToken, resetTokenRefreshStateForTesting } = require('../src/core/auth/tokenRefresh');
+    const { getApiBaseUrl } = require('../src/core/api/endpoints');
+    const { setSecureItem, getSecureItem } = require('../src/core/storage/secureStore');
+    const axios = require('axios');
+    
+    resetTokenRefreshStateForTesting();
+    secureStoreMap.clear();
+    await setSecureItem('refreshToken', 'valid-refresh-token');
+    
+    let capturedRefreshConfig: any = null;
+    const origPost = axios.post;
+    axios.post = async (url: string, data: any, config: any) => {
+      capturedRefreshConfig = { url, data, config };
+      return { data: { data: { accessToken: 'new-access-token', refreshToken: 'new-refresh-token' } } };
+    };  
+    
+    await refreshAccessToken();
+    
+    assert.strictEqual(capturedRefreshConfig !== null, true, 'refreshAccessToken should make axios.post call');
+    assert.strictEqual(capturedRefreshConfig.config?.headers?.['ngrok-skip-browser-warning'], 'true', 'Must attach ngrok-skip-browser-warning for ngrok URLs');
+    
+    // Reset and test with Render URL
+    // Update mock for Render URL
+    (Module as any)._load = function (request: string, parent: any, isMain: boolean) {
+      if (request === '../api/endpoints' || request.endsWith('/api/endpoints') || request === '../../core/api/endpoints') {
+        const mod = originalLoad.call(this, request, parent, isMain);
+        return { ...mod, getApiBaseUrl: () => 'https://websocket-chat-app-docker.onrender.com/api' };
+      }
+      return originalLoad.call(this, request, parent, isMain);
+    };
+    
+    Object.keys(require.cache).forEach(key => {
+      if (key.includes('tokenRefresh') || key.includes('api/endpoints')) {
+        delete require.cache[key];
+      }
+    });
+    
+    // Re-require with new mock
+    const { refreshAccessToken: refreshAccessToken2, resetTokenRefreshStateForTesting: resetTokenRefreshStateForTesting2 } = require('../src/core/auth/tokenRefresh');
+    resetTokenRefreshStateForTesting2();
+    capturedRefreshConfig = null;
+    
+    await refreshAccessToken2();
+    
+    assert.strictEqual(capturedRefreshConfig.config?.headers?.['ngrok-skip-browser-warning'], undefined, 'Must NOT attach ngrok header for Render URLs');
+    
+    // Restore
+    (Module as any)._load = originalLoad;
+    axios.post = origPost;
+    
+    passed++;
+    console.log('✓ Test F: refreshAccessToken attaches ngrok-skip-browser-warning only for ngrok URLs');
+  }
+
+  // Test G: Real socketClient.ts onSocketChange + extraHeaders logic (mocking only socket.io-client)
+  // [NEMOTRON-REVIEW]: Test real socketClient.ts module with mocked socket.io-client to verify onSocketChange notifications and extraHeaders logic
+  {
+    unmountHooks();
+    
+    // Use saved original load to bypass top-level mocks for socketClient and endpoints
+    const testOriginalLoad = savedOriginalLoad;
+    let capturedIoOptions: any = null;
+    let capturedSocketUrl: string = '';
+    let currentTestSocketUrl = 'https://test123.ngrok-free.app';
+    let mockIoSocket: MockSocket | null = null;
+    
+    // Mock socket.io-client's io() to capture the options passed
+    // Also mock endpoints.getSocketServerUrl to return our test URL
+    (Module as any)._load = function (request: string, parent: any, isMain: boolean) {
+      if (request === 'socket.io-client') {
+        return {
+          io: (url: string, options: any) => {
+            capturedSocketUrl = url;
+            capturedIoOptions = options;
+            mockIoSocket = new MockSocket('real-sock-' + Date.now());
+            // Simulate async connect
+            setTimeout(() => {
+              mockIoSocket!.trigger('connect');
+            }, 0);
+            return mockIoSocket;
+          },
+        };
+      }
+      // Mock endpoints module to return our test socket URL
+      if (request === '../api/endpoints' || request.endsWith('/api/endpoints') || request === '../../core/api/endpoints') {
+        const mod = testOriginalLoad.call(this, request, parent, isMain);
+        return { ...mod, getSocketServerUrl: () => currentTestSocketUrl, isNgrokUrl: (url: string) => url?.includes('ngrok-free.app') ?? false };
+      }
+      if (request === 'expo-secure-store') return mockSecureStore;
+      if (request === '@react-native-async-storage/async-storage') return mockAsyncStorage;
+      if (request === 'react') return mockReact;
+      if (request === 'react-redux') {
+        return { useSelector: (sel: any) => sel(mockStore.getState()), useDispatch: () => mockStore.dispatch };
+      }
+      if (request === 'expo-av') return { Audio: { setAudioModeAsync: async () => {} } };
+      if (request === 'react-native') return { Platform: { OS: 'ios' }, AppState: { addEventListener: () => ({ remove: () => {} }) } };
+      if (request === 'react-native-webrtc') {
+        return {
+          RTCPeerConnection: class {
+            onicecandidate: any = null; ontrack: any = null; onaddstream: any = null; oniceconnectionstatechange: any = null;
+            getSenders() { return []; } addTrack() {}
+            createOffer = async () => ({ type: 'offer', sdp: 'mock-sdp' });
+            setLocalDescription = async () => {}; close() {}
+          },
+          RTCSessionDescription: class { init: any; constructor(init: any) { this.init = init; } },
+          RTCIceCandidate: class { init: any; constructor(init: any) { this.init = init; } },
+          mediaDevices: { getUserMedia: async () => ({ getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] }) },
+        };
+      }
+      if (request.endsWith('/storage/database') || request.endsWith('\\storage\\database')) {
+        return { saveLocalMessage: async () => {}, deleteLocalChatAtomic: async () => {}, updateOutboxItemStatus: async () => {}, closeDatabase: async () => {} };
+      }
+      if (request.endsWith('/services/chatSyncService') || request.endsWith('/services/outboxService') || request.endsWith('/services/chatMigrationCoordinator') || request.endsWith('/services/mediaCacheService')) {
+        return { syncDeletedChats: async () => {}, reconcileActiveChats: async () => {}, outboxService: { setStore: () => {}, processOutbox: async () => {}, resetForAccountSwitch: () => {} }, chatMigrationCoordinator: { resetForAccountSwitch: () => {} }, mediaCacheService: { resetForAccountSwitch: () => {} } };
+      }
+      if (request === '../../store' || request.endsWith('/store')) return { store: mockStore };
+      return testOriginalLoad.call(this, request, parent, isMain);
+    };
+    
+    // Need to clear require cache for socketClient to pick up new io mock
+    Object.keys(require.cache).forEach(key => {
+      if (key.includes('socketClient') || key.includes('socketEventBus') || key.includes('api/endpoints')) {
+        delete require.cache[key];
+      }
+    });
+    
+    const socketClientModule = require('../src/core/socket/socketClient');
+    const { socketClient } = socketClientModule;
+    const { isNgrokUrl } = require('../src/core/api/endpoints');
+    
+    // Test 1: socketClient connects with ngrok URL and extraHeaders
+    currentTestSocketUrl = 'https://test123.ngrok-free.app';
+    
+    socketClient.connect('test-token-ngrok');
+    await new Promise((r) => setTimeout(r, 20)); // wait for connect
+    
+    assert.strictEqual(capturedSocketUrl, 'https://test123.ngrok-free.app', 'socketClient should use ngrok socket URL');
+    assert.strictEqual(capturedIoOptions?.extraHeaders?.['ngrok-skip-browser-warning'], 'true', 'socketClient must pass ngrok-skip-browser-warning extraHeaders for ngrok URLs');
+    assert.strictEqual(capturedIoOptions?.auth?.token, 'test-token-ngrok', 'socketClient must pass auth token');
+    
+    // Verify onSocketChange callback was triggered
+    let socketChangeReceived = false;
+    const unsubscribe = socketClient.onSocketChange((s: any) => {
+      if (s) socketChangeReceived = true;
+    });
+    // Trigger change by reconnecting
+    socketClient.connect('test-token-ngrok-2');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(socketChangeReceived, true, 'onSocketChange listener must be called on new connection');
+    unsubscribe();
+    
+    // Test 2: socketClient connects with Render URL (no extraHeaders)
+    socketClient.disconnect();
+    capturedIoOptions = null;
+    capturedSocketUrl = '';
+    currentTestSocketUrl = 'https://websocket-chat-app-docker.onrender.com';
+    
+    // Reload socketClient with new mock URL
+    Object.keys(require.cache).forEach(key => {
+      if (key.includes('socketClient') || key.includes('socketEventBus')) {
+        delete require.cache[key];
+      }
+    });
+    const { socketClient: socketClient2 } = require('../src/core/socket/socketClient');
+    
+    socketClient2.connect('test-token-render');
+    await new Promise((r) => setTimeout(r, 20));
+    
+    assert.strictEqual(capturedSocketUrl, 'https://websocket-chat-app-docker.onrender.com', 'socketClient should use Render socket URL');
+    assert.strictEqual(capturedIoOptions?.extraHeaders, undefined, 'socketClient must NOT pass extraHeaders for Render URLs');
+    assert.strictEqual(capturedIoOptions?.auth?.token, 'test-token-render', 'socketClient must pass auth token');
+    
+    // Test 3: onSocketChange fires on disconnect
+    let disconnectReceived = false;
+    const unsubscribe2 = socketClient2.onSocketChange((s: any) => {
+      if (!s) disconnectReceived = true;
+    });
+    socketClient2.disconnect();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.strictEqual(disconnectReceived, true, 'onSocketChange listener must be called with null on disconnect');
+    unsubscribe2();
+    
+    // Restore
+    (Module as any)._load = originalLoad;
+    
+    // Restore mock socketClient for subsequent tests
+    Object.keys(require.cache).forEach(key => {
+      if (key.includes('socketClient') || key.includes('socketEventBus')) {
+        delete require.cache[key];
+      }
+    });
+    
+    passed++;
+    console.log('✓ Test G: Real socketClient onSocketChange + extraHeaders logic verified');
+  }
+
+  console.log(`\nALL AUTH/SOCKET/CALL LIFECYCLE TESTS PASSED: ${passed}/7`);
 }
 
 runTests().catch((err) => {
@@ -407,4 +657,3 @@ runTests().catch((err) => {
 });
 
 export {};
-
