@@ -136,9 +136,16 @@ export function attachLocalTracks(pc: any, stream: any): void {
 
 /**
  * Drain queued ICE candidates after remote description has been set.
+ * Guards against InvalidStateError when remoteDescription is not yet set
+ * (real react-native-webrtc throws if addIceCandidate is called before setRemoteDescription).
  */
 export async function drainIceCandidateQueue(pc: any, candidates: any[]): Promise<void> {
   if (!pc || !RTCIceCandidate || !candidates || candidates.length === 0) return;
+  // Guard: In real WebRTC, addIceCandidate throws InvalidStateError if remoteDescription is not set
+  if (!pc.remoteDescription) {
+    console.warn('[WebRTC] drainIceCandidateQueue: remoteDescription not set, skipping to avoid InvalidStateError');
+    return;
+  }
   for (const candidate of candidates) {
     try {
       await pc.addIceCandidate(new RTCIceCandidate(candidate));

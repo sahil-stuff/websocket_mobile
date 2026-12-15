@@ -52,6 +52,12 @@ const mockRTCPeerConnection = class {
   setRemoteDescription = async (desc) => { this.remoteDescription = desc; };
   
   addIceCandidate = async (candidate) => {
+    // Match real react-native-webrtc behavior: throw InvalidStateError if remoteDescription not set
+    if (!this.remoteDescription) {
+      const err = new Error('InvalidStateError: Cannot add ICE candidate before remoteDescription is set');
+      err.name = 'InvalidStateError';
+      throw err;
+    }
     this.addIceCandidateCalls.push(candidate);
   };
   close() {}
@@ -299,6 +305,8 @@ async function runTests() {
   // ============================================================
   {
     // Test the REAL drainIceCandidateQueue function from webrtcHelper.ts with mocked RTCPeerConnection/RTCIceCandidate
+    // Real WebRTC throws InvalidStateError if addIceCandidate called before setRemoteDescription.
+    // The production drainIceCandidateQueue guards against this by checking pc.remoteDescription first.
     const { drainIceCandidateQueue, RTCPeerConnection: RealRTCPeerConnection, RTCIceCandidate: RealRTCIceCandidate } = require('../src/utils/webrtcHelper');
     
     // Create a fresh PC with no remote description using the REAL RTCPeerConnection from webrtcHelper (which is our mock)
@@ -308,29 +316,28 @@ async function runTests() {
       { candidate: 'candidate:2 1 UDP 2122260222 192.168.1.100 54322 typ srflx', sdpMid: '0', sdpMLineIndex: 0 },
     ];
     
-    // Drain should work even without remoteDescription - the real implementation calls addIceCandidate
-    // unconditionally (the browser's RTCPeerConnection queues candidates internally if called before setRemoteDescription)
+    // Call drainIceCandidateQueue BEFORE remoteDescription is set
+    // The production code guards against InvalidStateError and returns early without calling addIceCandidate
     await drainIceCandidateQueue(testPc, queuedCandidates);
     
-    // Assert: addIceCandidate IS called for all candidates passed to drainIceCandidateQueue
-    // The real implementation doesn't check for remoteDescription - it just calls addIceCandidate
-    // which the browser handles by queuing if remoteDescription isn't set yet
-    assert.strictEqual(testPc.addIceCandidateCalls.length, 2, 'Expected addIceCandidate to be called for both candidates before remoteDescription is set');
-    assert.deepStrictEqual(testPc.addIceCandidateCalls[0].init, queuedCandidates[0], 'First addIceCandidate call should have correct candidate');
-    assert.deepStrictEqual(testPc.addIceCandidateCalls[1].init, queuedCandidates[1], 'Second addIceCandidate call should have correct candidate');
+    // Assert: addIceCandidate should NOT be called (0 times) because production code checks remoteDescription
+    assert.strictEqual(testPc.addIceCandidateCalls.length, 0, 'Expected addIceCandidate NOT called when remoteDescription is not set (production guard)');
     
-    // Now test with remoteDescription set
+    // Now set remoteDescription and drain again - should flush all queued candidates
     testPc.remoteDescription = { type: 'offer', sdp: 'mock-sdp' };
     const moreCandidates = [
       { candidate: 'candidate:3 1 UDP 2122260221 192.168.1.100 54323 typ relay', sdpMid: '0', sdpMLineIndex: 0 },
     ];
-    await drainIceCandidateQueue(testPc, moreCandidates);
+    // Drain the originally queued candidates + the new one
+    await drainIceCandidateQueue(testPc, [...queuedCandidates, ...moreCandidates]);
     
-    // Assert: addIceCandidate IS called with every queued candidate after setRemoteDescription + drainIceCandidateQueue
-    assert.strictEqual(testPc.addIceCandidateCalls.length, 3, 'Expected addIceCandidate to be called for all 3 candidates total');
+    // Assert: addIceCandidate IS called for all 3 candidates after remoteDescription is set
+    assert.strictEqual(testPc.addIceCandidateCalls.length, 3, 'Expected addIceCandidate called for all 3 candidates after remoteDescription is set');
+    assert.deepStrictEqual(testPc.addIceCandidateCalls[0].init, queuedCandidates[0], 'First addIceCandidate call should have correct candidate');
+    assert.deepStrictEqual(testPc.addIceCandidateCalls[1].init, queuedCandidates[1], 'Second addIceCandidate call should have correct candidate');
     assert.deepStrictEqual(testPc.addIceCandidateCalls[2].init, moreCandidates[0], 'Third addIceCandidate call should have correct candidate after remoteDescription is set');
     
-    console.log('\u2713 Test 3: drainIceCandidateQueue handles candidates with and without remoteDescription; verifies addIceCandidate called for all candidates (browser queues internally if needed)');
+    console.log('\u2713 Test 3: drainIceCandidateQueue guards against InvalidStateError when remoteDescription not set (0 calls), flushes all candidates after setRemoteDescription (3 calls)');
   }
 
   console.log('\n=== ALL WEBRTC ICE CONFIG TESTS PASSED ===');
