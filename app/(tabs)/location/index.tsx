@@ -10,6 +10,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { locationApi, eventsApi, businessesApi } from '../../../src/services/locationApi';
 import { socketClient } from '../../../src/core/socket/socketClient';
 import { LeafletMapView } from '../../../src/components/map/LeafletMapView';
+import { FloatingMapHeader } from '../../../src/components/map/FloatingMapHeader';
+import { DiscoverySheet } from '../../../src/components/map/DiscoverySheet';
+import { QuickDetailDrawer } from '../../../src/components/map/QuickDetailDrawer';
 import { speakText, stopSpeech } from '../../../src/utils/speechHelper';
 
 const { width } = Dimensions.get('window');
@@ -676,77 +679,22 @@ export default function LocationHubScreen() {
 
       {/* Top Search & Filter Bar (Hidden when actively navigating) */}
       {!isNavigating && (
-        <SafeAreaView style={s.topOverlay}>
-          <GhostModeBanner />
-          {/* Search Bar */}
-          <View style={s.searchWrapper}>
-            <View style={[s.searchContainer, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-              <MaterialIcons name="search" size={20} color={colors.textMuted} />
-              <TextInput 
-                accessibilityLabel="Search map"
-                style={[s.searchInput, { color: colors.textPrimary }]}
-                placeholder="Search places..."
-                placeholderTextColor={colors.textMuted}
-                value={searchQuery}
-                onChangeText={onSearchTextChange}
-                onSubmitEditing={handleSearch}
-                onFocus={() => setShowSuggestions(true)}
-              />
-              {selectedDestination && (
-                <TouchableOpacity onPress={() => handleNavigate()} style={{ padding: 4 }}>
-                  <MaterialIcons name="directions" size={24} color="#38bdf8" />
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {/* Suggestions Dropdown */}
-            {showSuggestions && (searchQuery.trim() === '' ? recentSearches.length > 0 : searchResults.length > 0) && (
-              <View style={[s.suggestionsDropdown, { backgroundColor: colors.modalBg, borderColor: colors.cardBorder }]}>
-                <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 200 }}>
-                  {searchQuery.trim() === '' ? (
-                    recentSearches.map((item, idx) => (
-                      <TouchableOpacity key={`recent-${idx}`} style={[s.suggestionItem, { borderBottomColor: colors.rowBorder }]} onPress={() => selectSuggestion(item)}>
-                        <MaterialIcons name="history" size={20} color={colors.textMuted} />
-                        <View style={{ marginLeft: 10, flex: 1 }}>
-                          <Text style={[s.suggestionTitle, { color: colors.textPrimary }]} numberOfLines={1}>{item}</Text>
-                        </View>
-                      </TouchableOpacity>
-                    ))
-                  ) : (
-                    searchResults.map((item, idx) => (
-                      <TouchableOpacity key={`result-${item.place_id || idx}`} style={[s.suggestionItem, { borderBottomColor: colors.rowBorder }]} onPress={() => selectSuggestion(item)}>
-                        <MaterialIcons name="location-on" size={20} color={colors.textMuted} />
-                        <View style={{ marginLeft: 10, flex: 1 }}>
-                          <Text style={[s.suggestionTitle, { color: colors.textPrimary }]} numberOfLines={1}>{item.name || item.display_name?.split(',')[0] || 'Unknown Place'}</Text>
-                          <Text style={[s.suggestionSub, { color: colors.textSecondary }]} numberOfLines={1}>{item.display_name}</Text>
-                        </View>
-                      </TouchableOpacity>
-                    ))
-                  )}
-                </ScrollView>
-              </View>
-            )}
-          </View>
-
-          {/* Layer Filter Chips */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.layerRow}>
-            {LAYER_FILTERS.map((f) => (
-              <TouchableOpacity
-                key={f.label}
-                onPress={() => setActiveLayer(f.label)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeLayer === f.label }}
-                accessibilityLabel={`${f.label} map filter`}
-                style={[s.layerChip, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }, activeLayer === f.label && { backgroundColor: f.activeBg || '#0284c7' }]}
-              >
-                <MaterialIcons name={f.icon as any} size={14} color={activeLayer === f.label ? '#ffffff' : f.color} />
-                <Text style={[s.layerChipText, { color: colors.textSecondary }, activeLayer === f.label && { color: '#ffffff', fontWeight: 'bold' }]}>
-                  {f.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </SafeAreaView>
+        <FloatingMapHeader
+          colors={colors}
+          searchQuery={searchQuery}
+          onSearchTextChange={onSearchTextChange}
+          onSubmitSearch={handleSearch}
+          onFocusSearch={() => setShowSuggestions(true)}
+          hasDestination={Boolean(selectedDestination)}
+          onNavigatePress={() => handleNavigate()}
+          showSuggestions={showSuggestions}
+          recentSearches={recentSearches}
+          searchResults={searchResults}
+          onSelectSuggestion={selectSuggestion}
+          layerFilters={LAYER_FILTERS}
+          activeLayer={activeLayer}
+          onSelectLayer={setActiveLayer}
+        />
       )}
 
       {/* Loading Indicator */}
@@ -756,15 +704,19 @@ export default function LocationHubScreen() {
         </View>
       )}
 
-      {/* P4.06 Horizon Summary & Nearby Counts */}
-      {!isNavigating && (markers.length > 0 || mapLoading) && (
-        <View style={s.nearbyBadge} accessibilityRole="summary" accessibilityLabel={`${markers.length} nearby map entities`}>
-          <MaterialIcons name="people" size={14} color="#38bdf8" />
-          <Text style={s.nearbyBadgeText}>
-            {mapLoading ? 'Syncing…' : `${markers.length} nearby`}
-            {discoveryResults.length > 0 ? ` · ${discoveryResults.length} matches` : ''}
-          </Text>
-        </View>
+      {/* P4 Horizon Summary & Collapsible Nearby Discovery Sheet */}
+      {!isNavigating && (
+        <DiscoverySheet
+          markers={markers}
+          discoveryResults={discoveryResults}
+          mapLoading={mapLoading}
+          onSelectEntity={(entity) => {
+            setSelectedCard(entity);
+            if (typeof entity?.latitude === 'number' && typeof entity?.longitude === 'number') {
+              setRegion((prev) => ({ ...prev, latitude: entity.latitude, longitude: entity.longitude }));
+            }
+          }}
+        />
       )}
 
       {/* Live Activity Feed */}
@@ -889,98 +841,37 @@ export default function LocationHubScreen() {
         </TouchableOpacity>
       )}
 
-      {/* Organic Maps Place Card Sheet (Image 4 Match) */}
-      {!isNavigating && selectedCard && (
-        <View style={s.bottomSheet}>
-          <View style={s.organicPlaceCard}>
-            <TouchableOpacity 
-              style={s.locationCardHeader} 
-              onPress={() => handleOpenDetails(selectedCard)}
-              activeOpacity={0.8}
-            >
-              <View style={s.locationCardLeft}>
-                <View style={[s.locationIconBox, { backgroundColor: getMarkerColor(selectedCard.type) }]}>
-                  <Text style={{ fontSize: 18 }}>{getCategoryEmoji(selectedCard)}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.locationCardTitle} numberOfLines={1}>{selectedCard.title}</Text>
-                  <Text style={s.locationCardSub} numberOfLines={1}>
-                    {selectedCard.subtitle || 'Tap to view details'}{formatCardDistance(selectedCard) ? ` • ${formatCardDistance(selectedCard)}` : ''}
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => setSelectedCard(null)} style={s.dismissBtn}>
-                <MaterialIcons name="close" size={16} color="#94a3b8" />
-              </TouchableOpacity>
-            </TouchableOpacity>
-
-            {/* Plus Code / Details Row */}
-            <TouchableOpacity style={s.organicPlusCodeRow} onPress={() => handleOpenDetails(selectedCard)}>
-              <MaterialIcons name="grid-on" size={16} color="#64748b" />
-              <Text style={s.organicPlusCodeText}>
-                {(selectedCard.type === 'event' || selectedCard.raw?.type === 'event' || selectedCard.raw?.startDate) ? 'Live Event' : (selectedCard.category || 'Map Location')}
-              </Text>
-              <Text style={{ color: '#38bdf8', fontSize: 12, marginLeft: 'auto', fontWeight: '600' }}>
-                {(selectedCard.type === 'event' || selectedCard.raw?.type === 'event' || selectedCard.raw?.startDate) ? 'View full event →' : 'Tap for details →'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Organic Maps Bottom Actions Bar */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 4 }}>
-              <TouchableOpacity 
-                style={[s.organicPlaceActionBtn, { backgroundColor: 'rgba(56, 189, 248, 0.15)', borderColor: '#38bdf8' }]}
-                onPress={() => handleOpenIrcChat(selectedCard)}
-              >
-                <MaterialIcons name="forum" size={18} color="#38bdf8" />
-                <Text style={[s.organicPlaceActionText, { color: '#38bdf8', fontWeight: 'bold' }]}>IRC CHAT</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={s.organicPlaceActionBtn}
-                onPress={() => {
-                  setOriginLocation({
-                    latitude: selectedCard.latitude,
-                    longitude: selectedCard.longitude,
-                    name: selectedCard.title || 'Origin Point'
-                  });
-                  showSuccess(`Set "${selectedCard.title}" as Route Origin`);
-                  if (selectedDestination) handleNavigate();
-                }}
-              >
-                <MaterialIcons name="my-location" size={18} color="#38bdf8" />
-                <Text style={s.organicPlaceActionText}>ROUTE FROM</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={s.organicPlaceActionBtn}
-                onPress={() => toggleSavePlace(selectedCard.id)}
-              >
-                <MaterialIcons 
-                  name={savedPlaces.includes(selectedCard.id) ? "star" : "star-border"} 
-                  size={18} 
-                  color={savedPlaces.includes(selectedCard.id) ? "#f59e0b" : "#94a3b8"} 
-                />
-                <Text style={s.organicPlaceActionText}>{savedPlaces.includes(selectedCard.id) ? "SAVED" : "SAVE"}</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={[s.organicPlaceActionBtn, s.organicRouteToBtn]}
-                onPress={() => {
-                  const dest = {
-                    latitude: selectedCard.latitude,
-                    longitude: selectedCard.longitude,
-                    name: selectedCard.title || 'Destination'
-                  };
-                  setSelectedCard(null);
-                  handleNavigate(dest);
-                }}
-              >
-                <MaterialIcons name="navigation" size={18} color="#ffffff" />
-                <Text style={[s.organicPlaceActionText, { color: '#ffffff', fontWeight: 'bold' }]}>ROUTE TO</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
+      {/* Selected Entity Quick Detail Drawer (Modular P4) */}
+      {!isNavigating && (
+        <QuickDetailDrawer
+          selectedCard={selectedCard}
+          markerColor={getMarkerColor(selectedCard?.type)}
+          categoryEmoji={selectedCard ? getCategoryEmoji(selectedCard) : '📍'}
+          distanceLabel={selectedCard ? formatCardDistance(selectedCard) : null}
+          isSaved={Boolean(selectedCard && savedPlaces.includes(selectedCard.id))}
+          onDismiss={() => setSelectedCard(null)}
+          onOpenDetails={handleOpenDetails}
+          onOpenIrcChat={handleOpenIrcChat}
+          onSetRouteOrigin={(card) => {
+            setOriginLocation({
+              latitude: card.latitude,
+              longitude: card.longitude,
+              name: card.title || 'Origin Point',
+            });
+            showSuccess(`Set "${card.title}" as Route Origin`);
+            if (selectedDestination) handleNavigate();
+          }}
+          onToggleSave={toggleSavePlace}
+          onRouteTo={(card) => {
+            const dest = {
+              latitude: card.latitude,
+              longitude: card.longitude,
+              name: card.title || 'Destination',
+            };
+            setSelectedCard(null);
+            handleNavigate(dest);
+          }}
+        />
       )}
 
       {/* Rich Item Details Modal with Creator Edit Mode */}

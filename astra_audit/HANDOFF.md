@@ -438,3 +438,31 @@ npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
 - [x] `npx --yes tsx tests/test_webrtc_ice_config.ts` → Exit code 0 (3/3)
 - [x] `npx --yes tsx tests/test_auth_socket_call_lifecycle.ts` → Exit code 0 (7/7)
 - [x] Branch pushed to `origin/feat/local-replica-ngrok-qa`
+
+---
+
+## Waves 1–3 Orchestration Completion (`feat/mobile-alive-map-p4-ui`)
+
+**Wave 1 (`539db3d9` on `feat/local-replica-ngrok-qa`):**
+- Refactored `src/hooks/map/useRealTime.ts` to subscribe via `socketClient.onSocketChange()` with tracked listener cleanup, reconnect re-binding, fail-closed Ghost Mode/nullified-coord removal, `discoveryResults` filtering on `entity:revoked`, and null/bounds guards.
+- Added `tests/test_map_realtime_lifecycle.ts` (Nemotron + Lead review, `3/3` pass).
+
+**Wave 2 (`05f1636c` on `feat/mobile-alive-map-p2-p3`):**
+- Ported P2 350ms `requestAnimationFrame` marker lerp (`>30m` teleport snap guard + `document.hidden` pause), P3 `leaflet.markercluster@1.5.3` (with verified `sha384` SRI hashes + `L.layerGroup()` fallback + macro-zoom toggle), and capped 8-marker CSS event pulses (`prefers-reduced-motion`) in `src/components/map/LeafletMapView.tsx`.
+- Added `tests/test_leaflet_bridge.ts` (`4/4` pass).
+
+**Wave 3 (`feat/mobile-alive-map-p4-ui`):**
+- Extracted modular P4 overlays under `src/components/map/`: `FloatingMapHeader.tsx` (includes `GhostModeBanner`, search + suggestions, layer chips), `DiscoverySheet.tsx` (collapsible nearby summary & entity list), and `QuickDetailDrawer.tsx` (in-map preview card with IRC chat, route from/to, save, details).
+- Wired all three into `app/(tabs)/location/index.tsx` while preserving all 5 sub-routes (`business`, `dating`, `events`, `geofences`, `privacy`) and FAB speed-dial.
+- Tracked live orchestration register in `docs/engineering/ALIVE-MAP-MOBILE-PROGRESS.md`.
+
+**Final Automated Verification (Post-Wave 3):**
+- `npx tsc --noEmit` → Exit code `0` (`0` errors)
+- `npx --yes tsx tests/test_map_realtime_lifecycle.ts` → `3/3` PASSED
+- `npx --yes tsx tests/test_leaflet_bridge.ts` → `4/4` PASSED
+- `npx --yes tsx tests/test_auth_socket_call_lifecycle.ts` → `7/7` PASSED
+- `npx --yes tsx tests/test_webrtc_ice_config.ts` → `3/3` PASSED
+
+**Remaining Manual/External Gates:**
+- `BLK-02`: 2-phone physical outdoor QA (`ngrok http 4001` + `npx expo start --dev-client --tunnel -c`).
+- `BLK-01`: MongoDB Atlas credential rotation + live/staging `P1.09` migration + `master` merge + production deploy.
