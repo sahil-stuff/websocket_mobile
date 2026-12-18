@@ -471,6 +471,8 @@ npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
 
 ## BLK-02 Outdoor QA Execution Checklist
 
+> **Automated 2-Device E2E Audit Report:** See [E2E_QA_REPORT.md](./E2E_QA_REPORT.md) for measured API latencies, `gfxinfo` frame jank, UI screenshots, and prioritized P0/P1/P2 defects from `897f17df` (OnePlus 9R) + `emulator-5554` (`Pixel_6`).
+
 | # | Outdoor QA Check | Expected Result | Status | Notes |
 |---|---|---|---|---|
 | 1 | **Login over ngrok** (`https://<id>.ngrok-free.app`) | `ngrok-skip-browser-warning` bypasses interstitial; login + Socket.io connect succeed | `[ ] Pass / [ ] Fail` | |
