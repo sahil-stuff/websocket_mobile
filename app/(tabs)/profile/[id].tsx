@@ -1262,7 +1262,7 @@ const s = StyleSheet.create({
     width: 100, height: 100, borderRadius: 50,
     marginTop: 0, marginBottom: 0,
     borderWidth: 4, borderColor: '#090d16',
-    backgroundColor: 'transparent',
+    backgroundColor: '#3b82f6',
     justifyContent: 'center', alignItems: 'center'
   },
   avatarText: { color: '#fff', fontSize: 32, fontWeight: 'bold' },

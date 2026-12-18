@@ -789,8 +789,16 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
           const updated = {
             ...(existing || { userId: participantId, userName: 'Participant', isMuted: false, isVideoOff: false }),
             stream: finalStream,
-            hasVideo: incomingTrack?.kind === 'video',
-            hasAudio: incomingTrack?.kind === 'audio',
+            hasVideo: Boolean(
+              existing?.hasVideo ||
+              incomingTrack?.kind === 'video' ||
+              (typeof finalStream?.getVideoTracks === 'function' && finalStream.getVideoTracks().length > 0)
+            ),
+            hasAudio: Boolean(
+              existing?.hasAudio ||
+              incomingTrack?.kind === 'audio' ||
+              (typeof finalStream?.getAudioTracks === 'function' && finalStream.getAudioTracks().length > 0)
+            ),
           };
           p.set(participantId, updated);
           return { ...prev, status: 'connected', participants: p };

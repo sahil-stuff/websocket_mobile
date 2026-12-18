@@ -539,7 +539,7 @@ export default function HomeScreen() {
             onPressComments={setSelectedPostForComments}
             onPressLike={(postId) => dispatch(toggleLike(postId))}
             onPressAvatar={(avatarPath) => setSelectedAvatarModalUrl(getMediaUrl(avatarPath))}
-            onPressProfile={(userId) => router.push(`/tabs/profile/${userId}` as any)}
+            onPressProfile={(userId) => router.push(`/(tabs)/profile/${userId}` as any)}
             colors={colors}
             isVideoActive={(postId) => activeVisiblePostId === postId}
           />
@@ -855,7 +855,7 @@ const s = StyleSheet.create({
   postActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   postActionText: { color: '#64748b', fontSize: 12 },
   fab: {
-    position: 'absolute', bottom: 90, right: 18,
+    position: 'absolute', bottom: 24, right: 18,
     backgroundColor: '#0d59f2', borderRadius: 24,
     paddingHorizontal: 18, paddingVertical: 12,
     flexDirection: 'row', alignItems: 'center', gap: 6,

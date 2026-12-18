@@ -20,7 +20,7 @@ const MALE_AVATARS = [
   'https://api.dicebear.com/7.x/avataaars/png?seed=Jack&gender=male',
   'https://api.dicebear.com/7.x/avataaars/png?seed=Alexander&gender=male',
   'https://api.dicebear.com/7.x/micah/png?seed=MaleHero',
-  'https://api.dicebear.com/7.x/personaa/png?seed=MaleVibe',
+  'https://api.dicebear.com/7.x/personas/png?seed=MaleVibe',
   'https://api.dicebear.com/7.x/bottts/png?seed=CyberMale',
   'https://api.dicebear.com/7.x/adventurer/png?seed=WarriorMale',
 ];
@@ -30,7 +30,7 @@ const FEMALE_AVATARS = [
   'https://api.dicebear.com/7.x/avataaars/png?seed=Emma&gender=female',
   'https://api.dicebear.com/7.x/avataaars/png?seed=Mia&gender=female',
   'https://api.dicebear.com/7.x/micah/png?seed=FemaleHero',
-  'https://api.dicebear.com/7.x/personaa/png?seed=FemaleVibe',
+  'https://api.dicebear.com/7.x/personas/png?seed=FemaleVibe',
   'https://api.dicebear.com/7.x/bottts/png?seed=CyberFemale',
   'https://api.dicebear.com/7.x/adventurer/png?seed=WarriorFemale',
 ];
@@ -42,6 +42,32 @@ const OTHER_AVATARS = [
   'https://api.dicebear.com/7.x/miniavs/png?seed=Vibes',
   'https://api.dicebear.com/7.x/avataaars/png?seed=Cosmic',
 ];
+
+export function validateRegistrationForm(
+  form: { name: string; handle: string; email: string; password: string; confirmPassword: string },
+  agreeTerms: boolean
+): { valid: boolean; error?: string } {
+  if (!form.name || form.name.trim().length < 2) {
+    return { valid: false, error: 'Please enter your full name (at least 2 characters).' };
+  }
+  if (!form.handle || form.handle.trim().length < 3) {
+    return { valid: false, error: 'Please choose a handle (at least 3 characters).' };
+  }
+  const email = (form.email || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { valid: false, error: 'Please enter a valid email address.' };
+  }
+  if (!form.password || form.password.length < 6) {
+    return { valid: false, error: 'Password must be at least 6 characters.' };
+  }
+  if (form.password !== form.confirmPassword) {
+    return { valid: false, error: 'Passwords do not match.' };
+  }
+  if (!agreeTerms) {
+    return { valid: false, error: 'You must agree to the Terms of Service.' };
+  }
+  return { valid: true };
+}
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -120,21 +146,18 @@ export default function RegisterScreen() {
   };
 
   const handleRegister = async () => {
-    if (!agreeTerms) {
-      showError("You must agree to the Terms of Service.");
-      return;
-    }
-    if (form.password !== form.confirmPassword) {
-      showError("Passwords do not match.");
+    const check = validateRegistrationForm(form, agreeTerms);
+    if (!check.valid) {
+      showError(check.error || 'Please check all required fields.');
       return;
     }
 
     try {
       setLoading(true);
       const res = await authApi.register({
-        name: form.name,
-        handle: form.handle,
-        email: form.email,
+        name: form.name.trim(),
+        handle: form.handle.trim(),
+        email: form.email.trim(),
         password: form.password,
         dateOfBirth: form.dob,
         gender: form.gender,

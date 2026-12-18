@@ -145,14 +145,11 @@ export default function IncomingCallModal() {
       s.off('group:call:ring-cancelled', handleGroupRingCancelled);
     };
 
-    if (socket) {
-      attachDirect(socket);
-    }
-
-    return () => {
-      const s = socketClient.getSocket();
-      if (s) detachDirect(s);
-    };
+    return socketClient.onSocketChange((nextSocket) => {
+      if (!nextSocket) return;
+      attachDirect(nextSocket);
+      return () => detachDirect(nextSocket);
+    });
   }, []);
 
   if (!incomingCall) return null;
@@ -165,7 +162,7 @@ export default function IncomingCallModal() {
     if (call.isGroup && call.groupId) {
       router.push(`/(tabs)/chats/groups/call/${call.groupId}?mode=accept&callId=${call.callId}&type=${call.callType || 'audio'}` as any);
     } else {
-      socket?.emit('call:accept', { callId: call.callId });
+      // Let CallScreen / useCallManager emit call:accept once RTCPeerConnection listeners are mounted
       router.push(`/call/${call.callId}?mode=accept&type=${call.callType || 'audio'}` as any);
     }
   };
