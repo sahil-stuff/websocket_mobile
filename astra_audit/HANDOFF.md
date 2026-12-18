@@ -467,6 +467,8 @@ npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
 - `BLK-02`: 2-phone physical outdoor QA (`ngrok http 4001` + `npx expo start --dev-client --tunnel -c`).
 - `BLK-01`: MongoDB Atlas credential rotation + live/staging `P1.09` migration + `master` merge + production deploy.
 
+> **Proposed Astra Location UI Review (`docs/astra-location-ui-proposal-review`):** Staged under [docs/proposed_designs/location-service-astra-ui/](../docs/proposed_designs/location-service-astra-ui/) with full file-by-file audit and merge recommendations in [LOCATION_UI_DESIGN_AUDIT.md](../docs/proposed_designs/LOCATION_UI_DESIGN_AUDIT.md) (live `app/` and `src/` untouched).
+
 ---
 
 ## BLK-02 Outdoor QA Execution Checklist
