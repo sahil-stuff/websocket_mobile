@@ -1,496 +1,411 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, Animated, Easing, Switch, TouchableOpacity,
-  FlatList, ActivityIndicator, Modal, TextInput, ScrollView
+  View, Text, TouchableOpacity, Image, TextInput, Modal,
+  ActivityIndicator, StyleSheet, ScrollView,
 } from 'react-native';
-import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { datingApi } from '../../../src/services/datingApi';
-import { socketClient } from '../../../src/core/socket/socketClient';
-import ModalWrapper from '../../../src/components/ui/ModalWrapper';
 import { useToast } from '../../../src/context/ToastContext';
+import { ASTRA_MAP } from '../../../src/theme/astraMapTokens';
 
-interface DatingProfile {
-  _id: string;
-  displayName: string;
-  age: number;
-  gender: string;
-  photos: { url: string; isPrimary: boolean }[];
-  bio?: string;
-  interests?: string[];
-  profession?: string;
-  compatibilityScore?: number;
-  location?: { coordinates: [number, number] };
+function formatCompatibility(raw: any): string | null {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const pct = n <= 1 ? Math.round(n * 100) : Math.min(100, Math.round(n));
+  return `${pct}% Match`;
 }
 
-export default function DatingRadarScreen() {
-  const router = useRouter();
+export default function LocationDatingScreen() {
   const { showSuccess, showError, showInfo } = useToast();
-  const [incognito, setIncognito] = useState(false);
-  const [profiles, setProfiles] = useState<DatingProfile[]>([]);
+
+  const [profiles, setProfiles] = useState<any[]>([]);
+  const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [needsProfile, setNeedsProfile] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
 
-  // Profile Form State
-  const [profileForm, setProfileForm] = useState({
-    displayName: '',
-    age: '25',
-    gender: 'other',
-    bio: '',
-    profession: '',
-    interests: 'Music, Travel, Tech',
-  });
-  const [savingProfile, setSavingProfile] = useState(false);
-  const rotation = useRef(new Animated.Value(0)).current;
+  const [bio, setBio] = useState('');
+  const [age, setAge] = useState('25');
+  const [gender, setGender] = useState<'male' | 'female' | 'other'>('other');
+  const [interests, setInterests] = useState('Music, Travel, Coffee');
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    Animated.loop(
-      Animated.timing(rotation, {
-        toValue: 1,
-        duration: 4000,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    ).start();
-
-    loadDiscoveryFeed();
-    loadOwnProfile();
-
-    const handleMatch = (data: any) => {
-      showSuccess("It's a Match! 🎉 You have a new connection!");
-    };
-    socketClient.getSocket()?.on('dating:match', handleMatch);
-
-    return () => {
-      socketClient.getSocket()?.off('dating:match', handleMatch);
-    };
-  }, []);
-
-  const loadOwnProfile = async () => {
+  const loadFeed = useCallback(async () => {
+    setLoading(true);
     try {
-      const res = await datingApi.getProfile();
-      const p = res.data || res;
-      if (p && p.displayName) {
-        setProfileForm({
-          displayName: p.displayName || '',
-          age: (p.age || 25).toString(),
-          gender: p.gender || 'other',
-          bio: p.bio || '',
-          profession: p.profession || '',
-          interests: Array.isArray(p.interests) ? p.interests.join(', ') : 'Music, Travel, Tech',
-        });
-      }
-    } catch (err) {}
-  };
-
-  const loadDiscoveryFeed = async () => {
-    try {
-      setLoading(true);
       const res = await datingApi.getDiscoveryFeed();
-      const data = res.data?.profiles || res.data || [];
-      if (Array.isArray(data)) setProfiles(data);
-    } catch (error: any) {
-      if (error?.response?.status === 404 && error?.response?.data?.code === 'DATING_PROFILE_NOT_FOUND') {
-        setShowProfileModal(true);
+      const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : Array.isArray(res?.profiles) ? res.profiles : [];
+      setProfiles(list);
+      setIndex(0);
+      setNeedsProfile(false);
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const code = err?.response?.data?.code;
+      if (status === 404 || code === 'DATING_PROFILE_NOT_FOUND') {
+        setNeedsProfile(true);
+      } else {
+        showError(err?.response?.data?.message || 'Unable to load dating radar');
       }
-      setProfiles([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [showError]);
+
+  useEffect(() => {
+    loadFeed();
+  }, [loadFeed]);
 
   const handleSaveProfile = async () => {
-    if (!profileForm.displayName.trim()) {
-      showError('Please enter your Display Name.');
+    const parsedAge = Number(age);
+    if (!Number.isFinite(parsedAge) || parsedAge < 18 || parsedAge > 100) {
+      showError('Enter a valid age (18-100)');
       return;
     }
-    setSavingProfile(true);
+    setSaving(true);
+    const payload = {
+      bio: bio.trim() || 'Exploring nearby connections',
+      age: parsedAge,
+      gender,
+      interests: interests.split(',').map((s) => s.trim()).filter(Boolean),
+    };
     try {
-      const payload = {
-        displayName: profileForm.displayName.trim(),
-        age: parseInt(profileForm.age) || 25,
-        gender: profileForm.gender,
-        bio: profileForm.bio.trim(),
-        profession: profileForm.profession.trim(),
-        interests: profileForm.interests.split(',').map(s => s.trim()).filter(Boolean),
-      };
-
       try {
-        await datingApi.updateProfile(payload);
-      } catch (err) {
         await datingApi.createProfile(payload);
+      } catch {
+        await datingApi.updateProfile(payload);
       }
-
-      showSuccess('Your Dating Profile is updated! 🎉');
+      showSuccess('Dating profile saved');
       setShowProfileModal(false);
-      loadDiscoveryFeed();
+      setNeedsProfile(false);
+      loadFeed();
     } catch (err: any) {
-      console.error(err);
-      showError(err?.response?.data?.message || 'Failed to save profile');
+      showError(err?.response?.data?.message || 'Could not save dating profile');
     } finally {
-      setSavingProfile(false);
+      setSaving(false);
     }
   };
 
-  const handleIncognitoChange = async (val: boolean) => {
-    setIncognito(val);
+  const handleSwipe = async (action: 'like' | 'pass' | 'superlike') => {
+    const current = profiles[index];
+    if (!current) return;
+    const id = String(current._id || current.id);
+    setIndex((i) => i + 1);
     try {
-      await datingApi.updatePrivacy({ incognitoMode: val });
-    } catch (error) {
-      console.error('Failed to update privacy:', error);
-      showError('Failed to update privacy mode');
-      setIncognito(!val);
+      const res = await datingApi.swipe(id, action);
+      if (res?.matched || res?.data?.matched) {
+        showSuccess(`It's a match with ${current.displayName || current.name || 'this user'}!`);
+      } else if (action === 'superlike') {
+        showInfo('Superlike sent');
+      }
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Swipe failed');
     }
   };
 
-  const handleLike = async (profileId: string) => {
-    try {
-      const res = await datingApi.swipe(profileId, 'like');
-      if (res.matched) showSuccess("It's a Match! 🎉 You have a new connection!");
-      setProfiles(prev => prev.filter(p => p._id !== profileId));
-    } catch (error) {
-      console.error('Failed to like:', error);
-      showError('Failed to like profile');
-    }
-  };
-
-  const handlePass = async (profileId: string) => {
-    try {
-      await datingApi.swipe(profileId, 'pass');
-      setProfiles(prev => prev.filter(p => p._id !== profileId));
-    } catch (error) {
-      console.error('Failed to pass:', error);
-    }
-  };
-
-  const handleSuperLike = async (profileId: string) => {
-    try {
-      const res = await datingApi.swipe(profileId, 'superlike');
-      if (res.matched) showSuccess("It's a Match! 🎉 Super Like matched!");
-      setProfiles(prev => prev.filter(p => p._id !== profileId));
-    } catch (error) {
-      console.error('Failed to super like:', error);
-      showError('Failed to super like profile');
-    }
-  };
-
-  const rotate = rotation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
-
-  const currentProfile = profiles[currentIndex];
+  const current = profiles[index];
+  const photoUrl = current?.photos?.[0]?.url || (typeof current?.photos?.[0] === 'string' ? current.photos[0] : null) || current?.avatar;
+  const matchBadge = formatCompatibility(current?.compatibilityScore);
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <MaterialIcons name="arrow-back" size={20} color="#cbd5e1" />
-          </TouchableOpacity>
-          <View>
-            <Text style={styles.headerTitle}>💕 Dating Discovery</Text>
-            <Text style={styles.headerSubtitle}>{profiles.length} profiles nearby</Text>
-          </View>
+    <View style={s.root}>
+      <View style={s.header}>
+        <View>
+          <Text style={s.h1}>Dating Radar</Text>
+          <Text style={s.sub}>Opt-in nearby profiles</Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <TouchableOpacity onPress={() => setShowProfileModal(true)} style={styles.editProfileBtn}>
-            <MaterialIcons name="person" size={20} color="#ec4899" />
-          </TouchableOpacity>
-          <View style={styles.incognitoContainer}>
-            <Text style={styles.incognitoText}>Incognito</Text>
-            <Switch value={incognito} onValueChange={handleIncognitoChange} trackColor={{ false: '#334155', true: '#ec4899' }} />
-          </View>
-        </View>
+        <TouchableOpacity style={s.profileBtn} onPress={() => setShowProfileModal(true)}>
+          <MaterialIcons name="tune" size={16} color={ASTRA_MAP.datingText} />
+          <Text style={s.profileBtnText}>My Profile</Text>
+        </TouchableOpacity>
       </View>
 
-      {/* Main Content */}
       {loading ? (
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#ec4899" />
-          <Text style={{ color: '#94a3b8', textAlign: 'center', marginTop: 16 }}>Scanning for nearby singles...</Text>
+        <View style={s.center}>
+          <ActivityIndicator color={ASTRA_MAP.dating} />
+          <Text style={s.muted}>Scanning nearby profiles...</Text>
         </View>
-      ) : profiles.length === 0 ? (
-        <View style={styles.emptyState}>
-          <MaterialIcons name="favorite-border" size={60} color="#ec4899" />
-          <Text style={styles.emptyTitle}>No dating profiles found</Text>
-          <Text style={styles.emptySubtitle}>Set up your profile to start discovering nearby matches!</Text>
-          <View style={{ gap: 12, width: '100%', marginTop: 8 }}>
-            <TouchableOpacity style={styles.createProfileMainBtn} onPress={() => setShowProfileModal(true)}>
-              <Text style={styles.createProfileMainBtnText}>✨ Set Up My Dating Profile</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.refreshBtn} onPress={loadDiscoveryFeed}>
-              <Text style={styles.refreshBtnText}>Refresh Feed</Text>
-            </TouchableOpacity>
+      ) : needsProfile ? (
+        <View style={s.center}>
+          <View style={s.iconHalo}>
+            <MaterialIcons name="favorite" size={32} color={ASTRA_MAP.datingText} />
           </View>
+          <Text style={s.emptyTitle}>Create your Dating Profile</Text>
+          <Text style={s.muted}>Set up your opt-in dating card to discover and match with people nearby.</Text>
+          <TouchableOpacity style={s.primaryBtn} onPress={() => setShowProfileModal(true)}>
+            <Text style={s.primaryBtnText}>Set Up Profile</Text>
+          </TouchableOpacity>
+        </View>
+      ) : !current ? (
+        <View style={s.center}>
+          <MaterialIcons name="explore" size={38} color={ASTRA_MAP.textMuted} />
+          <Text style={s.emptyTitle}>You're all caught up</Text>
+          <Text style={s.muted}>No more nearby dating profiles right now.</Text>
+          <TouchableOpacity style={s.secondaryBtn} onPress={loadFeed}>
+            <Text style={s.secondaryBtnText}>Refresh Radar</Text>
+          </TouchableOpacity>
         </View>
       ) : (
-        <View style={styles.radarContainer}>
-          <View style={[styles.circle, styles.circle1]} />
-          <View style={[styles.circle, styles.circle2]} />
-          <View style={[styles.circle, styles.circle3]} />
-          <Animated.View style={[styles.sweep, { transform: [{ rotate }] }]}>
-            <View style={styles.sweepLine} />
-          </Animated.View>
-
-          {currentProfile && (
-            <View style={styles.profileCard}>
-              <View style={styles.profileImageContainer}>
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarText}>{currentProfile.displayName.charAt(0)}</Text>
+        <ScrollView contentContainerStyle={s.cardWrap}>
+          <View style={s.profileCard}>
+            <View style={s.photoArea}>
+              {photoUrl ? (
+                <Image source={{ uri: photoUrl }} style={s.photo} resizeMode="cover" />
+              ) : (
+                <View style={s.initialsBox}>
+                  <Text style={s.initialsText}>
+                    {(current.displayName || current.name || 'U').slice(0, 2).toUpperCase()}
+                  </Text>
                 </View>
-                <View style={styles.badgeContainer}>
-                  {currentProfile.compatibilityScore && (
-                    <View style={styles.matchBadge}>
-                      <Text style={styles.matchBadgeText}>{Math.round(currentProfile.compatibilityScore * 100)}% Match</Text>
+              )}
+              {matchBadge && (
+                <View style={s.matchPill}>
+                  <Text style={s.matchPillText}>{matchBadge}</Text>
+                </View>
+              )}
+            </View>
+
+            <View style={s.cardBody}>
+              <Text style={s.name}>
+                {current.displayName || current.name || 'Nearby Member'}
+                {current.age ? `, ${current.age}` : ''}
+              </Text>
+              {!!current.bio && <Text style={s.bio}>{current.bio}</Text>}
+              {Array.isArray(current.interests) && current.interests.length > 0 && (
+                <View style={s.tagsRow}>
+                  {current.interests.slice(0, 6).map((tag: string, i: number) => (
+                    <View key={i} style={s.tagPill}>
+                      <Text style={s.tagText}>{tag}</Text>
                     </View>
-                  )}
+                  ))}
                 </View>
-              </View>
-
-              <View style={styles.profileInfo}>
-                <View style={styles.profileNameRow}>
-                  <Text style={styles.profileName}>{currentProfile.displayName}, {currentProfile.age}</Text>
-                </View>
-                {currentProfile.profession && <Text style={styles.profileProfession}>{currentProfile.profession}</Text>}
-                {currentProfile.bio && <Text style={styles.profileBio} numberOfLines={3}>{currentProfile.bio}</Text>}
-                {currentProfile.interests && currentProfile.interests.length > 0 && (
-                  <View style={styles.interestsRow}>
-                    {currentProfile.interests.slice(0, 4).map((interest, i) => (
-                      <View key={i} style={styles.interestPill}>
-                        <Text style={styles.interestText}>{interest}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-
-              <View style={styles.actionButtons}>
-                <TouchableOpacity style={[styles.actionBtn, styles.passBtn]} onPress={() => handlePass(currentProfile._id)}>
-                  <MaterialIcons name="close" size={24} color="#ffffff" />
-                </TouchableOpacity>
-                <TouchableOpacity style={[styles.actionBtn, styles.superLikeBtn]} onPress={() => handleSuperLike(currentProfile._id)}>
-                  <MaterialIcons name="star" size={24} color="#fbbf24" />
-                </TouchableOpacity>
-                <TouchableOpacity style={[styles.actionBtn, styles.likeBtn]} onPress={() => handleLike(currentProfile._id)}>
-                  <MaterialIcons name="favorite" size={24} color="#ffffff" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-        </View>
-      )}
-
-      {/* Dating Profile Setup Modal */}
-      <ModalWrapper visible={showProfileModal} title="💕 My Dating Profile" onClose={() => setShowProfileModal(false)} maxModalHeight="85%">
-        <ScrollView showsVerticalScrollIndicator={false}>
-          <Text style={styles.fieldLabel}>Display Name *</Text>
-          <TextInput
-            value={profileForm.displayName}
-            onChangeText={v => setProfileForm({ ...profileForm, displayName: v })}
-            placeholder="e.g. Alex"
-            placeholderTextColor="#475569"
-            style={styles.input}
-          />
-
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Age *</Text>
-              <TextInput
-                value={profileForm.age}
-                onChangeText={v => setProfileForm({ ...profileForm, age: v })}
-                placeholder="25"
-                keyboardType="number-pad"
-                placeholderTextColor="#475569"
-                style={styles.input}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>Gender</Text>
-              <TextInput
-                value={profileForm.gender}
-                onChangeText={v => setProfileForm({ ...profileForm, gender: v })}
-                placeholder="male/female/other"
-                placeholderTextColor="#475569"
-                style={styles.input}
-              />
+              )}
             </View>
           </View>
 
-          <Text style={styles.fieldLabel}>Profession</Text>
-          <TextInput
-            value={profileForm.profession}
-            onChangeText={v => setProfileForm({ ...profileForm, profession: v })}
-            placeholder="e.g. Software Engineer"
-            placeholderTextColor="#475569"
-            style={styles.input}
-          />
-
-          <Text style={styles.fieldLabel}>Bio</Text>
-          <TextInput
-            value={profileForm.bio}
-            onChangeText={v => setProfileForm({ ...profileForm, bio: v })}
-            placeholder="Tell potential matches about yourself..."
-            placeholderTextColor="#475569"
-            style={[styles.input, { height: 80, textAlignVertical: 'top' }]}
-            multiline
-          />
-
-          <Text style={styles.fieldLabel}>Interests (comma separated)</Text>
-          <TextInput
-            value={profileForm.interests}
-            onChangeText={v => setProfileForm({ ...profileForm, interests: v })}
-            placeholder="e.g. Music, Travel, Fitness, Movies"
-            placeholderTextColor="#475569"
-            style={styles.input}
-          />
-
-          <TouchableOpacity style={styles.saveProfileBtn} onPress={handleSaveProfile} disabled={savingProfile}>
-            {savingProfile ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Text style={styles.saveProfileBtnText}>Save Profile & Discover Matches</Text>
-            )}
-          </TouchableOpacity>
+          <View style={s.swipeBar}>
+            <TouchableOpacity style={[s.swipeBtn, s.passBtn]} onPress={() => handleSwipe('pass')} accessibilityLabel="Pass">
+              <MaterialIcons name="close" size={26} color={ASTRA_MAP.danger} />
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.swipeBtn, s.superBtn]} onPress={() => handleSwipe('superlike')} accessibilityLabel="Superlike">
+              <MaterialIcons name="star" size={24} color={ASTRA_MAP.event} />
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.swipeBtn, s.likeBtn]} onPress={() => handleSwipe('like')} accessibilityLabel="Like">
+              <MaterialIcons name="favorite" size={26} color={ASTRA_MAP.match} />
+            </TouchableOpacity>
+          </View>
         </ScrollView>
-      </ModalWrapper>
+      )}
+
+      {/* High-contrast Astra Dark Modal (Zero white-on-white contrast bug) */}
+      <Modal visible={showProfileModal} transparent animationType="slide" onRequestClose={() => setShowProfileModal(false)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.modalCard}>
+            <Text style={s.modalTitle}>My Dating Profile</Text>
+            <Text style={s.fieldLabel}>Age *</Text>
+            <TextInput
+              style={s.input}
+              keyboardType="number-pad"
+              value={age}
+              onChangeText={setAge}
+              placeholder="25"
+              placeholderTextColor={ASTRA_MAP.textMuted}
+            />
+            <Text style={s.fieldLabel}>Gender</Text>
+            <View style={s.genderRow}>
+              {(['male', 'female', 'other'] as const).map((g) => (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => setGender(g)}
+                  style={[s.genderPill, gender === g && s.genderPillActive]}
+                >
+                  <Text style={[s.genderText, gender === g && s.genderTextActive]}>
+                    {g.charAt(0).toUpperCase() + g.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={s.fieldLabel}>Bio</Text>
+            <TextInput
+              style={[s.input, { height: 70, textAlignVertical: 'top' }]}
+              multiline
+              value={bio}
+              onChangeText={setBio}
+              placeholder="Write a short bio..."
+              placeholderTextColor={ASTRA_MAP.textMuted}
+            />
+            <Text style={s.fieldLabel}>Interests (comma separated)</Text>
+            <TextInput
+              style={s.input}
+              value={interests}
+              onChangeText={setInterests}
+              placeholder="Music, Coffee, Travel"
+              placeholderTextColor={ASTRA_MAP.textMuted}
+            />
+            <View style={s.modalActions}>
+              <TouchableOpacity style={[s.secondaryBtn, { flex: 1 }]} onPress={() => setShowProfileModal(false)}>
+                <Text style={s.secondaryBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.primaryBtn, { flex: 1 }]} disabled={saving} onPress={handleSaveProfile}>
+                <Text style={s.primaryBtnText}>{saving ? 'Saving...' : 'Save Profile'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#090d16' },
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: ASTRA_MAP.canvas },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
-    paddingTop: 48,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    justifyContent: 'center',
+  h1: { color: ASTRA_MAP.textPrimary, fontSize: 20, fontWeight: '700' },
+  sub: { color: ASTRA_MAP.textMuted, fontSize: 12, marginTop: 2 },
+  profileBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
-  },
-  headerTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  headerSubtitle: { color: '#ec4899', fontSize: 12, marginTop: 2, fontWeight: '600' },
-  incognitoContainer: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  incognitoText: { color: '#94a3b8', fontSize: 12, fontWeight: '600' },
-  editProfileBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(236, 72, 153, 0.15)',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.datingBg,
     borderWidth: 1,
-    borderColor: 'rgba(236, 72, 153, 0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderColor: ASTRA_MAP.dating,
   },
-
-  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12 },
-  emptyTitle: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
-  emptySubtitle: { color: '#94a3b8', fontSize: 14, textAlign: 'center', lineHeight: 20 },
-  createProfileMainBtn: {
-    backgroundColor: '#ec4899',
-    paddingVertical: 14,
-    borderRadius: 14,
-    alignItems: 'center',
-  },
-  createProfileMainBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
-  refreshBtn: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  refreshBtnText: { color: '#cbd5e1', fontWeight: '600', fontSize: 14 },
-
-  radarContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', position: 'relative' },
-  circle: {
-    position: 'absolute',
-    borderRadius: 1000,
+  profileBtnText: { color: ASTRA_MAP.datingText, fontWeight: '700', fontSize: 12.5 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  iconHalo: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: ASTRA_MAP.datingBg,
     borderWidth: 1,
-    borderColor: 'rgba(236,72,153,0.15)',
+    borderColor: ASTRA_MAP.dating,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  circle1: { width: 140, height: 140 },
-  circle2: { width: 240, height: 240 },
-  circle3: { width: 340, height: 340 },
-  sweep: { position: 'absolute', width: 340, height: 340, justifyContent: 'center', alignItems: 'center' },
-  sweepLine: { width: 170, height: 2, backgroundColor: '#ec4899', position: 'absolute', right: 170 },
-
+  emptyTitle: { color: ASTRA_MAP.textPrimary, fontSize: 17, fontWeight: '700' },
+  muted: { color: ASTRA_MAP.textMuted, fontSize: 13, textAlign: 'center', maxWidth: 280 },
+  cardWrap: { padding: 16, gap: 18 },
   profileCard: {
-    width: '88%',
-    backgroundColor: '#0f172a',
-    borderRadius: 24,
+    backgroundColor: ASTRA_MAP.surfaceSolid,
+    borderRadius: ASTRA_MAP.radiusCard,
     borderWidth: 1,
-    borderColor: 'rgba(236,72,153,0.3)',
+    borderColor: ASTRA_MAP.borderStrong,
     overflow: 'hidden',
-    shadowColor: '#ec4899',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 10,
   },
-  profileImageContainer: { height: 160, backgroundColor: 'rgba(236,72,153,0.1)', justifyContent: 'center', alignItems: 'center' },
-  avatar: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#ec4899', justifyContent: 'center', alignItems: 'center' },
-  avatarText: { color: '#fff', fontSize: 36, fontWeight: 'bold' },
-  badgeContainer: { position: 'absolute', top: 12, right: 12 },
-  matchBadge: { backgroundColor: '#22c55e', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  matchBadgeText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
-
-  profileInfo: { padding: 16, gap: 6 },
-  profileNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  profileName: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
-  profileProfession: { color: '#ec4899', fontSize: 13, fontWeight: '600' },
-  profileBio: { color: '#94a3b8', fontSize: 13, lineHeight: 18 },
-  interestsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  interestPill: { backgroundColor: 'rgba(255,255,255,0.06)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  interestText: { color: '#cbd5e1', fontSize: 11 },
-
-  actionButtons: { flexDirection: 'row', justifyContent: 'center', gap: 20, padding: 16 },
-  actionBtn: { width: 52, height: 52, borderRadius: 26, justifyContent: 'center', alignItems: 'center' },
-  passBtn: { backgroundColor: '#1e293b', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  superLikeBtn: { backgroundColor: '#f59e0b' },
-  likeBtn: { backgroundColor: '#ec4899' },
-
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' },
-  modalCard: {
-    backgroundColor: '#0f172a',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderWidth: 1,
-    borderColor: 'rgba(236,72,153,0.3)',
-    padding: 20,
-    maxHeight: '90%',
-  },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
-  fieldLabel: { fontSize: 13, color: '#94a3b8', fontWeight: '600', marginBottom: 8 },
-  input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    color: '#fff',
-    fontSize: 14,
-    marginBottom: 16,
-  },
-  saveProfileBtn: {
-    backgroundColor: '#ec4899',
-    borderRadius: 14,
-    paddingVertical: 14,
+  photoArea: { height: 280, backgroundColor: ASTRA_MAP.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  photo: { width: '100%', height: '100%' },
+  initialsBox: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: ASTRA_MAP.datingBg,
+    borderWidth: 2,
+    borderColor: ASTRA_MAP.dating,
     alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 24,
+    justifyContent: 'center',
   },
-  saveProfileBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  initialsText: { color: ASTRA_MAP.textPrimary, fontSize: 32, fontWeight: '800' },
+  matchPill: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: ASTRA_MAP.radiusPill,
+    backgroundColor: 'rgba(18, 17, 26, 0.88)',
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.match,
+  },
+  matchPillText: { color: ASTRA_MAP.matchText, fontSize: 12, fontWeight: '700' },
+  cardBody: { padding: 16 },
+  name: { color: ASTRA_MAP.textPrimary, fontSize: 20, fontWeight: '700' },
+  bio: { color: ASTRA_MAP.textSecondary, fontSize: 13.5, marginTop: 6, lineHeight: 19 },
+  tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  tagPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: ASTRA_MAP.radiusPill,
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.border,
+  },
+  tagText: { color: ASTRA_MAP.textSecondary, fontSize: 12 },
+  swipeBar: { flexDirection: 'row', justifyContent: 'center', gap: 22, paddingBottom: 20 },
+  swipeBtn: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: ASTRA_MAP.surfaceSolid,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  passBtn: { borderColor: ASTRA_MAP.danger },
+  superBtn: { borderColor: ASTRA_MAP.event },
+  likeBtn: { borderColor: ASTRA_MAP.match },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'center', padding: 18 },
+  modalCard: {
+    backgroundColor: ASTRA_MAP.surfaceSolid,
+    borderRadius: ASTRA_MAP.radiusCard,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.borderStrong,
+    padding: 18,
+  },
+  modalTitle: { color: ASTRA_MAP.textPrimary, fontSize: 18, fontWeight: '700', marginBottom: 12 },
+  fieldLabel: { color: ASTRA_MAP.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 8, marginBottom: 4 },
+  input: {
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.borderStrong,
+    borderRadius: ASTRA_MAP.radiusCard,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: ASTRA_MAP.textPrimary,
+    fontSize: 14,
+  },
+  genderRow: { flexDirection: 'row', gap: 8 },
+  genderPill: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.border,
+  },
+  genderPillActive: { backgroundColor: ASTRA_MAP.datingBg, borderColor: ASTRA_MAP.dating },
+  genderText: { color: ASTRA_MAP.textSecondary, fontSize: 13, fontWeight: '600' },
+  genderTextActive: { color: ASTRA_MAP.textPrimary },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  primaryBtn: {
+    height: 42,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.dating,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 22,
+    marginTop: 8,
+  },
+  primaryBtnText: { color: ASTRA_MAP.textPrimary, fontWeight: '700', fontSize: 13.5 },
+  secondaryBtn: {
+    height: 42,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 22,
+    marginTop: 8,
+  },
+  secondaryBtnText: { color: ASTRA_MAP.textPrimary, fontWeight: '600', fontSize: 13.5 },
 });

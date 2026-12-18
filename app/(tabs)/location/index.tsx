@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, TextInput,
   StyleSheet, SafeAreaView, Dimensions, ActivityIndicator, Keyboard, Modal, FlatList
@@ -21,7 +21,8 @@ import { LAYER_FILTERS, useMapLayers } from '../../../src/hooks/map/useMapLayers
 import { useMapState } from '../../../src/hooks/map/useMapState';
 import { useMapData } from '../../../src/hooks/map/useMapData';
 import { useRealTime } from '../../../src/hooks/map/useRealTime';
-import { GhostModeBanner } from '../../../src/components/map/GhostModeBanner';
+import { PRIVACY_STORAGE_KEY } from '../../../src/components/map/GhostModeBanner';
+import { ASTRA_MAP, AstraCategoryKey } from '../../../src/theme/astraMapTokens';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { useTheme } from '../../../src/hooks/useTheme';
@@ -34,16 +35,98 @@ export default function LocationHubScreen() {
   const { isDark, colors } = useTheme();
   const { showSuccess, showError, showInfo } = useToast();
   const { region, setRegion, currentLocation, heading, speed, handleCenterLocation, centerTrigger } = useMapState();
-  const { activeLayer, setActiveLayer, getMarkerColor } = useMapLayers();
-  const { markers, setMarkers, loading: mapLoading, fetchMapData } = useMapData(region, activeLayer);
+  const { getMarkerColor } = useMapLayers();
+  const [enabledCategories, setEnabledCategories] = useState<Set<AstraCategoryKey>>(
+    () => new Set<AstraCategoryKey>(['hotspots', 'events', 'deals', 'users'])
+  );
+  const activeLayer = useMemo(() => {
+    if (enabledCategories.size === 0 || enabledCategories.has('hotspots') || enabledCategories.size > 1) return 'All';
+    const only = Array.from(enabledCategories)[0];
+    if (only === 'events') return 'Events';
+    if (only === 'deals') return 'Business';
+    if (only === 'dating') return 'Dating';
+    if (only === 'users') return 'Users';
+    return 'All';
+  }, [enabledCategories]);
+  const { markers, setMarkers, loading: mapLoading, error: mapError, fetchMapData } = useMapData(region, activeLayer);
   const [loading, setLoading] = useState(false);
   const { discoveryResults, activityFeed } = useRealTime(setMarkers, setLoading);
+  const [ghostMode, setGhostMode] = useState(false);
+  const [ghostPending, setGhostPending] = useState(false);
+  const [connectionState, setConnectionState] = useState<'connected' | 'reconnecting' | 'offline'>('connected');
+  const searchGenRef = useRef(0);
 
   useFocusEffect(
     useCallback(() => {
       fetchMapData(true);
+      AsyncStorage.getItem(PRIVACY_STORAGE_KEY)
+        .then((raw) => {
+          if (raw) setGhostMode(Boolean(JSON.parse(raw).ghostMode));
+        })
+        .catch(() => {});
     }, [fetchMapData])
   );
+
+  useEffect(() => {
+    const updateConn = (sock: any) => {
+      if (!sock) return setConnectionState('offline');
+      setConnectionState(sock.connected ? 'connected' : 'reconnecting');
+    };
+    updateConn(socketClient.getSocket());
+    return socketClient.onSocketChange(updateConn);
+  }, []);
+
+  const visibleMarkers = useMemo(() => {
+    if (enabledCategories.size === 0) return [];
+    if (enabledCategories.has('hotspots')) return markers;
+    return markers.filter((m) => {
+      const t = String(m.type || '').toLowerCase();
+      if (enabledCategories.has('events') && t.includes('event')) return true;
+      if (enabledCategories.has('deals') && (t.includes('business') || t.includes('deal'))) return true;
+      if (enabledCategories.has('dating') && t.includes('dating')) return true;
+      if (enabledCategories.has('users') && (t.includes('user') || t.includes('friend'))) return true;
+      return false;
+    });
+  }, [markers, enabledCategories]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Partial<Record<AstraCategoryKey, number>> = { hotspots: markers.length, events: 0, deals: 0, dating: 0, users: 0 };
+    markers.forEach((m) => {
+      const t = String(m.type || '').toLowerCase();
+      if (t.includes('event')) counts.events = (counts.events || 0) + 1;
+      else if (t.includes('business') || t.includes('deal')) counts.deals = (counts.deals || 0) + 1;
+      else if (t.includes('dating')) counts.dating = (counts.dating || 0) + 1;
+      else counts.users = (counts.users || 0) + 1;
+    });
+    return counts;
+  }, [markers]);
+
+  const handleToggleCategory = (key: AstraCategoryKey) => {
+    setEnabledCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleToggleGhostMode = async () => {
+    const next = !ghostMode;
+    setGhostMode(next);
+    setGhostPending(true);
+    try {
+      await locationApi.updatePrivacy({ ghostMode: next, fuzzyLocation: next, fuzzyRadius: 1000 });
+      const raw = await AsyncStorage.getItem(PRIVACY_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      await AsyncStorage.setItem(PRIVACY_STORAGE_KEY, JSON.stringify({ ...parsed, ghostMode: next }));
+      showInfo(next ? 'Ghost Mode enabled — you are hidden from the map.' : 'Ghost Mode off — live visibility resumed.');
+    } catch {
+      setGhostMode(!next);
+      showError('Could not update Ghost Mode. Check connection and retry.');
+    } finally {
+      setGhostPending(false);
+    }
+  };
   
   const [selectedCard, setSelectedCard] = useState<any>(null);
   const [routeCoords, setRouteCoords] = useState<[number, number][]>([]);
@@ -264,28 +347,26 @@ export default function LocationHubScreen() {
   const onSearchTextChange = (text: string) => {
     setSearchQuery(text);
     setShowSuggestions(true);
-    
+
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    
-    if (!text.trim()) {
+
+    if (text.trim().length < 2) {
+      searchGenRef.current += 1;
       setSearchResults([]);
       return;
     }
-    
+
+    const gen = ++searchGenRef.current;
     debounceTimer.current = setTimeout(async () => {
       try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(text)}`, {
-          headers: {
-            'User-Agent': 'WebSocketMobileApp/1.0',
-            'Accept-Language': 'en-US,en;q=0.9'
-          }
-        });
-        const data = await res.json();
-        setSearchResults(data || []);
-      } catch (err) {
-        console.log('Autocomplete Error', err);
+        const res = await locationApi.searchPlaces(text.trim(), region.latitude, region.longitude);
+        if (gen !== searchGenRef.current) return;
+        const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : Array.isArray(res?.places) ? res.places : [];
+        setSearchResults(list);
+      } catch {
+        if (gen === searchGenRef.current) setSearchResults([]);
       }
-    }, 300);
+    }, 250);
   };
 
   const selectSuggestion = async (place: any) => {
@@ -518,7 +599,7 @@ export default function LocationHubScreen() {
         region={region}
         currentLocation={currentLocation}
         routeCoords={routeCoords}
-        markers={markers}
+        markers={visibleMarkers}
         onMarkerPress={(marker) => {
           Keyboard.dismiss();
           setShowSuggestions(false);
@@ -680,36 +761,48 @@ export default function LocationHubScreen() {
       {/* Top Search & Filter Bar (Hidden when actively navigating) */}
       {!isNavigating && (
         <FloatingMapHeader
-          colors={colors}
           searchQuery={searchQuery}
           onSearchTextChange={onSearchTextChange}
           onSubmitSearch={handleSearch}
           onFocusSearch={() => setShowSuggestions(true)}
-          hasDestination={Boolean(selectedDestination)}
-          onNavigatePress={() => handleNavigate()}
+          onClearSearch={() => {
+            searchGenRef.current += 1;
+            setSearchQuery('');
+            setSearchResults([]);
+            setShowSuggestions(false);
+          }}
           showSuggestions={showSuggestions}
           recentSearches={recentSearches}
           searchResults={searchResults}
           onSelectSuggestion={selectSuggestion}
-          layerFilters={LAYER_FILTERS}
-          activeLayer={activeLayer}
-          onSelectLayer={setActiveLayer}
+          ghostMode={ghostMode}
+          ghostPending={ghostPending}
+          onToggleGhostMode={handleToggleGhostMode}
+          onRecenter={handleCenterLocation}
+          connectionState={connectionState}
+          enabledCategories={enabledCategories}
+          onToggleCategory={handleToggleCategory}
+          categoryCounts={categoryCounts}
         />
       )}
 
       {/* Loading Indicator */}
       {loading && (
         <View style={s.loadingBox}>
-          <ActivityIndicator color="#38bdf8" />
+          <ActivityIndicator color={ASTRA_MAP.event} />
         </View>
       )}
 
-      {/* P4 Horizon Summary & Collapsible Nearby Discovery Sheet */}
+      {/* Bottom Astra DiscoverySheet (auto-hidden during navigation/drawer/route) */}
       {!isNavigating && (
         <DiscoverySheet
-          markers={markers}
+          markers={visibleMarkers}
           discoveryResults={discoveryResults}
+          activityFeed={activityFeed}
           mapLoading={mapLoading}
+          mapError={mapError}
+          onRetry={() => fetchMapData(true)}
+          hidden={Boolean(selectedCard || showRouteSheet || isFabOpen)}
           onSelectEntity={(entity) => {
             setSelectedCard(entity);
             if (typeof entity?.latitude === 'number' && typeof entity?.longitude === 'number') {
@@ -841,17 +934,14 @@ export default function LocationHubScreen() {
         </TouchableOpacity>
       )}
 
-      {/* Selected Entity Quick Detail Drawer (Modular P4) */}
+      {/* Selected Entity Quick Detail Drawer (Modular Astra P4) */}
       {!isNavigating && (
         <QuickDetailDrawer
-          selectedCard={selectedCard}
-          markerColor={getMarkerColor(selectedCard?.type)}
-          categoryEmoji={selectedCard ? getCategoryEmoji(selectedCard) : '📍'}
-          distanceLabel={selectedCard ? formatCardDistance(selectedCard) : null}
+          entity={selectedCard}
           isSaved={Boolean(selectedCard && savedPlaces.includes(selectedCard.id))}
-          onDismiss={() => setSelectedCard(null)}
+          onClose={() => setSelectedCard(null)}
           onOpenDetails={handleOpenDetails}
-          onOpenIrcChat={handleOpenIrcChat}
+          onOpenChat={handleOpenIrcChat}
           onSetRouteOrigin={(card) => {
             setOriginLocation({
               latitude: card.latitude,
@@ -861,8 +951,8 @@ export default function LocationHubScreen() {
             showSuccess(`Set "${card.title}" as Route Origin`);
             if (selectedDestination) handleNavigate();
           }}
-          onToggleSave={toggleSavePlace}
-          onRouteTo={(card) => {
+          onSave={(card) => toggleSavePlace(card.id)}
+          onNavigateTo={(card) => {
             const dest = {
               latitude: card.latitude,
               longitude: card.longitude,
@@ -870,6 +960,29 @@ export default function LocationHubScreen() {
             };
             setSelectedCard(null);
             handleNavigate(dest);
+          }}
+          onPrimaryAction={async (card) => {
+            const t = String(card?.type || '').toLowerCase();
+            if (t.includes('event') && card.id) {
+              try {
+                await eventsApi.rsvp(card.id);
+                showSuccess(`RSVP confirmed for ${card.title || 'event'}`);
+              } catch {
+                showError('Could not complete RSVP right now.');
+              }
+              return;
+            }
+            if (t.includes('dating')) {
+              router.push('/(tabs)/location/dating' as any);
+              return;
+            }
+            const dest = {
+              latitude: card.latitude,
+              longitude: card.longitude,
+              name: card.title || 'Destination',
+            };
+            setSelectedCard(null);
+            await handleNavigate(dest);
           }}
         />
       )}

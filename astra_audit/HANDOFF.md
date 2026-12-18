@@ -483,3 +483,36 @@ npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
 | 4 | **Ghost Mode fail-closed removal** | Toggling Ghost Mode on Phone A immediately removes Phone A from Phone B's map and `DiscoverySheet` | `[ ] Pass / [ ] Fail` | |
 | 5 | **`DiscoverySheet` & `QuickDetailDrawer` taps** | Nearby pill expands list, tapping entity centers map & opens `QuickDetailDrawer` (Route/IRC/Save work) | `[ ] Pass / [ ] Fail` | |
 | 6 | **2-phone cellular WebRTC call + Wi-Fi↔4G handoff** | Voice/video call connects via Google STUN + OpenRelay TURN and recovers across network handoff | `[ ] Pass / [ ] Fail` | |
+
+---
+
+## Slice 2: Astra Location UI Selective Merge (`feat/slice2-astra-location-ui-merge`)
+
+### Summary of Merged Changes
+- **Backend `W` (`/home/shahid/projects/WebSocket`):**
+  - Added `eventSchema.index({ 'location.coordinates': '2dsphere' })` in `src/models/Event.js` (commit `5fb1ace`) and created `location.coordinates_2dsphere` in `websocket-mongo-rs`.
+  - Verified `GET http://localhost:4001/api/events/nearby?lat=28.6139&lng=77.2090` returned `HTTP 200` (`QA Tech Meetup`) with zero `$geoNear` errors in `docker logs websocket-backend-rs`.
+- **Core Astra Map & Tokens (`M`):**
+  - Adopted `src/theme/astraMapTokens.ts`, `app/(tabs)/location/_layout.tsx`, `src/components/map/FloatingMapHeader.tsx`, `src/components/map/DiscoverySheet.tsx`, `src/components/map/GhostModeBanner.tsx`, `src/hooks/map/useMapData.ts`, and `src/hooks/map/useMapState.ts` while keeping live `src/components/map/LeafletMapView.tsx` intact.
+  - Selectively merged `src/components/map/QuickDetailDrawer.tsx` (`onSetRouteOrigin`, `onOpenDetails`, `isSaved`, `flexWrap: 'wrap'` on `utilityRow`) and `app/(tabs)/location/index.tsx` (preserved turn-by-turn HUD + `speechHelper`, IRC chat modal, `ROUTE FROM`, `@saved_places`, creator edit mode, and `250ms` debounced `searchPlaces()` with generation guard).
+  - Added `"exclude": ["node_modules", "docs/proposed_designs"]` in `tsconfig.json`.
+- **Location Sub-Services (`M`):**
+  - `events.tsx` & `dating.tsx`: Adopted Astra dark UI; fixed `dating.tsx` `primaryBtn` / `secondaryBtn` `flex: 1` vertical stretching in empty-state column layout.
+  - `business.tsx`: Preserved `LeafletMapView` picker (fixed `latitude`/`longitude` marker props) and wrapped category filter `ScrollView` in fixed-height container (`height: 46`) to prevent vertical pill clipping.
+  - `geofences.tsx`: Restored `syncBackgroundGeofences()` / `stopBackgroundGeofences()`.
+  - `privacy.tsx`: Restored `GET /location/settings` server hydration and `showDistance`, `trackHistory`, `discoveryEnabled`, `discoveryRadius` controls.
+  - `history.tsx`: Fixed response parsing (`res.data?.history || res.data?.data || res.data`) and `navLat`/`navLng` navigation.
+
+### Verification & Live Device Proof (OnePlus 9R `897f17df` + `emulator-5554` via ngrok + Docker)
+- **TypeScript:** `npx tsc --noEmit` → **0 errors**.
+- **Unit Tests:**
+  - `npx --yes tsx tests/test_map_realtime_lifecycle.ts` → **3/3 passed**
+  - `npx --yes tsx tests/test_leaflet_bridge.ts` → **4/4 passed**
+  - `npx --yes tsx tests/test_auth_socket_call_lifecycle.ts` → **7/7 passed**
+  - `npx --yes tsx tests/test_webrtc_ice_config.ts` → **3/3 passed**
+- **Device Screenshots Verified (`897f17df` + `emulator-5554`):**
+  - **Alive Map (`897f17df` & `emulator-5554`):** Zero header/chip overlap (`FloatingMapHeader`), `#09080f` dark map, `Hotspots | Events | Deals` pills, and bottom `DiscoverySheet` (`1 live event and 2 places nearby`, `QA Tech Meetup` `LIVE`).
+  - **QuickDetailDrawer (`897f17df`):** Non-clipped `QA Test Cafe` drawer with `Navigate` and all 4 utility buttons (`IRC Chat`, `Route From`, `Saved`, `Details`) cleanly visible.
+  - **Dating (`897f17df`):** High-contrast dark `My Dating Profile` modal inputs (`Age *`, `Gender`, `Bio`, `Interests`) and properly sized `Set Up Profile` pill button.
+  - **Deals (`897f17df`):** Crisp category filter pills (`All`, `Restaurant`, `Cafe`, `Retail`, `Service`) and `QA Test Cafe` / `QA Test Gym` cards.
+  - **Events, Geofences, History, Privacy (`897f17df`):** All tabs reachable and clean with zero `$geoNear` errors.
