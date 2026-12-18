@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList, Modal, TextInput,
-  ActivityIndicator, StyleSheet, RefreshControl,
+  ActivityIndicator, StyleSheet, RefreshControl, Switch, ScrollView,
 } from 'react-native';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
@@ -12,7 +12,7 @@ import { ASTRA_MAP } from '../../../src/theme/astraMapTokens';
 
 const CATEGORIES = ['all', 'music', 'tech', 'social', 'sports', 'food'] as const;
 
-function formatEventTime(item: any): string {
+export function formatEventTime(item: any): string {
   const raw = item?.startDate || item?.startTime || item?.startsAt || item?.date;
   if (!raw) return 'Time TBA';
   const d = new Date(raw);
@@ -20,7 +20,7 @@ function formatEventTime(item: any): string {
   return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-function formatEventVenue(item: any): string {
+export function formatEventVenue(item: any): string {
   if (typeof item?.venue === 'string' && item.venue.trim()) return item.venue.trim();
   if (typeof item?.location?.address === 'string' && item.location.address.trim()) return item.location.address.trim();
   if (typeof item?.location?.address?.formatted === 'string' && item.location.address.formatted.trim()) {
@@ -33,6 +33,19 @@ function formatEventVenue(item: any): string {
   return 'Nearby location';
 }
 
+export function getEventDisplayMeta(item: any): { hostName: string; attendeeCount: number } {
+  const hostObj = item?.organizer || item?.host || item?.createdBy;
+  const hostName =
+    (typeof hostObj === 'string' ? hostObj : hostObj?.displayName || hostObj?.name || hostObj?.username) ||
+    'Community Host';
+  const rawCount =
+    item?.attendeeCount ??
+    item?.attendeesCount ??
+    (Array.isArray(item?.attendees) ? item.attendees.length : 0);
+  const attendeeCount = typeof rawCount === 'number' && Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : 0;
+  return { hostName, attendeeCount };
+}
+
 export default function LocationEventsScreen() {
   const router = useRouter();
   const { showSuccess, showError } = useToast();
@@ -43,6 +56,9 @@ export default function LocationEventsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({ lat: 28.6139, lng: 77.209 });
+
+  const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
+  const [anonymousRsvp, setAnonymousRsvp] = useState(false);
 
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState('');
@@ -85,10 +101,11 @@ export default function LocationEventsScreen() {
     loadEvents();
   }, [loadEvents]);
 
-  const handleRsvp = async (id: string) => {
+  const handleRsvp = async (id: string, anonymous = false) => {
     try {
-      await eventsApi.rsvp(id);
-      showSuccess('RSVP confirmed');
+      await eventsApi.rsvp(id, anonymous);
+      showSuccess(anonymous ? 'Anonymous RSVP confirmed' : 'RSVP confirmed');
+      setSelectedEvent(null);
       loadEvents(true);
     } catch (e: any) {
       showError(e?.response?.data?.message || 'Could not RSVP right now');
@@ -102,11 +119,15 @@ export default function LocationEventsScreen() {
     }
     setSubmitting(true);
     try {
+      const startIso = new Date(Date.now() + 3600 * 1000).toISOString();
+      const endIso = new Date(Date.now() + 3 * 3600 * 1000).toISOString();
       await eventsApi.create({
         title: title.trim(),
         description: description.trim() || 'Live community event',
         category: category === 'all' ? 'social' : category,
-        startTime: new Date(Date.now() + 3600 * 1000).toISOString(),
+        startDate: startIso,
+        endDate: endIso,
+        startTime: startIso,
         location: {
           type: 'Point',
           coordinates: [coords.lng, coords.lat],
@@ -133,10 +154,15 @@ export default function LocationEventsScreen() {
           <Text style={s.h1}>Live Events</Text>
           <Text style={s.sub}>Scheduled &amp; happening now near you</Text>
         </View>
-        <TouchableOpacity style={s.addBtn} onPress={() => setShowCreate(true)}>
-          <MaterialIcons name="add" size={18} color="#09080f" />
-          <Text style={s.addBtnText}>Host</Text>
-        </TouchableOpacity>
+        <View style={s.headerBtns}>
+          <TouchableOpacity style={s.fullCreateBtn} onPress={() => router.push('/events/create' as any)}>
+            <MaterialIcons name="edit-calendar" size={16} color={ASTRA_MAP.eventText} />
+          </TouchableOpacity>
+          <TouchableOpacity style={s.addBtn} onPress={() => setShowCreate(true)}>
+            <MaterialIcons name="add" size={18} color="#09080f" />
+            <Text style={s.addBtnText}>Host</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <FlatList
@@ -190,8 +216,16 @@ export default function LocationEventsScreen() {
             const eventId = String(item._id || item.id);
             const evLat = item.location?.coordinates?.[1] ?? item.latitude;
             const evLng = item.location?.coordinates?.[0] ?? item.longitude;
+            const { hostName, attendeeCount } = getEventDisplayMeta(item);
             return (
-              <View style={s.card}>
+              <TouchableOpacity
+                style={s.card}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setAnonymousRsvp(false);
+                  setSelectedEvent(item);
+                }}
+              >
                 <View style={s.cardTop}>
                   <View style={s.liveBadge}>
                     <View style={s.liveDot} />
@@ -207,10 +241,22 @@ export default function LocationEventsScreen() {
                   <MaterialIcons name="place" size={14} color={ASTRA_MAP.event} />
                   <Text style={s.metaText} numberOfLines={1}>{formatEventVenue(item)}</Text>
                 </View>
+                <View style={s.metaSplitRow}>
+                  <View style={s.metaInline}>
+                    <MaterialIcons name="person-outline" size={14} color={ASTRA_MAP.textMuted} />
+                    <Text style={s.metaSubText} numberOfLines={1}>{hostName}</Text>
+                  </View>
+                  <View style={s.metaInline}>
+                    <MaterialIcons name="group" size={14} color={ASTRA_MAP.eventText} />
+                    <Text style={s.metaSubText}>
+                      {attendeeCount} going{item.maxAttendees ? ` / ${item.maxAttendees}` : ''}
+                    </Text>
+                  </View>
+                </View>
                 <View style={s.actions}>
-                  <TouchableOpacity style={s.rsvpBtn} onPress={() => handleRsvp(eventId)}>
+                  <TouchableOpacity style={s.rsvpBtn} onPress={() => handleRsvp(eventId, false)}>
                     <MaterialIcons name="check-circle-outline" size={16} color="#09080f" />
-                    <Text style={s.rsvpText}>RSVP</Text>
+                    <Text style={s.rsvpText}>{item.isRsvped ? 'Going' : 'RSVP'}</Text>
                   </TouchableOpacity>
                   {typeof evLat === 'number' && typeof evLng === 'number' && (
                     <TouchableOpacity
@@ -227,12 +273,78 @@ export default function LocationEventsScreen() {
                     </TouchableOpacity>
                   )}
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           }}
         />
       )}
 
+      {/* Event Detail Modal (Host, Attendee Count, Anonymous RSVP) */}
+      <Modal visible={Boolean(selectedEvent)} transparent animationType="slide" onRequestClose={() => setSelectedEvent(null)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.modalCard}>
+            {selectedEvent && (() => {
+              const evId = String(selectedEvent._id || selectedEvent.id);
+              const { hostName, attendeeCount } = getEventDisplayMeta(selectedEvent);
+              return (
+                <ScrollView contentContainerStyle={{ gap: 10 }}>
+                  <View style={s.cardTop}>
+                    <View style={s.liveBadge}>
+                      <View style={s.liveDot} />
+                      <Text style={s.liveText}>{(selectedEvent.category || 'EVENT').toUpperCase()}</Text>
+                    </View>
+                    <TouchableOpacity onPress={() => setSelectedEvent(null)}>
+                      <MaterialIcons name="close" size={22} color={ASTRA_MAP.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={s.modalTitle}>{selectedEvent.title || 'Untitled Event'}</Text>
+                  <Text style={s.timeText}>{formatEventTime(selectedEvent)}</Text>
+                  <View style={s.metaRow}>
+                    <MaterialIcons name="place" size={15} color={ASTRA_MAP.event} />
+                    <Text style={s.metaText}>{formatEventVenue(selectedEvent)}</Text>
+                  </View>
+                  <View style={s.metaSplitRow}>
+                    <Text style={s.metaSubText}>Hosted by {hostName}</Text>
+                    <Text style={s.metaSubText}>{attendeeCount} attending</Text>
+                  </View>
+                  {!!selectedEvent.description && (
+                    <Text style={s.cardDesc}>{selectedEvent.description}</Text>
+                  )}
+                  <View style={s.anonRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.anonTitle}>RSVP Anonymously</Text>
+                      <Text style={s.metaSubText}>Hide your name from the public attendee list</Text>
+                    </View>
+                    <Switch
+                      value={anonymousRsvp}
+                      onValueChange={setAnonymousRsvp}
+                      trackColor={{ false: ASTRA_MAP.borderStrong, true: ASTRA_MAP.event }}
+                      thumbColor="#fff"
+                    />
+                  </View>
+                  <View style={s.actions}>
+                    <TouchableOpacity
+                      style={s.mapBtn}
+                      onPress={() => {
+                        setSelectedEvent(null);
+                        router.push(`/events/${evId}` as any);
+                      }}
+                    >
+                      <Text style={s.mapBtnText}>Full Page</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.rsvpBtn} onPress={() => handleRsvp(evId, anonymousRsvp)}>
+                      <MaterialIcons name="check-circle-outline" size={16} color="#09080f" />
+                      <Text style={s.rsvpText}>{anonymousRsvp ? 'RSVP Anon' : 'Confirm RSVP'}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </ScrollView>
+              );
+            })()}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Quick Host Event Modal */}
       <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
         <View style={s.modalBackdrop}>
           <View style={s.modalCard}>
@@ -283,6 +395,17 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 10,
+  },
+  headerBtns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fullCreateBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   h1: { color: ASTRA_MAP.textPrimary, fontSize: 20, fontWeight: '700' },
   sub: { color: ASTRA_MAP.textMuted, fontSize: 12, marginTop: 2 },
@@ -346,6 +469,21 @@ const s = StyleSheet.create({
   cardDesc: { color: ASTRA_MAP.textSecondary, fontSize: 13, marginTop: 4, lineHeight: 18 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 },
   metaText: { color: ASTRA_MAP.textMuted, fontSize: 12, flex: 1 },
+  metaSplitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 10 },
+  metaInline: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  metaSubText: { color: ASTRA_MAP.textMuted, fontSize: 11.5 },
+  anonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.border,
+    marginTop: 4,
+  },
+  anonTitle: { color: ASTRA_MAP.textPrimary, fontSize: 13.5, fontWeight: '600' },
   actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   rsvpBtn: {
     flex: 1,
@@ -379,6 +517,7 @@ const s = StyleSheet.create({
     borderColor: ASTRA_MAP.borderStrong,
     padding: 18,
     gap: 10,
+    maxHeight: '85%',
   },
   modalTitle: { color: ASTRA_MAP.textPrimary, fontSize: 17, fontWeight: '700', marginBottom: 4 },
   input: {

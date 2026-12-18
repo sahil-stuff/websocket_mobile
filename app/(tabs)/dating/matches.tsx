@@ -8,45 +8,70 @@ import { theme } from '../../../src/theme/tokens';
 
 interface Match {
   _id: string;
-  datingProfiles: any[];
+  datingProfiles?: any[];
+  otherProfile?: any;
+  matchedUser?: any;
   matchedAt: string;
-  compatibilityScore: number;
+  compatibilityScore?: number;
+}
+
+export function resolveOtherMatchProfile(match: Match | null | undefined, currentUserId?: string | null): any | null {
+  if (!match || typeof match !== 'object') return null;
+  if (match.otherProfile) return match.otherProfile;
+  if (match.matchedUser) return match.matchedUser;
+
+  const list = Array.isArray(match.datingProfiles) ? match.datingProfiles : [];
+  if (list.length === 0) return null;
+  if (!currentUserId) return list[0];
+
+  const myId = String(currentUserId);
+  const other = list.find((p: any) => {
+    const ownerId =
+      typeof p?.user === 'object' ? p.user?._id || p.user?.id : p?.user || p?.userId || p?._id;
+    return ownerId && String(ownerId) !== myId;
+  });
+
+  return other || list[0];
 }
 
 export default function DatingMatchesScreen() {
   const dispatch = useDispatch();
   const router = useRouter();
-  const { matches, isLoading, error } = useSelector((state: any) => state.dating);
+  const { matches, isLoading } = useSelector((state: any) => state.dating);
+  const currentUser = useSelector((state: any) => state.auth?.user);
+  const currentUserId = currentUser?._id || currentUser?.id || null;
 
   useEffect(() => {
     dispatch(fetchMatches() as unknown as UnknownAction);
   }, [dispatch]);
 
   const renderMatch = ({ item }: { item: Match }) => {
-    const otherProfile = item.datingProfiles[0]; // Simplified - in real app, find the other user
+    const otherProfile = resolveOtherMatchProfile(item, currentUserId);
     const primaryPhoto = otherProfile?.photos?.find((p: any) => p.isPrimary) || otherProfile?.photos?.[0];
+    const photoUri = typeof primaryPhoto === 'string' ? primaryPhoto : primaryPhoto?.url;
 
     return (
       <TouchableOpacity
-        onPress={() => router.push({
-          pathname: '/(tabs)/chats/[chatId]',
-          params: { chatId: item._id, name: otherProfile?.displayName || 'Match' }
-        })}
+        onPress={() =>
+          router.push({
+            pathname: '/(tabs)/chats/[chatId]',
+            params: { chatId: item._id, name: otherProfile?.displayName || 'Match' },
+          })
+        }
         style={styles.matchCard}
         activeOpacity={0.8}
       >
         <Image
-          source={{ uri: primaryPhoto?.url || 'https://via.placeholder.com/80x80' }}
+          source={{ uri: photoUri || 'https://via.placeholder.com/80x80' }}
           style={styles.avatar}
           resizeMode="cover"
         />
         <View style={styles.info}>
           <Text style={styles.nameText}>
-            {otherProfile?.displayName || 'Match'}, {otherProfile?.age || ''}
+            {otherProfile?.displayName || 'Match'}
+            {otherProfile?.age ? `, ${otherProfile.age}` : ''}
           </Text>
-          <Text style={styles.timeText}>
-            Matched {formatTime(item.matchedAt)}
-          </Text>
+          <Text style={styles.timeText}>Matched {formatTime(item.matchedAt)}</Text>
         </View>
         <Text style={styles.arrow}>›</Text>
       </TouchableOpacity>
@@ -64,10 +89,8 @@ export default function DatingMatchesScreen() {
   if (matches.length === 0) {
     return (
       <View style={styles.emptyContainer}>
-        <Text style={styles.emptyTitle}>💔 No matches yet</Text>
-        <Text style={styles.emptySubtitle}>
-          Start swiping to find your match!
-        </Text>
+        <Text style={styles.emptyTitle}>No matches yet</Text>
+        <Text style={styles.emptySubtitle}>Start swiping to find your match!</Text>
         <TouchableOpacity
           onPress={() => router.push('/(tabs)/dating/discover')}
           style={styles.discoverBtn}
@@ -87,7 +110,7 @@ export default function DatingMatchesScreen() {
       <FlatList
         data={matches}
         renderItem={renderMatch}
-        keyExtractor={(item) => item._id}
+        keyExtractor={(item, i) => String(item._id || i)}
         contentContainerStyle={styles.listContent}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
       />
@@ -95,8 +118,10 @@ export default function DatingMatchesScreen() {
   );
 }
 
-function formatTime(dateString: string): string {
+function formatTime(dateString?: string): string {
+  if (!dateString) return 'recently';
   const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return 'recently';
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
   const diffMins = Math.floor(diffMs / 60000);
@@ -111,10 +136,7 @@ function formatTime(dateString: string): string {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.bg.base,
-  },
+  container: { flex: 1, backgroundColor: theme.colors.bg.base },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -126,93 +148,21 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255, 255, 255, 0.1)',
   },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#ffffff',
-    fontFamily: theme.typography.fontFamily.display,
-  },
-  countText: {
-    fontSize: 14,
-    color: '#94a3b8',
-  },
-  listContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  separator: {
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    marginLeft: 72,
-  },
-  matchCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    paddingVertical: 12,
-  },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  info: {
-    flex: 1,
-    gap: 2,
-  },
-  nameText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#ffffff',
-  },
-  timeText: {
-    fontSize: 12,
-    color: '#94a3b8',
-  },
-  arrow: {
-    fontSize: 20,
-    color: '#64748b',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    color: '#94a3b8',
-    fontSize: 16,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 32,
-  },
-  emptyTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#ffffff',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: '#94a3b8',
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  discoverBtn: {
-    backgroundColor: theme.colors.accent.dating,
-    paddingHorizontal: 32,
-    paddingVertical: 14,
-    borderRadius: 14,
-  },
-  discoverBtnText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
+  headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#ffffff', fontFamily: theme.typography.fontFamily.display },
+  countText: { fontSize: 14, color: '#94a3b8' },
+  listContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 },
+  separator: { height: 1, backgroundColor: 'rgba(255, 255, 255, 0.05)', marginLeft: 72 },
+  matchCard: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 12 },
+  avatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: 'rgba(255, 255, 255, 0.1)' },
+  info: { flex: 1, gap: 2 },
+  nameText: { fontSize: 16, fontWeight: '600', color: '#ffffff' },
+  timeText: { fontSize: 12, color: '#94a3b8' },
+  arrow: { fontSize: 20, color: '#64748b' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.bg.base },
+  loadingText: { color: '#94a3b8', fontSize: 16 },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, backgroundColor: theme.colors.bg.base },
+  emptyTitle: { fontSize: 24, fontWeight: 'bold', color: '#ffffff', marginBottom: 8, textAlign: 'center' },
+  emptySubtitle: { fontSize: 14, color: '#94a3b8', textAlign: 'center', marginBottom: 24 },
+  discoverBtn: { backgroundColor: theme.colors.accent.dating, paddingHorizontal: 32, paddingVertical: 14, borderRadius: 14 },
+  discoverBtnText: { color: '#ffffff', fontSize: 16, fontWeight: 'bold' },
 });

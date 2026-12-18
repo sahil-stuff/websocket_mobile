@@ -1,16 +1,43 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TouchableOpacity, FlatList, ActivityIndicator, StyleSheet, RefreshControl } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { View, Text, TouchableOpacity, FlatList, ActivityIndicator, StyleSheet, RefreshControl, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { axiosClient } from '../../../src/core/api/axiosClient';
+import { locationApi } from '../../../src/services/locationApi';
 import { useToast } from '../../../src/context/ToastContext';
 import { ASTRA_MAP } from '../../../src/theme/astraMapTokens';
+
+export type HistoryTimeframe = 'today' | '7d' | '30d' | 'all';
+
+const TIMEFRAMES: { key: HistoryTimeframe; label: string }[] = [
+  { key: 'today', label: 'Today' },
+  { key: '7d', label: '7 Days' },
+  { key: '30d', label: '30 Days' },
+  { key: 'all', label: 'All' },
+];
+
+export function filterHistoryByTimeframe(items: any[], timeframe: HistoryTimeframe, nowMs = Date.now()): any[] {
+  if (!Array.isArray(items) || timeframe === 'all') return Array.isArray(items) ? items : [];
+  const windowMs =
+    timeframe === 'today'
+      ? 24 * 60 * 60 * 1000
+      : timeframe === '7d'
+      ? 7 * 24 * 60 * 60 * 1000
+      : 30 * 24 * 60 * 60 * 1000;
+  return items.filter((item) => {
+    const rawTs = item?.timestamp || item?.createdAt || item?.lastUpdate;
+    if (!rawTs) return false;
+    const t = new Date(rawTs).getTime();
+    if (!Number.isFinite(t)) return false;
+    return nowMs - t <= windowMs;
+  });
+}
 
 export default function LocationHistoryScreen() {
   const router = useRouter();
   const { showSuccess, showError } = useToast();
 
   const [items, setItems] = useState<any[]>([]);
+  const [timeframe, setTimeframe] = useState<HistoryTimeframe>('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,13 +47,13 @@ export default function LocationHistoryScreen() {
     else setLoading(true);
     setError(null);
     try {
-      const res = await axiosClient.get('/location/history');
-      const list = Array.isArray(res.data?.history)
-        ? res.data.history
-        : Array.isArray(res.data?.data)
-        ? res.data.data
-        : Array.isArray(res.data)
+      const res = await locationApi.getHistory(100);
+      const list = Array.isArray(res?.history)
+        ? res.history
+        : Array.isArray(res?.data)
         ? res.data
+        : Array.isArray(res)
+        ? res
         : [];
       setItems(list);
     } catch (e: any) {
@@ -42,14 +69,29 @@ export default function LocationHistoryScreen() {
     loadHistory();
   }, [loadHistory]);
 
-  const handleClear = async () => {
-    try {
-      await axiosClient.delete('/location/history');
-      setItems([]);
-      showSuccess('Location history cleared on server');
-    } catch (e: any) {
-      showError(e?.response?.data?.message || 'Failed to clear history');
-    }
+  const filteredItems = useMemo(() => filterHistoryByTimeframe(items, timeframe), [items, timeframe]);
+
+  const confirmClear = () => {
+    Alert.alert(
+      'Clear Location History',
+      'Permanently delete all recorded location history from the server?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear All',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await locationApi.clearHistory();
+              setItems([]);
+              showSuccess('Location history cleared on server');
+            } catch (e: any) {
+              showError(e?.response?.data?.message || 'Failed to clear history');
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -57,14 +99,31 @@ export default function LocationHistoryScreen() {
       <View style={s.header}>
         <View>
           <Text style={s.h1}>Location History</Text>
-          <Text style={s.sub}>Your server-recorded check-ins ({items.length})</Text>
+          <Text style={s.sub}>
+            Showing {filteredItems.length} of {items.length} check-ins
+          </Text>
         </View>
         {items.length > 0 && (
-          <TouchableOpacity style={s.clearBtn} onPress={handleClear}>
+          <TouchableOpacity style={s.clearBtn} onPress={confirmClear}>
             <MaterialIcons name="delete-outline" size={16} color={ASTRA_MAP.danger} />
             <Text style={s.clearText}>Clear</Text>
           </TouchableOpacity>
         )}
+      </View>
+
+      <View style={s.chipsRow}>
+        {TIMEFRAMES.map((tf) => {
+          const active = timeframe === tf.key;
+          return (
+            <TouchableOpacity
+              key={tf.key}
+              style={[s.chip, active && s.chipActive]}
+              onPress={() => setTimeframe(tf.key)}
+            >
+              <Text style={[s.chipText, active && s.chipTextActive]}>{tf.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {loading ? (
@@ -80,14 +139,16 @@ export default function LocationHistoryScreen() {
         </View>
       ) : (
         <FlatList
-          data={items}
+          data={filteredItems}
           keyExtractor={(item, i) => String(item._id || item.id || i)}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadHistory(true)} tintColor={ASTRA_MAP.event} />}
           contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 40 }}
           ListEmptyComponent={
             <View style={s.center}>
               <MaterialIcons name="history" size={38} color={ASTRA_MAP.textMuted} />
-              <Text style={s.muted}>No location history recorded yet.</Text>
+              <Text style={s.muted}>
+                {items.length > 0 ? 'No history entries in this timeframe.' : 'No location history recorded yet.'}
+              </Text>
             </View>
           }
           renderItem={({ item }) => {
@@ -133,6 +194,11 @@ const s = StyleSheet.create({
   sub: { color: ASTRA_MAP.textMuted, fontSize: 12, marginTop: 2 },
   clearBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: ASTRA_MAP.radiusCard, backgroundColor: ASTRA_MAP.dangerBg, borderWidth: 1, borderColor: ASTRA_MAP.danger },
   clearText: { color: ASTRA_MAP.danger, fontSize: 12, fontWeight: '700' },
+  chipsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 6 },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: ASTRA_MAP.radiusPill, backgroundColor: ASTRA_MAP.surfaceSolid, borderWidth: 1, borderColor: ASTRA_MAP.border },
+  chipActive: { backgroundColor: ASTRA_MAP.eventBg, borderColor: ASTRA_MAP.event },
+  chipText: { color: ASTRA_MAP.textSecondary, fontSize: 12, fontWeight: '600' },
+  chipTextActive: { color: ASTRA_MAP.eventText },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 },
   muted: { color: ASTRA_MAP.textMuted, fontSize: 13 },
   errorText: { color: ASTRA_MAP.danger, fontSize: 13, textAlign: 'center' },
