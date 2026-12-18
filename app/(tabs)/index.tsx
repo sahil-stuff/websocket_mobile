@@ -334,7 +334,8 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         ) : null}
-        ListHeaderComponent={() => (
+        ListHeaderComponent={(
+
           <View style={{ gap: 12 }}>
             {/* Search Bar */}
         <TouchableOpacity

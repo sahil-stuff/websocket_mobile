@@ -104,9 +104,6 @@ export default function ChatListScreen() {
       }).catch(() => {});
     }
 
-    const socket = socketClient.getSocket();
-    if (!socket) return;
-
     const onNewMessage = (data: any) => {
       const msg = data.message ?? data;
       const chatId = data.chatId ?? msg.chat;
@@ -115,8 +112,14 @@ export default function ChatListScreen() {
         dispatch(fetchConversations()); // refresh last message preview
       }
     };
-    socket.on('chat:message', onNewMessage);
-    return () => { socket.off('chat:message', onNewMessage); };
+
+    return socketClient.onSocketChange((socket) => {
+      if (!socket) return;
+      socket.on('chat:message', onNewMessage);
+      return () => {
+        socket.off('chat:message', onNewMessage);
+      };
+    });
   }, [dispatch]);
 
   const handleCreateGroup = async () => {

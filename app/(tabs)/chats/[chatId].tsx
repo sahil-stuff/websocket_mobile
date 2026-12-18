@@ -299,45 +299,47 @@ export default function DirectChatWindowScreen() {
     // Fetch messages for the verified conversation
     dispatch(fetchMessages(chatId as string));
 
-    const socket = socketClient.getSocket();
-    if (!socket) return;
+    const unsubSocket = socketClient.onSocketChange((socket) => {
+      if (!socket) return;
 
-    const joinRoom = () => {
-      socket.emit('chat:join', chatId);
-    };
+      const joinRoom = () => {
+        socket.emit('chat:join', chatId);
+      };
 
-    if (socket.connected) {
-      joinRoom();
-    } else {
-      socket.once('connect', joinRoom);
-    }
+      if (socket.connected) {
+        joinRoom();
+      }
+      socket.on('connect', joinRoom);
 
-    const onNewMessage = (data: any) => {
-      const msg = data.message ?? data;
-      const msgChatId = data.chatId ?? msg.chat;
-      if (msgChatId === chatId || !msgChatId) {
-        // Global socketEventBus handles SQLite persistence and store dispatch.
-        // Direct chat window sends read receipt for incoming counterpart messages.
-        if (msg._id && msg.sender?._id !== myUserId) {
-          socket.emit('message:read', { messageId: msg._id, chatId });
+      const onNewMessage = (data: any) => {
+        const msg = data.message ?? data;
+        const msgChatId = data.chatId ?? msg.chat;
+        if (msgChatId === chatId || !msgChatId) {
+          if (msg._id && msg.sender?._id !== myUserId) {
+            socket.emit('message:read', { messageId: msg._id, chatId });
+          }
         }
-      }
-    };
+      };
 
-    const onTyping = (data: { chatId: string; isTyping: boolean; userId: string; userName?: string }) => {
-      if (data.chatId === chatId && data.userId !== myUserId) {
-        dispatch(userTyping({ chatId: chatId as string, isTyping: data.isTyping, userName: data.userName }));
-      }
-    };
+      const onTyping = (data: { chatId: string; isTyping: boolean; userId: string; userName?: string }) => {
+        if (data.chatId === chatId && data.userId !== myUserId) {
+          dispatch(userTyping({ chatId: chatId as string, isTyping: data.isTyping, userName: data.userName }));
+        }
+      };
 
-    socket.on('chat:message', onNewMessage);
-    socket.on('chat:typing', onTyping);
+      socket.on('chat:message', onNewMessage);
+      socket.on('chat:typing', onTyping);
+
+      return () => {
+        socket.off('connect', joinRoom);
+        socket.emit('chat:leave', chatId);
+        socket.off('chat:message', onNewMessage);
+        socket.off('chat:typing', onTyping);
+      };
+    });
 
     return () => {
-      socket.off('connect', joinRoom);
-      socket.emit('chat:leave', chatId);
-      socket.off('chat:message', onNewMessage);
-      socket.off('chat:typing', onTyping);
+      unsubSocket();
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
   }, [chatId, isVerified, currentUser?._id, currentUser?.id, dispatch]);
