@@ -642,6 +642,9 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
               marker.setLatLng([lat, lng]);
               if (t >= 1) {
                 delete markerAnimations[id];
+                if (typeof clusterGroup.refreshClusters === 'function') {
+                  clusterGroup.refreshClusters(marker);
+                }
               } else {
                 hasActive = true;
               }
@@ -693,6 +696,9 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
                 if (document.hidden || !Number.isFinite(dist) || dist > ${MOBILE_BASEMAP_CONFIG.teleportSnapMeters}) {
                   delete markerAnimations[m.id];
                   currentMarkers[m.id].setLatLng([m.latitude, m.longitude]);
+                  if (typeof clusterGroup.refreshClusters === 'function') {
+                    clusterGroup.refreshClusters(currentMarkers[m.id]);
+                  }
                 } else if (dist > 0.05) {
                   markerAnimations[m.id] = {
                     fromLat: cur.lat,

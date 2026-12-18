@@ -466,3 +466,16 @@ npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
 **Remaining Manual/External Gates:**
 - `BLK-02`: 2-phone physical outdoor QA (`ngrok http 4001` + `npx expo start --dev-client --tunnel -c`).
 - `BLK-01`: MongoDB Atlas credential rotation + live/staging `P1.09` migration + `master` merge + production deploy.
+
+---
+
+## BLK-02 Outdoor QA Execution Checklist
+
+| # | Outdoor QA Check | Expected Result | Status | Notes |
+|---|---|---|---|---|
+| 1 | **Login over ngrok** (`https://<id>.ngrok-free.app`) | `ngrok-skip-browser-warning` bypasses interstitial; login + Socket.io connect succeed | `[ ] Pass / [ ] Fail` | |
+| 2 | **`unpkg.com` `leaflet.markercluster@1.5.3` load** | Clustering badges render at street zoom and radial spiderfy expands on tap | `[ ] Pass / [ ] Fail` | |
+| 3 | **350ms peer movement glide + cluster split** | Peer pins glide smoothly (`<=30m`) and `clusterGroup.refreshClusters()` splits clusters when walking apart | `[ ] Pass / [ ] Fail` | |
+| 4 | **Ghost Mode fail-closed removal** | Toggling Ghost Mode on Phone A immediately removes Phone A from Phone B's map and `DiscoverySheet` | `[ ] Pass / [ ] Fail` | |
+| 5 | **`DiscoverySheet` & `QuickDetailDrawer` taps** | Nearby pill expands list, tapping entity centers map & opens `QuickDetailDrawer` (Route/IRC/Save work) | `[ ] Pass / [ ] Fail` | |
+| 6 | **2-phone cellular WebRTC call + Wi-Fi↔4G handoff** | Voice/video call connects via Google STUN + OpenRelay TURN and recovers across network handoff | `[ ] Pass / [ ] Fail` | |
