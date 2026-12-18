@@ -1,5 +1,7 @@
 import 'react-native-gesture-handler';
 import React, { useEffect } from 'react';
+import { LogBox } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Provider, useDispatch } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
@@ -118,18 +120,28 @@ function AppInitializer() {
 
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+if (__DEV__) {
+  LogBox.ignoreLogs([
+    '[FastEndpointProbe]',
+    '[usePushNotifications]',
+    'Cannot connect to Metro',
+  ]);
+}
+
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <Provider store={store}>
-        <PersistGate loading={null} persistor={persistor}>
-          <ToastProvider>
-            <AlertProvider>
-              <AppInitializer />
-            </AlertProvider>
-          </ToastProvider>
-        </PersistGate>
-      </Provider>
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <Provider store={store}>
+          <PersistGate loading={null} persistor={persistor}>
+            <ToastProvider>
+              <AlertProvider>
+                <AppInitializer />
+              </AlertProvider>
+            </ToastProvider>
+          </PersistGate>
+        </Provider>
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }

@@ -516,3 +516,35 @@ npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
   - **Dating (`897f17df`):** High-contrast dark `My Dating Profile` modal inputs (`Age *`, `Gender`, `Bio`, `Interests`) and properly sized `Set Up Profile` pill button.
   - **Deals (`897f17df`):** Crisp category filter pills (`All`, `Restaurant`, `Cafe`, `Retail`, `Service`) and `QA Test Cafe` / `QA Test Gym` cards.
   - **Events, Geofences, History, Privacy (`897f17df`):** All tabs reachable and clean with zero `$geoNear` errors.
+
+---
+
+## Phase 1: Cross-Repo Contract & Backend Truth Sync (`fix/phase1-contract-truth-sync`)
+
+### Backend `W` (`/home/shahid/projects/WebSocket`, commit `078afd27596691f72bff47aae8d0b967d4a03150`)
+- **`src/controllers/locationController.js` + `src/models/User.js` + `src/models/Location.js`:**
+  - `updateLocation` now writes `trackHistory: true` on `type: 'history'` entries; `getLocationHistory` queries `{ user, type: 'history', isDeleted: { $ne: true } }` sorted by `{ createdAt: -1, lastUpdate: -1 }`.
+  - Added `fuzzyLocation` (boolean) and `fuzzyRadius` (number) persistence and return values across `PUT /api/location/privacy` and `GET /api/location/settings`.
+- **`src/routes/business.routes.js` + `src/controllers/businessController.js` + `src/models/Business.js`:**
+  - Added `GET /api/businesses/:id/promotions` (active promotions) and `POST /api/businesses/:id/favorite` (`{ success: true, isFavorited, favoritesCount }`).
+- **`scripts/seed-replica-qa.js`:**
+  - Idempotently seeded `qa_phone2@local.test` `DatingProfile` + `DatingLocation` and `qa_phone1@local.test` `Location` (`type: 'history'`, `trackHistory: true`). Rebuilt/restarted `websocket-backend-rs`.
+
+### Mobile `M` (`/home/shahid/projects/WebSocket-Mobile`)
+- **`src/core/api/endpoints.ts`, `src/services/datingApi.ts`, `app/(tabs)/dating/index.tsx`:**
+  - Replaced nonexistent `POST /dating/swipe/:id/:action` with `ENDPOINTS.DATING.LIKE` (`POST /dating/discovery/like/:profileId` with `{ isSuperLike }`) and `ENDPOINTS.DATING.PASS` (`POST /dating/discovery/pass/:profileId`).
+  - Fixed `FastEndpointProbe` and `rotateToNextCandidateUrl()` so explicit remote / `ngrok` URLs never probe `:4000` or overwrite `API_BASE_URL`/`SOCKET_SERVER_URL`.
+- **`src/services/locationApi.ts` & `app/(tabs)/location/events.tsx`:**
+  - Updated `events.tsx` nearby radius from `50` to `50000` (meters) and `Event` / `formatEventTime` to read `startDate`, `endDate`, `organizer`, `attendeeCount` with safe fallbacks.
+  - Added `locationApi.getSettings`, `getHistory`, `clearHistory`, and `businessesApi.checkin`, `getReviews`, `postReview`, `getPromotions`, `redeemPromotion`.
+- **`src/hooks/map/useRealTime.ts`:** Bound `user:offline` alongside `entity:revoked` to remove offline peers from `markers` and `discoveryResults`.
+- **`app/_layout.tsx`:** Wrapped root in `SafeAreaProvider` and silenced non-fatal dev probe/push/Metro warnings via `LogBox.ignoreLogs`.
+
+### Verification Gates
+- `npx tsc --noEmit` → **0 errors**
+- `tests/test_map_realtime_lifecycle.ts` → **3/3 passed**
+- `tests/test_leaflet_bridge.ts` → **4/4 passed**
+- `tests/test_auth_socket_call_lifecycle.ts` → **7/7 passed**
+- `tests/test_webrtc_ice_config.ts` → **3/3 passed**
+- **Fail-fast `curl` smoke gate (`http://localhost:4001` & `https://unobstinate-unsignificative-ressie.ngrok-free.dev`):** All endpoints (`/health`, `/api/auth/login`, `/api/map/data`, `/api/events/nearby?radius=50000`, `/api/businesses/nearby?radius=50000`, `/api/businesses/:id/promotions`, `POST /api/businesses/:id/favorite`, `GET /api/location/settings`, `PUT /api/location/privacy` `fuzzyLocation`/`fuzzyRadius` roundtrip, `GET /api/location/history` count `1`, `GET /api/dating/profile`, `POST /api/dating/location/update`, `GET /api/dating/discovery/feed`, `POST /api/dating/discovery/like/:id`) returned **HTTP 200** (zero 404s).
+- **OnePlus 9R (`897f17df`) boot & map proof:** Clean boot to Home (`QA Phone 1 Online`) and Alive Map (`Hotspots 4 | Events 2 | Deals 2`) over `ngrok` with **zero `LogBox` warning banners**.

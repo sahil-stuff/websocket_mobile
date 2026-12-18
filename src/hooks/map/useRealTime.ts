@@ -143,6 +143,7 @@ export function useRealTime(setMarkers: any, setLoading: any) {
       bindOn(targetSocket, 'discovery:results', handleDiscoveryResults);
       bindOn(targetSocket, 'marker:created', handleMarkerCreated);
       bindOn(targetSocket, 'entity:revoked', handleEntityRevoked);
+      bindOn(targetSocket, 'user:offline', handleEntityRevoked);
       bindOn(targetSocket, 'events:nearby', handleNearbyEvent);
       bindOn(targetSocket, 'voice-channel:created', handleVoiceRoomCreated);
       bindOn(targetSocket, 'friend:nearby', handleFriendNearby);

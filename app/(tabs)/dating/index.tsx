@@ -50,9 +50,9 @@ export default function DatingDiscoverScreen() {
     
     try {
       if (action === 'like') {
-        await axiosClient.post(`${ENDPOINTS.DATING.SWIPE}/like/${targetId}`, { isSuperLike });
+        await axiosClient.post(ENDPOINTS.DATING.LIKE(targetId), { isSuperLike });
       } else {
-        await axiosClient.post(`${ENDPOINTS.DATING.SWIPE}/pass/${targetId}`);
+        await axiosClient.post(ENDPOINTS.DATING.PASS(targetId));
       }
     } catch (error) {
       console.error('Failed to swipe', error);

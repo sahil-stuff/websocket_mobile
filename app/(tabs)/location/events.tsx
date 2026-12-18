@@ -13,7 +13,7 @@ import { ASTRA_MAP } from '../../../src/theme/astraMapTokens';
 const CATEGORIES = ['all', 'music', 'tech', 'social', 'sports', 'food'] as const;
 
 function formatEventTime(item: any): string {
-  const raw = item?.startTime || item?.startsAt || item?.date;
+  const raw = item?.startDate || item?.startTime || item?.startsAt || item?.date;
   if (!raw) return 'Time TBA';
   const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return String(raw);
@@ -68,7 +68,7 @@ export default function LocationEventsScreen() {
         }
       } catch {}
 
-      const params: any = { lat, lng, radius: 50 };
+      const params: any = { lat, lng, radius: 50000 };
       if (category !== 'all') params.category = category;
       const res = await eventsApi.getNearby(params);
       const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : Array.isArray(res?.events) ? res.events : [];
