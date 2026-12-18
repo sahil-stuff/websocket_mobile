@@ -52,3 +52,4 @@ The proposed `location-service-astra-ui` package delivers a **clean, dark-first 
    - `app/(tabs)/location/privacy.tsx`: Restore `GET /location/settings` hydration on mount and `showDistance` / `trackHistory` / `discoveryEnabled` / `discoveryRadius` toggles.
    - `app/(tabs)/location/history.tsx`: Fix response parsing to `res.data?.history ?? res.data?.data ?? res.data`.
    - `app/(tabs)/location/business.tsx`: Restore map/address picker in create modal.
+

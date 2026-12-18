@@ -38,7 +38,7 @@ export function GhostModeBanner({ compact = false, onGhostModeChange }: GhostMod
     setGhostMode(value);
     setPending(true);
     try {
-      await locationApi.updatePrivacy({ ghostMode: value, fuzzyLocation: value, fuzzyRadius: 1000 });
+      await locationApi.updatePrivacy({ ghostMode: value });
       const raw = await AsyncStorage.getItem(PRIVACY_STORAGE_KEY);
       const existing = raw ? JSON.parse(raw) : {};
       await AsyncStorage.setItem(PRIVACY_STORAGE_KEY, JSON.stringify({ ...existing, ghostMode: value }));

@@ -116,7 +116,10 @@ export const FloatingMapHeader: React.FC<FloatingMapHeaderProps> = ({
                   <TouchableOpacity
                     key={`recent-${idx}`}
                     style={s.suggestionRow}
-                    onPress={() => onSelectSuggestion(item)}
+                    onPress={() => {
+                      onSearchTextChange(item);
+                      onSelectSuggestion(item);
+                    }}
                   >
                     <MaterialIcons name="history" size={17} color={ASTRA_MAP.textMuted} />
                     <Text style={s.suggestionTitle} numberOfLines={1}>

@@ -105,3 +105,4 @@
 | **P1** | Fix Profile avatar `zIndex`/overflow clipping on `Profile` screen. | `app/(tabs)/profile/` |
 | **P1** | Seed friend relationship between `qa_phone1` and `qa_phone2` in `seed-replica-qa.js` so live 1:1 chat + WebRTC call can be placed in 1 tap. | Backend `W`: `scripts/seed-replica-qa.js` |
 | **P2** | Make `QuickDetailDrawer` action buttons fit/wrap cleanly without clipping `ROUTE TO`; fix Events card `TBD`/`Point` formatting; change `"No direct found"` to `"No conversations yet"`. | `QuickDetailDrawer.tsx`, `events.tsx`, `chats` |
+

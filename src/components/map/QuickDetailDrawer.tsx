@@ -16,6 +16,42 @@ export interface QuickDetailDrawerProps {
   isSaved?: boolean;
 }
 
+export interface DatingPinPrivacyView {
+  isDating: boolean;
+  coordsText: string | null;
+  canNavigate: boolean;
+  approximateDistance: string | null;
+}
+
+export function getDatingPinPrivacy(entity: any): DatingPinPrivacyView {
+  const isDating = String(entity?.type || '').toLowerCase().includes('dating');
+  if (isDating) {
+    const distMeters = entity?.distance ?? entity?.raw?.distance;
+    const approx =
+      entity?.distanceText ||
+      entity?.raw?.distanceText ||
+      (typeof distMeters === 'number' && Number.isFinite(distMeters)
+        ? `${Math.max(1, Math.round(distMeters / 1000))} km away (approx)`
+        : 'Nearby (approximate area)');
+    return {
+      isDating: true,
+      coordsText: null,
+      canNavigate: false,
+      approximateDistance: approx,
+    };
+  }
+  const coordsText =
+    typeof entity?.latitude === 'number' && typeof entity?.longitude === 'number'
+      ? `${entity.latitude.toFixed(4)}, ${entity.longitude.toFixed(4)}`
+      : null;
+  return {
+    isDating: false,
+    coordsText,
+    canNavigate: true,
+    approximateDistance: null,
+  };
+}
+
 export const QuickDetailDrawer: React.FC<QuickDetailDrawerProps> = ({
   entity,
   onClose,
@@ -33,18 +69,23 @@ export const QuickDetailDrawer: React.FC<QuickDetailDrawerProps> = ({
   const accent = getAstraAccentForType(entity.type);
   const title = entity.title || entity.name || 'Selected Location';
   const subtitle = entity.subtitle || entity.raw?.address?.formatted || entity.raw?.category || accent.label;
-  const coordsText =
-    typeof entity.latitude === 'number' && typeof entity.longitude === 'number'
-      ? `${entity.latitude.toFixed(4)}, ${entity.longitude.toFixed(4)}`
-      : null;
+  const privacyView = getDatingPinPrivacy(entity);
 
   const defaultPrimaryLabel =
     primaryActionLabel ||
     (String(entity.type || '').toLowerCase().includes('event')
       ? 'RSVP'
-      : String(entity.type || '').toLowerCase().includes('dating')
+      : privacyView.isDating
       ? 'View Profile'
       : 'Navigate');
+
+  const handlePrimaryPress = () => {
+    if (onPrimaryAction) return onPrimaryAction(entity);
+    if (privacyView.isDating) {
+      return onOpenDetails ? onOpenDetails(entity) : onClose();
+    }
+    return onNavigateTo(entity);
+  };
 
   return (
     <View style={s.drawer} accessibilityRole="summary">
@@ -54,7 +95,7 @@ export const QuickDetailDrawer: React.FC<QuickDetailDrawerProps> = ({
           <MaterialIcons name={accent.icon as any} size={14} color={accent.color} />
           <Text style={[s.badgeText, { color: accent.color }]}>{accent.label}</Text>
         </View>
-        {entity.isApproximate && (
+        {(entity.isApproximate || privacyView.isDating) && (
           <View style={s.approxPill}>
             <Text style={s.approxText}>Approximate area</Text>
           </View>
@@ -70,10 +111,10 @@ export const QuickDetailDrawer: React.FC<QuickDetailDrawerProps> = ({
       <Text style={s.subtitle} numberOfLines={2}>
         {subtitle}
       </Text>
-      {coordsText && (
+      {(privacyView.coordsText || privacyView.approximateDistance) && (
         <View style={s.metaRow}>
           <MaterialIcons name="place" size={14} color={ASTRA_MAP.textMuted} />
-          <Text style={s.metaText}>{coordsText}</Text>
+          <Text style={s.metaText}>{privacyView.coordsText || privacyView.approximateDistance}</Text>
         </View>
       )}
 
@@ -81,7 +122,7 @@ export const QuickDetailDrawer: React.FC<QuickDetailDrawerProps> = ({
       <View style={s.primaryActions}>
         <TouchableOpacity
           style={[s.primaryBtn, { backgroundColor: accent.color }]}
-          onPress={() => (onPrimaryAction ? onPrimaryAction(entity) : onNavigateTo(entity))}
+          onPress={handlePrimaryPress}
         >
           <MaterialIcons
             name={defaultPrimaryLabel === 'Navigate' ? 'directions' : 'check-circle'}
@@ -91,7 +132,7 @@ export const QuickDetailDrawer: React.FC<QuickDetailDrawerProps> = ({
           <Text style={s.primaryBtnText}>{defaultPrimaryLabel}</Text>
         </TouchableOpacity>
 
-        {defaultPrimaryLabel !== 'Navigate' && (
+        {privacyView.canNavigate && defaultPrimaryLabel !== 'Navigate' && (
           <TouchableOpacity style={s.secondaryBtn} onPress={() => onNavigateTo(entity)}>
             <MaterialIcons name="directions" size={17} color={ASTRA_MAP.textPrimary} />
             <Text style={s.secondaryBtnText}>Navigate</Text>

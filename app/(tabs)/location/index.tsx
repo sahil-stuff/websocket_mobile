@@ -34,7 +34,17 @@ export default function LocationHubScreen() {
   const params = useLocalSearchParams<{ navLat?: string; navLng?: string; navName?: string }>();
   const { isDark, colors } = useTheme();
   const { showSuccess, showError, showInfo } = useToast();
-  const { region, setRegion, currentLocation, heading, speed, handleCenterLocation, centerTrigger } = useMapState();
+  const {
+    region,
+    setRegion,
+    currentLocation,
+    heading,
+    speed,
+    handleCenterLocation,
+    centerTrigger,
+    refreshPrivacy,
+    setGhostModeImmediate,
+  } = useMapState();
   const { getMarkerColor } = useMapLayers();
   const [enabledCategories, setEnabledCategories] = useState<Set<AstraCategoryKey>>(
     () => new Set<AstraCategoryKey>(['hotspots', 'events', 'deals', 'users'])
@@ -59,12 +69,13 @@ export default function LocationHubScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchMapData(true);
+      refreshPrivacy();
       AsyncStorage.getItem(PRIVACY_STORAGE_KEY)
         .then((raw) => {
           if (raw) setGhostMode(Boolean(JSON.parse(raw).ghostMode));
         })
         .catch(() => {});
-    }, [fetchMapData])
+    }, [fetchMapData, refreshPrivacy])
   );
 
   useEffect(() => {
@@ -113,15 +124,17 @@ export default function LocationHubScreen() {
   const handleToggleGhostMode = async () => {
     const next = !ghostMode;
     setGhostMode(next);
+    setGhostModeImmediate(next);
     setGhostPending(true);
     try {
-      await locationApi.updatePrivacy({ ghostMode: next, fuzzyLocation: next, fuzzyRadius: 1000 });
+      await locationApi.updatePrivacy({ ghostMode: next });
       const raw = await AsyncStorage.getItem(PRIVACY_STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : {};
       await AsyncStorage.setItem(PRIVACY_STORAGE_KEY, JSON.stringify({ ...parsed, ghostMode: next }));
       showInfo(next ? 'Ghost Mode enabled — you are hidden from the map.' : 'Ghost Mode off — live visibility resumed.');
     } catch {
       setGhostMode(!next);
+      setGhostModeImmediate(!next);
       showError('Could not update Ghost Mode. Check connection and retry.');
     } finally {
       setGhostPending(false);
@@ -249,6 +262,12 @@ export default function LocationHubScreen() {
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
   const lastSpokenStepRef = useRef<number>(-1);
   const offRouteCountRef = useRef<number>(0);
+  const voiceMutedRef = useRef<boolean>(isVoiceMuted);
+  const handledNavKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    voiceMutedRef.current = isVoiceMuted;
+  }, [isVoiceMuted]);
 
   const calculateDistanceMeters = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
     const R = 6371000;
@@ -263,7 +282,7 @@ export default function LocationHubScreen() {
   };
 
   const speakInstruction = (text: string) => {
-    if (isVoiceMuted || !text) return;
+    if (voiceMutedRef.current || !text) return;
     speakText(text);
   };
 
@@ -283,6 +302,8 @@ export default function LocationHubScreen() {
 
   useEffect(() => {
     if (params.navLat && params.navLng) {
+      const navKey = `${params.navLat},${params.navLng}`;
+      if (handledNavKeyRef.current === navKey) return;
       const lat = parseFloat(params.navLat);
       const lng = parseFloat(params.navLng);
       if (!isNaN(lat) && !isNaN(lng)) {
@@ -290,11 +311,12 @@ export default function LocationHubScreen() {
         setRegion(r => ({ ...r, latitude: lat, longitude: lng }));
         setSelectedDestination(dest);
         if (currentLocation) {
+          handledNavKeyRef.current = navKey;
           handleNavigate(dest);
         }
       }
     }
-  }, [params.navLat, params.navLng, currentLocation]);
+  }, [params.navLat, params.navLng, params.navName, currentLocation]);
 
   // Voice TTS, Step Advancement & Auto Off-Route Recalculation Loop
   useEffect(() => {
@@ -371,15 +393,25 @@ export default function LocationHubScreen() {
 
   const selectSuggestion = async (place: any) => {
     Keyboard.dismiss();
+
+    if (typeof place === 'string') {
+      const q = place.trim();
+      setSearchQuery(q);
+      setShowSuggestions(false);
+      await handleSearch(q);
+      return;
+    }
+
     setShowSuggestions(false);
-    
-    const placeName = place.display_name || place.name || place;
-    setSearchQuery(typeof place === 'string' ? place : placeName);
-    
-    if (typeof place !== 'string') {
-      const lat = parseFloat(place.lat);
-      const lon = parseFloat(place.lon);
-      
+    const placeName = place.display_name || place.name || 'Selected Place';
+    setSearchQuery(placeName);
+
+    const rawLat = place.lat ?? place.latitude ?? place.location?.coordinates?.[1] ?? place.center?.[1];
+    const rawLon = place.lon ?? place.lng ?? place.longitude ?? place.location?.coordinates?.[0] ?? place.center?.[0];
+    const lat = typeof rawLat === 'number' ? rawLat : parseFloat(String(rawLat));
+    const lon = typeof rawLon === 'number' ? rawLon : parseFloat(String(rawLon));
+
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
       setRegion(r => ({ ...r, latitude: lat, longitude: lon }));
       setSelectedDestination({ latitude: lat, longitude: lon, name: placeName });
     }
@@ -465,12 +497,13 @@ export default function LocationHubScreen() {
     }
   };
 
-  const handleSearch = async () => {
+  const handleSearch = async (overrideQuery?: string) => {
     Keyboard.dismiss();
-    if (!searchQuery.trim()) return;
+    const queryText = (typeof overrideQuery === 'string' ? overrideQuery : searchQuery).trim();
+    if (!queryText) return;
     try {
       setLoading(true);
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}`, {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(queryText)}`, {
         headers: {
           'User-Agent': 'WebSocketMobileApp/1.0',
           'Accept-Language': 'en-US,en;q=0.9'
@@ -716,6 +749,7 @@ export default function LocationHubScreen() {
                 style={s.organicNavIconBtn}
                 onPress={() => {
                   const newMuted = !isVoiceMuted;
+                  voiceMutedRef.current = newMuted;
                   setIsVoiceMuted(newMuted);
                   if (newMuted) {
                     stopSpeech();
@@ -743,6 +777,8 @@ export default function LocationHubScreen() {
               <TouchableOpacity
                 style={s.organicStopBtn}
                 onPress={() => {
+                  stopSpeech();
+                  lastSpokenStepRef.current = -1;
                   setIsNavigating(false);
                   setShowRouteSheet(false);
                   setRouteCoords([]);
@@ -1198,7 +1234,7 @@ export default function LocationHubScreen() {
                   />
                 </TouchableOpacity>
               ))}
-              <TouchableOpacity onPress={() => { setShowRouteSheet(false); setRouteCoords([]); }} style={s.dismissBtn}>
+              <TouchableOpacity onPress={() => { stopSpeech(); lastSpokenStepRef.current = -1; setShowRouteSheet(false); setRouteCoords([]); }} style={s.dismissBtn}>
                 <MaterialIcons name="close" size={18} color="#94a3b8" />
               </TouchableOpacity>
             </View>
