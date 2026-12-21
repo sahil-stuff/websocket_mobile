@@ -35,3 +35,6 @@ logs/
 *.zip
 .ai-debug.pid
 
+
+# E2E screenshots/artifacts
+test-results/e2e/
