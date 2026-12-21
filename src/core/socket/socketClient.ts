@@ -14,22 +14,50 @@ class SocketClient {
   private messageQueue: QueuedMessage[] = [];
   private readonly QUEUE_TIMEOUT_MS = 5000;
   private reconnectTimer: NodeJS.Timeout | null = null;
-  private socketChangeListeners = new Set<(socket: Socket | null) => void>();
+  private socketChangeListeners = new Set<(socket: Socket | null) => void | (() => void)>();
+  private socketChangeCleanups = new Map<(socket: Socket | null) => void | (() => void), () => void>();
 
-  public onSocketChange(listener: (socket: Socket | null) => void): () => void {
+  private runCleanupForListener(listener: (socket: Socket | null) => void | (() => void)): void {
+    const cleanup = this.socketChangeCleanups.get(listener);
+    if (cleanup) {
+      this.socketChangeCleanups.delete(listener);
+      try {
+        cleanup();
+      } catch (err) {
+        console.warn('[SocketClient] onSocketChange cleanup error:', err);
+      }
+    }
+  }
+
+  private invokeSocketChangeListener(
+    listener: (socket: Socket | null) => void | (() => void),
+    socket: Socket | null
+  ): void {
+    this.runCleanupForListener(listener);
+    try {
+      const cleanup = listener(socket);
+      if (typeof cleanup === 'function') {
+        this.socketChangeCleanups.set(listener, cleanup);
+      }
+    } catch (err) {
+      console.warn('[SocketClient] onSocketChange listener error:', err);
+    }
+  }
+
+  public onSocketChange(listener: (socket: Socket | null) => void | (() => void)): () => void {
     this.socketChangeListeners.add(listener);
+    if (this.socket) {
+      this.invokeSocketChangeListener(listener, this.socket);
+    }
     return () => {
+      this.runCleanupForListener(listener);
       this.socketChangeListeners.delete(listener);
     };
   }
 
   private notifySocketChange(socket: Socket | null): void {
-    this.socketChangeListeners.forEach((listener) => {
-      try {
-        listener(socket);
-      } catch (err) {
-        console.warn('[SocketClient] onSocketChange listener error:', err);
-      }
+    Array.from(this.socketChangeListeners).forEach((listener) => {
+      this.invokeSocketChangeListener(listener, socket);
     });
   }
 

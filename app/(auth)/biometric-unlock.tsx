@@ -27,22 +27,26 @@ export default function BiometricUnlockScreen() {
         LocalAuth = null;
       }
 
-      if (LocalAuth && typeof LocalAuth.authenticateAsync === 'function') {
-        const hasHw = await LocalAuth.hasHardwareAsync();
-        const enrolled = hasHw ? await LocalAuth.isEnrolledAsync() : false;
-        if (!enrolled) {
-          showInfo('No biometrics enrolled on this device. Please sign in with your password.');
-          router.replace('/(auth)/login' as any);
-          return;
-        }
-        const bioRes = await LocalAuth.authenticateAsync({
-          promptMessage: 'Unlock WebSocket Mobile',
-          cancelLabel: 'Use Password',
-        });
-        if (!bioRes.success) {
-          showError('Biometric verification cancelled.');
-          return;
-        }
+      if (!LocalAuth || typeof LocalAuth.authenticateAsync !== 'function') {
+        showInfo('Biometric authentication is unavailable on this build. Please sign in with your password.');
+        router.replace('/(auth)/login' as any);
+        return;
+      }
+
+      const hasHw = await LocalAuth.hasHardwareAsync();
+      const enrolled = hasHw ? await LocalAuth.isEnrolledAsync() : false;
+      if (!enrolled) {
+        showInfo('No biometrics enrolled on this device. Please sign in with your password.');
+        router.replace('/(auth)/login' as any);
+        return;
+      }
+      const bioRes = await LocalAuth.authenticateAsync({
+        promptMessage: 'Unlock WebSocket Mobile',
+        cancelLabel: 'Use Password',
+      });
+      if (!bioRes.success) {
+        showError('Biometric verification cancelled.');
+        return;
       }
 
       // 2. Restore existing authenticated session from SecureStore (never call blank POST /auth/login)

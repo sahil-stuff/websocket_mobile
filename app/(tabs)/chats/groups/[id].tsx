@@ -263,7 +263,8 @@ export default function GroupChatScreen() {
     }
 
     if (action === 'forward') {
-      showInfo('Forwarding coming soon.');
+      await Clipboard.setStringAsync(msg.content || '');
+      showSuccess('Message copied to share');
       return;
     }
 

@@ -636,6 +636,32 @@ async function runTests() {
     await new Promise((r) => setTimeout(r, 10));
     assert.strictEqual(disconnectReceived, true, 'onSocketChange listener must be called with null on disconnect');
     unsubscribe2();
+
+    // Test 4: onSocketChange fires immediately for existing socket and runs cleanup on swap & unsubscribe
+    const eventsLog: string[] = [];
+    socketClient2.connect('test-token-existing');
+    await new Promise((r) => setTimeout(r, 20));
+    const unsubscribe3 = socketClient2.onSocketChange((s: any) => {
+      const tag = s ? `attach:${s.id}` : 'attach:null';
+      eventsLog.push(tag);
+      return () => {
+        eventsLog.push(s ? `detach:${s.id}` : 'detach:null');
+      };
+    });
+    assert.strictEqual(eventsLog.length, 1, 'onSocketChange must fire immediately for already-connected socket');
+    assert.ok(eventsLog[0].startsWith('attach:'), 'First event must be attach');
+
+    // Swap socket -> must detach old socket before attaching new socket
+    socketClient2.connect('test-token-swap');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(eventsLog.length >= 3, 'Swap must run prior cleanup and attach new socket');
+    assert.ok(eventsLog[1].startsWith('detach:'), 'Second event must be cleanup of previous socket');
+    assert.ok(eventsLog[2].startsWith('attach:'), 'Third event must attach new socket');
+
+    // Unsubscribe -> must run cleanup for active socket
+    unsubscribe3();
+    assert.ok(eventsLog[eventsLog.length - 1].startsWith('detach:'), 'Unsubscribe must invoke latest cleanup');
+    socketClient2.disconnect();
     
     // Restore
     (Module as any)._load = originalLoad;

@@ -154,7 +154,7 @@ export default function LocationHistoryScreen() {
           renderItem={({ item }) => {
             const lat = item.location?.coordinates?.[1] ?? item.latitude;
             const lng = item.location?.coordinates?.[0] ?? item.longitude;
-            const label = item.placeName || item.address || (typeof lat === 'number' ? `${lat.toFixed(4)}, ${lng.toFixed(4)}` : 'Recorded Point');
+            const label = item.placeName || item.address || (typeof lat === 'number' && typeof lng === 'number' ? `${lat.toFixed(4)}, ${lng.toFixed(4)}` : 'Recorded Point');
             const ts = item.timestamp || item.createdAt ? new Date(item.timestamp || item.createdAt).toLocaleString() : '';
             return (
               <View style={s.card}>

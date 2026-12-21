@@ -548,3 +548,26 @@ npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
 - `tests/test_webrtc_ice_config.ts` → **3/3 passed**
 - **Fail-fast `curl` smoke gate (`http://localhost:4001` & `https://unobstinate-unsignificative-ressie.ngrok-free.dev`):** All endpoints (`/health`, `/api/auth/login`, `/api/map/data`, `/api/events/nearby?radius=50000`, `/api/businesses/nearby?radius=50000`, `/api/businesses/:id/promotions`, `POST /api/businesses/:id/favorite`, `GET /api/location/settings`, `PUT /api/location/privacy` `fuzzyLocation`/`fuzzyRadius` roundtrip, `GET /api/location/history` count `1`, `GET /api/dating/profile`, `POST /api/dating/location/update`, `GET /api/dating/discovery/feed`, `POST /api/dating/discovery/like/:id`) returned **HTTP 200** (zero 404s).
 - **OnePlus 9R (`897f17df`) boot & map proof:** Clean boot to Home (`QA Phone 1 Online`) and Alive Map (`Hotspots 4 | Events 2 | Deals 2`) over `ngrok` with **zero `LogBox` warning banners**.
+
+---
+
+## P0: Audit Blocker Fixes, Final Polish & Live E2E (`fix/p0-live-e2e-and-final-polish`)
+
+### Track A — Core Socket Lifecycle & Biometric Fail-Closed
+- **`src/core/socket/socketClient.ts`:** Upgraded `onSocketChange(listener)` to immediately invoke `listener(this.socket)` when a socket already exists at subscription time, and to store and invoke any returned cleanup function before socket swap and on unsubscribe.
+- **`tests/test_auth_socket_call_lifecycle.ts`:** Added immediate-attach, socket-swap cleanup, and unsubscribe cleanup assertions inside `Test G`.
+- **`app/(auth)/biometric-unlock.tsx`:** Enforced fail-closed behavior when `expo-local-authentication` is unavailable on the build (`showInfo` + `router.replace('/(auth)/login')` without unlocking).
+
+### Track B — Phase 3 Audit Fixes & Last 2 Placeholder Actions
+- **`app/(tabs)/dating/discover.tsx` & `app/(tabs)/dating/matches.tsx`:** Resolved real `Chat._id` via `POST ENDPOINTS.CHAT.INDIVIDUAL` before routing to `/(tabs)/chats/${chatId}` (with double-tap guards and error toasts); kept `<MatchModal />` mounted even when `visibleProfiles.length === 0`.
+- **`app/(tabs)/location/history.tsx`:** Guarded both `typeof lat === 'number' && typeof lng === 'number'` before `.toFixed(4)`.
+- **`app/(tabs)/location/events.tsx`:** Replaced `coords` state in `loadEvents` deps with `coordsRef` to eliminate mount double-fetch / GPS jitter loops.
+- **`app/(tabs)/business/index.tsx` & `app/(tabs)/chats/groups/[id].tsx`:** Replaced `"Business features coming soon"` with navigation to `/(tabs)/location/business`, and `"Forwarding coming soon."` with `Clipboard.setStringAsync` + `"Message copied to share"`.
+
+### Verification Results
+- `git grep -n "NEMOTRON-REVIEW" -- src/ app/ scripts/` → **0 matches**
+- `npx tsc --noEmit` → **0 errors**
+- **Mobile `M` Unit Tests (7/7 suites passed):**
+  - `tests/test_auth_socket_call_lifecycle.ts` (7/7), `tests/test_webrtc_ice_config.ts` (3/3), `tests/test_map_realtime_lifecycle.ts` (3/3), `tests/test_leaflet_bridge.ts` (4/4), `scripts/test_location_core_privacy_nav.ts` (4/4), `scripts/test_phase3_subservices_dating.ts` (6/6), `scripts/test_phase4_core_app_webrtc.ts` (3/3).
+- **Backend `W` (`fix/phase5-backend-arch-and-e2e`, `cd8b825`) over `ngrok` (`https://unobstinate-unsignificative-ressie.ngrok-free.dev`):** `BASE_URL="$NGROK_URL" node scripts/e2e-full-app-audit.mjs` → **12/12 PASSED**.
+- **Emulator (`emulator-5554`) Live UI Proof over `ngrok`:** Verified clean boot to Home (`QA Phone 2 Online`, zero LogBox banners, FAB clear of `Communities`), Profile avatar visible, Alive Map (`Hotspots 4 | Events 2 | Deals 2`), Deals (`QA Test Cafe`), and Dating Radar. *(Physical OnePlus 9R `897f17df` was not attached via USB during this run.)*

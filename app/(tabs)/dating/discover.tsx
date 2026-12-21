@@ -10,6 +10,19 @@ import type { DatingProfile } from '../../../src/features/dating/datingSlice';
 import { theme } from '../../../src/theme/tokens';
 import MatchModal from '../../../src/components/dating/MatchModal';
 import { socketClient } from '../../../src/core/socket/socketClient';
+import { axiosClient } from '../../../src/core/api/axiosClient';
+import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { useToast } from '../../../src/context/ToastContext';
+
+function extractTargetUserId(profile: any): string | null {
+  if (!profile || typeof profile !== 'object') return null;
+  const raw =
+    profile.userId ||
+    (typeof profile.mainProfile === 'object' ? profile.mainProfile?._id || profile.mainProfile?.id : profile.mainProfile) ||
+    (typeof profile.user === 'object' ? profile.user?._id || profile.user?.id : profile.user) ||
+    null;
+  return raw ? String(raw) : null;
+}
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = SCREEN_WIDTH - 48;
@@ -121,11 +134,13 @@ function SwipeCard({ profile, isTop, onSwipe }: CardProps) {
 export default function DatingDiscoverScreen() {
   const dispatch = useDispatch();
   const router = useRouter();
+  const { showError } = useToast();
   const { discoveryFeed, isLoading, error } = useSelector((state: any) => state.dating);
 
   const hasFetchedRef = useRef(false);
   const [showMatchModal, setShowMatchModal] = useState(false);
   const [matchedProfile, setMatchedProfile] = useState<DatingProfile | null>(null);
+  const [openingChat, setOpeningChat] = useState(false);
 
   // Fetch once on initial mount (prevents infinite refetch loop when feed is empty)
   useEffect(() => {
@@ -163,16 +178,67 @@ export default function DatingDiscoverScreen() {
     dispatch(removeProfileFromFeed(profile._id) as unknown as UnknownAction);
   };
 
+  const visibleProfiles: DatingProfile[] = discoveryFeed.slice(0, 3);
+  const currentProfile = visibleProfiles[0];
+
+  const handleOpenMatchChat = async () => {
+    if (openingChat || !matchedProfile) return;
+    const targetUserId = extractTargetUserId(matchedProfile);
+    if (!targetUserId) {
+      showError('Could not open chat conversation');
+      return;
+    }
+
+    const profileAny = matchedProfile as any;
+    const primaryPhoto = profileAny?.photos?.find((p: any) => p.isPrimary) || profileAny?.photos?.[0];
+    const targetName = profileAny?.displayName || profileAny?.name || 'Match';
+    const targetAvatar = (typeof primaryPhoto === 'string' ? primaryPhoto : primaryPhoto?.url) || '';
+    const targetHandle = profileAny?.handle || (typeof profileAny?.user === 'object' ? profileAny.user?.handle : undefined);
+
+    setOpeningChat(true);
+    try {
+      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, {
+        userId: targetUserId,
+        ...(targetHandle ? { participantHandle: targetHandle } : {}),
+      });
+      const chatId =
+        res.data?.data?.chat?._id ||
+        res.data?.data?.chat?.id ||
+        res.data?.chatId ||
+        res.data?.data?._id ||
+        res.data?._id;
+
+      if (chatId && /^[0-9a-fA-F]{24}$/.test(String(chatId))) {
+        setShowMatchModal(false);
+        setMatchedProfile(null);
+        router.push({
+          pathname: `/(tabs)/chats/${chatId}`,
+          params: {
+            recipientId: targetUserId,
+            recipientName: targetName,
+            recipientAvatar: targetAvatar,
+            ...(targetHandle ? { handle: targetHandle } : {}),
+          },
+        } as any);
+      } else {
+        showError('Could not open chat conversation');
+      }
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Could not open chat conversation');
+    } finally {
+      setOpeningChat(false);
+    }
+  };
+
+  let content: React.ReactNode;
   if (isLoading && discoveryFeed.length === 0) {
-    return (
+    content = (
       <View style={styles.loadingContainer}>
         <Text style={styles.loadingText}>Finding matches...</Text>
       </View>
     );
-  }
-
-  if (error && discoveryFeed.length === 0) {
-    return (
+  } else if (error && discoveryFeed.length === 0) {
+    content = (
       <View style={styles.errorContainer}>
         <Text style={styles.errorText}>{error}</Text>
         <TouchableOpacity
@@ -183,12 +249,8 @@ export default function DatingDiscoverScreen() {
         </TouchableOpacity>
       </View>
     );
-  }
-
-  const visibleProfiles: DatingProfile[] = discoveryFeed.slice(0, 3);
-
-  if (visibleProfiles.length === 0) {
-    return (
+  } else if (visibleProfiles.length === 0) {
+    content = (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyTitle}>You're all caught up!</Text>
         <Text style={styles.emptySubtitle}>Check back later for new matches</Text>
@@ -200,60 +262,63 @@ export default function DatingDiscoverScreen() {
         </TouchableOpacity>
       </View>
     );
+  } else {
+    content = (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/dating/preferences' as any)}>
+            <Text style={styles.filterText}>Filters</Text>
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Discover</Text>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/dating/matches' as any)}>
+            <Text style={styles.matchesText}>Matches</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.cardStack}>
+          {[...visibleProfiles].reverse().map((profile, reversedIdx) => {
+            const isTop = reversedIdx === visibleProfiles.length - 1;
+            return (
+              <View
+                key={profile._id}
+                style={[
+                  styles.cardSlot,
+                  !isTop && { transform: [{ scale: 0.95 - (visibleProfiles.length - 1 - reversedIdx) * 0.03 }] },
+                ]}
+              >
+                <SwipeCard
+                  profile={profile}
+                  isTop={isTop}
+                  onSwipe={(action) => handleSwipe(profile, action)}
+                />
+              </View>
+            );
+          })}
+        </View>
+
+        <View style={styles.actionBar}>
+          <TouchableOpacity
+            onPress={() => handleSwipe(currentProfile, 'pass')}
+            style={styles.actionBtn}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.nopeBtnText}>NOPE</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => handleSwipe(currentProfile, 'like')}
+            style={[styles.actionBtn, styles.likeBtn]}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.likeBtnText}>LIKE</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
   }
 
-  const currentProfile = visibleProfiles[0];
-
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.push('/(tabs)/dating/preferences' as any)}>
-          <Text style={styles.filterText}>Filters</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Discover</Text>
-        <TouchableOpacity onPress={() => router.push('/(tabs)/dating/matches' as any)}>
-          <Text style={styles.matchesText}>Matches</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.cardStack}>
-        {[...visibleProfiles].reverse().map((profile, reversedIdx) => {
-          const isTop = reversedIdx === visibleProfiles.length - 1;
-          return (
-            <View
-              key={profile._id}
-              style={[
-                styles.cardSlot,
-                !isTop && { transform: [{ scale: 0.95 - (visibleProfiles.length - 1 - reversedIdx) * 0.03 }] },
-              ]}
-            >
-              <SwipeCard
-                profile={profile}
-                isTop={isTop}
-                onSwipe={(action) => handleSwipe(profile, action)}
-              />
-            </View>
-          );
-        })}
-      </View>
-
-      <View style={styles.actionBar}>
-        <TouchableOpacity
-          onPress={() => handleSwipe(currentProfile, 'pass')}
-          style={styles.actionBtn}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.nopeBtnText}>NOPE</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => handleSwipe(currentProfile, 'like')}
-          style={[styles.actionBtn, styles.likeBtn]}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.likeBtnText}>LIKE</Text>
-        </TouchableOpacity>
-      </View>
-
+    <View style={{ flex: 1 }}>
+      {content}
       {showMatchModal && matchedProfile && (
         <MatchModal
           profile={matchedProfile}
@@ -261,17 +326,7 @@ export default function DatingDiscoverScreen() {
             setShowMatchModal(false);
             setMatchedProfile(null);
           }}
-          onMessage={() => {
-            const pid = matchedProfile?._id;
-            setShowMatchModal(false);
-            setMatchedProfile(null);
-            if (pid) {
-              router.push({
-                pathname: '/(tabs)/chats/[chatId]',
-                params: { chatId: pid, name: matchedProfile?.displayName || 'Match' },
-              });
-            }
-          }}
+          onMessage={handleOpenMatchChat}
         />
       )}
     </View>

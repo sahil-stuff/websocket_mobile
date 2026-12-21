@@ -1,10 +1,23 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, FlatList, Image } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useRouter } from 'expo-router';
 import { fetchMatches } from '../../../src/features/dating/datingSlice';
 import type { UnknownAction } from 'redux';
 import { theme } from '../../../src/theme/tokens';
+import { axiosClient } from '../../../src/core/api/axiosClient';
+import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { useToast } from '../../../src/context/ToastContext';
+
+function extractTargetUserId(profile: any): string | null {
+  if (!profile || typeof profile !== 'object') return null;
+  const raw =
+    profile.userId ||
+    (typeof profile.mainProfile === 'object' ? profile.mainProfile?._id || profile.mainProfile?.id : profile.mainProfile) ||
+    (typeof profile.user === 'object' ? profile.user?._id || profile.user?.id : profile.user) ||
+    null;
+  return raw ? String(raw) : null;
+}
 
 interface Match {
   _id: string;
@@ -37,13 +50,60 @@ export function resolveOtherMatchProfile(match: Match | null | undefined, curren
 export default function DatingMatchesScreen() {
   const dispatch = useDispatch();
   const router = useRouter();
+  const { showError } = useToast();
   const { matches, isLoading } = useSelector((state: any) => state.dating);
   const currentUser = useSelector((state: any) => state.auth?.user);
   const currentUserId = currentUser?._id || currentUser?.id || null;
+  const [openingMatchId, setOpeningMatchId] = useState<string | null>(null);
 
   useEffect(() => {
     dispatch(fetchMatches() as unknown as UnknownAction);
   }, [dispatch]);
+
+  const handleOpenMatchChat = async (item: Match, otherProfile: any, photoUri?: string) => {
+    if (openingMatchId) return;
+    const targetUserId = extractTargetUserId(otherProfile);
+    if (!targetUserId) {
+      showError('Could not open chat conversation');
+      return;
+    }
+
+    const targetName = otherProfile?.displayName || otherProfile?.name || 'Match';
+    const targetAvatar = photoUri || '';
+    const targetHandle = otherProfile?.handle || (typeof otherProfile?.user === 'object' ? otherProfile.user?.handle : undefined);
+
+    setOpeningMatchId(item._id);
+    try {
+      const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, {
+        userId: targetUserId,
+        ...(targetHandle ? { participantHandle: targetHandle } : {}),
+      });
+      const chatId =
+        res.data?.data?.chat?._id ||
+        res.data?.data?.chat?.id ||
+        res.data?.chatId ||
+        res.data?.data?._id ||
+        res.data?._id;
+
+      if (chatId && /^[0-9a-fA-F]{24}$/.test(String(chatId))) {
+        router.push({
+          pathname: `/(tabs)/chats/${chatId}`,
+          params: {
+            recipientId: targetUserId,
+            recipientName: targetName,
+            recipientAvatar: targetAvatar,
+            ...(targetHandle ? { handle: targetHandle } : {}),
+          },
+        } as any);
+      } else {
+        showError('Could not open chat conversation');
+      }
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Could not open chat conversation');
+    } finally {
+      setOpeningMatchId(null);
+    }
+  };
 
   const renderMatch = ({ item }: { item: Match }) => {
     const otherProfile = resolveOtherMatchProfile(item, currentUserId);
@@ -52,12 +112,8 @@ export default function DatingMatchesScreen() {
 
     return (
       <TouchableOpacity
-        onPress={() =>
-          router.push({
-            pathname: '/(tabs)/chats/[chatId]',
-            params: { chatId: item._id, name: otherProfile?.displayName || 'Match' },
-          })
-        }
+        onPress={() => handleOpenMatchChat(item, otherProfile, photoUri)}
+        disabled={openingMatchId === item._id}
         style={styles.matchCard}
         activeOpacity={0.8}
       >

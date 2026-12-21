@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, FlatList, Modal, TextInput,
   ActivityIndicator, StyleSheet, RefreshControl, Switch, ScrollView,
@@ -55,7 +55,7 @@ export default function LocationEventsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [coords, setCoords] = useState<{ lat: number; lng: number }>({ lat: 28.6139, lng: 77.209 });
+  const coordsRef = useRef<{ lat: number; lng: number }>({ lat: 28.6139, lng: 77.209 });
 
   const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
   const [anonymousRsvp, setAnonymousRsvp] = useState(false);
@@ -72,15 +72,15 @@ export default function LocationEventsScreen() {
     setError(null);
 
     try {
-      let lat = coords.lat;
-      let lng = coords.lng;
+      let lat = coordsRef.current.lat;
+      let lng = coordsRef.current.lng;
       try {
         const perm = await Location.getForegroundPermissionsAsync();
         if (perm.status === 'granted') {
           const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
           lat = pos.coords.latitude;
           lng = pos.coords.longitude;
-          setCoords({ lat, lng });
+          coordsRef.current = { lat, lng };
         }
       } catch {}
 
@@ -95,7 +95,7 @@ export default function LocationEventsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [category, coords.lat, coords.lng]);
+  }, [category]);
 
   useEffect(() => {
     loadEvents();
@@ -130,7 +130,7 @@ export default function LocationEventsScreen() {
         startTime: startIso,
         location: {
           type: 'Point',
-          coordinates: [coords.lng, coords.lat],
+          coordinates: [coordsRef.current.lng, coordsRef.current.lat],
           address: venue.trim() || 'Current Location',
         },
       });
