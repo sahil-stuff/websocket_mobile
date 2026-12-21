@@ -268,7 +268,18 @@ Module._load = function patchedLoad(request: string, parent: any, isMain: boolea
     return {
       socketClient: {
         getSocket: () => activeMockSocket,
-        isConnected: () => true
+        isConnected: () => true,
+        onSocketChange: (listener: (socket: any) => void | (() => void)) => {
+          let cleanup: void | (() => void);
+          if (activeMockSocket) {
+            cleanup = listener(activeMockSocket);
+          }
+          return () => {
+            if (typeof cleanup === 'function') {
+              cleanup();
+            }
+          };
+        }
       }
     };
   }

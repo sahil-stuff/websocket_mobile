@@ -57,12 +57,22 @@ async function run() {
   // 3. P2.05 locationApi.ts & useMapData.ts & useRealTime.ts static contract check
   const useMapDataSrc = fs.readFileSync(path.resolve(__dirname, '../src/hooks/map/useMapData.ts'), 'utf8');
   assert.ok(useMapDataSrc.includes('getMapDataV2'), 'useMapData.ts must wire getMapDataV2');
-  assert.ok(useMapDataSrc.includes('rawData[key]?.entities'), 'useMapData.ts must extract v2 layers[key].entities');
-  assert.ok(useMapDataSrc.includes("layerParam === 'business'"), 'useMapData.ts must normalize singular business layerParam');
+  assert.ok(
+    useMapDataSrc.includes('rawData[key]?.entities') || useMapDataSrc.includes('bucket?.entities'),
+    'useMapData.ts must extract v2 layers[key].entities'
+  );
+  assert.ok(
+    useMapDataSrc.includes("layerParam === 'business'"),
+    'useMapData.ts must normalize singular business layerParam'
+  );
   const useRealTimeSrc = fs.readFileSync(path.resolve(__dirname, '../src/hooks/map/useRealTime.ts'), 'utf8');
   assert.ok(useRealTimeSrc.includes('entity:revoked'), 'useRealTime.ts must handle entity:revoked tombstone purge');
   const locationIndexSrc = fs.readFileSync(path.resolve(__dirname, '../app/(tabs)/location/index.tsx'), 'utf8');
-  assert.ok(locationIndexSrc.includes('accessibilityRole="summary"'), 'location/index.tsx must expose P4.06 Horizon summary accessibilityRole');
+  const discoverySheetSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/map/DiscoverySheet.tsx'), 'utf8');
+  assert.ok(
+    locationIndexSrc.includes('accessibilityRole="summary"') || discoverySheetSrc.includes('accessibilityRole="summary"'),
+    'location/index.tsx or DiscoverySheet.tsx must expose P4.06 Horizon summary accessibilityRole'
+  );
 
   // 4. WebView CSP, SRI integrity, and XSS bridge allowlist sanitization
   const { sanitizeMarkersForBridge } = require('../src/components/map/LeafletMapView');

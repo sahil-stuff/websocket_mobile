@@ -82,24 +82,24 @@ Module.prototype.require = function (request: string) {
   return originalRequire.apply(this, arguments as any);
 };
 
-import {
+const {
   setTestDbInstance,
   saveLocalMediaCacheRecord,
   getLocalMediaCacheRecord,
-  getEvictionCandidates as getDbEvictionCandidates,
+  getEvictionCandidates: getDbEvictionCandidates,
   markMediaAsNotCached,
   getOrphanCacheRecords,
   updateLastAccessedTimestamp,
   getCacheSummaryStats,
   saveLocalMessage,
   getLocalMessages,
-  LocalMediaCacheRecord
-} from '../src/core/storage/database';
-import {
+} = require('../src/core/storage/database');
+import type { LocalMediaCacheRecord } from '../src/core/storage/database';
+const {
   mediaCacheService,
   DEFAULT_MEDIA_CACHE_POLICY,
-  MediaCachePolicyConfig
-} from '../src/services/mediaCacheService';
+} = require('../src/services/mediaCacheService');
+import type { MediaCachePolicyConfig } from '../src/services/mediaCacheService';
 
 // --- In-Memory SQLite Mock Engine for Unit Verification ---
 class MockSQLiteDB {

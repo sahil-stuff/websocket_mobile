@@ -1,6 +1,6 @@
 # ASTRA Defect & Blocker Register
 
-**Updated:** 2026-12-16
+**Updated:** 2026-12-21 (P5 Sync)
 
 ---
 
@@ -35,8 +35,8 @@
 |---|---|---|---|
 | `OBS-01` | `W/src/tests/security/p0_01_rateLimiting.test.js` | 3/29 tests in section 3 & 8 failed intermittently due to slow live Ethereal SMTP network latency (>4.8s–22s) during OTP send tests. | Pre-existing test harness timing sensitivity; core rate-limit & fail-closed checks (26/29) pass. |
 | `OBS-02` | `W` & `W/client` Legacy Suites | 38 legacy `W` suites (e.g., `voice-channel-invitations`, `publicUserApi`, `ludoHandlers`) and 8 legacy `W/client` UI suites fail outside ASTRA scope. | Pre-existing legacy test drift; all 11 ASTRA Backend suites and 6 ASTRA client suites pass. |
-| `OBS-03` | `M/tests/test_phase7b4_*` & `test_phase7b5_*` | Direct `tsx` / `node` invocation fails on `react-native/index.js` Flow `typeof` or TS import resolution. | Harness limitation; TypeScript (`tsc --noEmit`) and 13/15 `tsx` suites pass. |
+| `OBS-03` | `M/tests/test_phase7b4_*` & `test_phase7b5_*` | **Resolved in P5:** Updated to `require()` after `Module.prototype.require` RN/Expo mocks. | `npx tsx tests/test_phase7b4_media_cache_policy.ts` (**43/43 PASS**) & `test_phase7b5_media_cache_eviction.ts` (**28/28 PASS**). |
 | `OBS-04` | `M` Dual-Emulator Calls (`P0-CALL`) | In two-emulator call QA, callee accepted/declined & tore down cleanly, while caller UI (`5554`) stayed on `"Ringing..."` until manual dismiss/End; glare rejection also observed on stale call state (`[CallHandlers] Glare detected`). | Observed in `5554`+`5556` QA (`PARTIAL PASS`); requires follow-up caller-side terminal state sync verification on physical devices. |
 | `OBS-05` | `M` Offline Outbox Flush (`P0-MSG`) | Offline message queued locally on `5554` during network loss; initial 13s post-reconnect window did not auto-flush `OutboxService`, flushing after reconnect/relaunch. | Observed in `5554`+`5556` QA (`PARTIAL PASS`). |
-| `OBS-06` | `M` Alive Map Overlay Spacing (`Workstream B`) | On `Pixel_6` (`emulator-5554`), `4 nearby` pill overlaps top edge of `Dating`/`Business` filter chips; `IRC CHAT` / `ROUTE TO` labels are tight; background `emu geo fix` without foreground map poll did not update `/api/location/nearby-users`. | Minor UI/QA notes captured in Workstream B & C screenshots. |
+| `OBS-06` | `M` Alive Map Overlay Spacing (`Workstream B`) | **Resolved in Slice 2 / P3:** `FloatingMapHeader` + `DiscoverySheet` + `ASTRA_MAP` dark UI eliminated pill/chip overlap and clipped drawers on `897f17df` and `emulator-5554`. | Verified via live `Pixel_6` & `897f17df` screenshots and Playwright E2E (**3/3 PASS**). |
 
