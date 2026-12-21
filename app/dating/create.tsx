@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet } from 
 import { useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { theme } from '../../src/theme/tokens';
+import { ASTRA_APP } from '../../src/theme/astraAppTokens';
 import { datingApi } from '../../src/services/datingApi';
 import { useToast } from '../../src/context/ToastContext';
 
@@ -118,7 +119,7 @@ export default function DatingProfileCreateScreen() {
               value={displayName}
               onChangeText={setDisplayName}
               placeholder="Your dating display name"
-              placeholderTextColor="#64748b"
+              placeholderTextColor={ASTRA_APP.textMuted}
               style={styles.glassInput}
             />
           </View>
@@ -130,7 +131,7 @@ export default function DatingProfileCreateScreen() {
               onChangeText={setAge}
               keyboardType="number-pad"
               placeholder="e.g. 25"
-              placeholderTextColor="#64748b"
+              placeholderTextColor={ASTRA_APP.textMuted}
               style={styles.glassInput}
             />
           </View>
@@ -160,7 +161,7 @@ export default function DatingProfileCreateScreen() {
               multiline
               numberOfLines={3}
               placeholder="Write a short bio..."
-              placeholderTextColor="#64748b"
+              placeholderTextColor={ASTRA_APP.textMuted}
               style={[styles.glassInput, styles.textArea]}
             />
           </View>
@@ -171,7 +172,7 @@ export default function DatingProfileCreateScreen() {
               value={interests}
               onChangeText={setInterests}
               placeholder="Music, Coffee, Travel"
-              placeholderTextColor="#64748b"
+              placeholderTextColor={ASTRA_APP.textMuted}
               style={styles.glassInput}
             />
           </View>
@@ -188,7 +189,7 @@ export default function DatingProfileCreateScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.bg.base },
+  container: { flex: 1, backgroundColor: ASTRA_APP.canvas },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -196,44 +197,44 @@ const styles = StyleSheet.create({
     paddingTop: 54,
     paddingHorizontal: 20,
     paddingBottom: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    backgroundColor: ASTRA_APP.surface,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    borderBottomColor: ASTRA_APP.border,
   },
-  backLink: { color: '#60a5fa', fontSize: 12, fontWeight: 'bold' },
-  headerTitle: { fontSize: 16, fontWeight: 'bold', color: '#ffffff', fontFamily: theme.typography.fontFamily.display },
+  backLink: { color: ASTRA_APP.brandText, fontSize: 13, fontWeight: 'bold' },
+  headerTitle: { fontSize: 16, fontWeight: 'bold', color: ASTRA_APP.textPrimary, fontFamily: theme.typography.fontFamily.display },
   scrollContent: { padding: 20, gap: 16 },
   wizardHeader: { alignItems: 'center' },
-  subtitle: { fontSize: 12, color: '#94a3b8', textAlign: 'center' },
+  subtitle: { fontSize: 12, color: ASTRA_APP.textMuted, textAlign: 'center' },
   glassCard: {
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    backgroundColor: ASTRA_APP.surfaceSolid,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 24,
+    borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusModal,
     padding: 20,
     gap: 14,
   },
-  cardTitle: { fontSize: 16, fontWeight: 'bold', color: '#ffffff', fontFamily: theme.typography.fontFamily.display },
-  cardSubtitle: { fontSize: 11, color: '#94a3b8' },
+  cardTitle: { fontSize: 16, fontWeight: 'bold', color: ASTRA_APP.textPrimary, fontFamily: theme.typography.fontFamily.display },
+  cardSubtitle: { fontSize: 12, color: ASTRA_APP.textMuted },
   importBtn: {
-    backgroundColor: 'rgba(13, 89, 242, 0.2)',
-    borderColor: 'rgba(13, 89, 242, 0.4)',
+    backgroundColor: ASTRA_APP.brandGlow,
+    borderColor: ASTRA_APP.brand,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: ASTRA_APP.radiusCard,
     paddingVertical: 10,
     alignItems: 'center',
   },
-  importBtnText: { color: '#60a5fa', fontSize: 12, fontWeight: 'bold' },
+  importBtnText: { color: ASTRA_APP.brandText, fontSize: 12, fontWeight: 'bold' },
   field: { gap: 6 },
-  label: { fontSize: 10, fontWeight: 'bold', color: '#cbd5e1', letterSpacing: 0.8 },
+  label: { fontSize: 11, fontWeight: 'bold', color: ASTRA_APP.textMuted, letterSpacing: 0.8 },
   glassInput: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: ASTRA_APP.surfaceRaised,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 14,
+    borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusCard,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: '#f8fafc',
+    color: ASTRA_APP.textPrimary,
     fontSize: 14,
   },
   textArea: { height: 72, textAlignVertical: 'top' },
@@ -242,20 +243,20 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: ASTRA_APP.radiusCard,
+    backgroundColor: ASTRA_APP.surfaceRaised,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: ASTRA_APP.border,
   },
-  genderPillActive: { backgroundColor: 'rgba(244, 63, 94, 0.2)', borderColor: '#f43f5e' },
-  genderText: { color: '#cbd5e1', fontSize: 13, fontWeight: '600' },
-  genderTextActive: { color: '#f43f5e', fontWeight: 'bold' },
+  genderPillActive: { backgroundColor: ASTRA_APP.violetBg, borderColor: ASTRA_APP.violet },
+  genderText: { color: ASTRA_APP.textSecondary, fontSize: 13, fontWeight: '600' },
+  genderTextActive: { color: ASTRA_APP.violetText, fontWeight: 'bold' },
   primaryBtn: {
-    backgroundColor: theme.colors.accent.dating,
-    borderRadius: 14,
+    backgroundColor: ASTRA_APP.brand,
+    borderRadius: ASTRA_APP.radiusCard,
     paddingVertical: 14,
     alignItems: 'center',
     marginTop: 8,
   },
-  primaryBtnText: { color: '#ffffff', fontSize: 14, fontWeight: 'bold' },
+  primaryBtnText: { color: ASTRA_APP.textOnBrand, fontSize: 14, fontWeight: 'bold' },
 });

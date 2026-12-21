@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, ScrollView, ActivityIndicator, Image } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { theme } from '../../src/theme/tokens';
+import { ASTRA_APP } from '../../src/theme/astraAppTokens';
 import { authApi } from '../../src/services/api';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useToast } from '../../src/context/ToastContext';
@@ -426,23 +427,23 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.bg.base },
+  container: { flex: 1, backgroundColor: ASTRA_APP.canvas },
   scrollContent: { paddingHorizontal: 24, paddingVertical: 40, gap: 16 },
   header: { gap: 4, marginBottom: 10 },
-  titleText: { fontSize: 24, fontWeight: 'bold', color: '#ffffff' },
-  subtitleText: { fontSize: 12, color: '#94a3b8' },
+  titleText: { fontSize: 24, fontWeight: 'bold', color: ASTRA_APP.textPrimary },
+  subtitleText: { fontSize: 13, color: ASTRA_APP.textMuted },
   glassCard: {
-    backgroundColor: 'rgba(15, 23, 42, 0.75)', borderRadius: 28,
-    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: ASTRA_APP.surfaceSolid, borderRadius: ASTRA_APP.radiusModal,
+    borderWidth: 1, borderColor: ASTRA_APP.border,
     padding: 20, gap: 16,
   },
   avatarPreviewContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: ASTRA_APP.surfaceRaised,
+    borderColor: ASTRA_APP.border,
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: ASTRA_APP.radiusCard,
     padding: 12,
     gap: 12
   },
@@ -564,39 +565,39 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#0f172a'
   },
-  sectionHeader: { marginTop: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.1)', paddingBottom: 6 },
-  sectionTitle: { fontSize: 14, fontWeight: 'bold', color: '#38bdf8' },
+  sectionHeader: { marginTop: 10, borderBottomWidth: 1, borderBottomColor: ASTRA_APP.border, paddingBottom: 6 },
+  sectionTitle: { fontSize: 14, fontWeight: 'bold', color: ASTRA_APP.cyanText },
   fieldContainer: { gap: 6, position: 'relative' },
-  label: { fontSize: 10, fontWeight: 'bold', color: '#cbd5e1', letterSpacing: 0.8 },
+  label: { fontSize: 10.5, fontWeight: 'bold', color: ASTRA_APP.textSecondary, letterSpacing: 0.8 },
   glassInput: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12, color: '#f8fafc', fontSize: 14,
+    backgroundColor: ASTRA_APP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusCard, paddingHorizontal: 16, paddingVertical: 12, color: ASTRA_APP.textPrimary, fontSize: 14,
   },
   dropdownBtn: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12,
+    backgroundColor: ASTRA_APP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusCard, paddingHorizontal: 16, paddingVertical: 12,
   },
-  dropdownBtnText: { color: '#f8fafc', fontSize: 14 },
+  dropdownBtnText: { color: ASTRA_APP.textPrimary, fontSize: 14 },
   dropdownList: {
     position: 'absolute', top: 65, left: 0, right: 0, zIndex: 9999,
-    backgroundColor: '#1e293b', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: ASTRA_APP.surfaceInteractive, borderRadius: ASTRA_APP.radiusCard, borderWidth: 1, borderColor: ASTRA_APP.borderStrong,
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 10, elevation: 5,
   },
-  dropdownItem: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' },
-  dropdownItemText: { color: '#f8fafc', fontSize: 14 },
+  dropdownItem: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: ASTRA_APP.borderSubtle },
+  dropdownItemText: { color: ASTRA_APP.textPrimary, fontSize: 14 },
   checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  checkbox: { width: 18, height: 18, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.2)', backgroundColor: 'rgba(255, 255, 255, 0.05)', alignItems: 'center', justifyContent: 'center' },
-  checkboxActive: { backgroundColor: theme.colors.accent.primary, borderColor: theme.colors.accent.primary },
-  checkmark: { color: '#ffffff', fontSize: 11, fontWeight: 'bold' },
-  termsLabel: { fontSize: 11, color: '#cbd5e1' },
+  checkbox: { width: 18, height: 18, borderRadius: 5, borderWidth: 1, borderColor: ASTRA_APP.borderStrong, backgroundColor: ASTRA_APP.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  checkboxActive: { backgroundColor: ASTRA_APP.brand, borderColor: ASTRA_APP.brand },
+  checkmark: { color: ASTRA_APP.textOnBrand, fontSize: 11, fontWeight: 'bold' },
+  termsLabel: { fontSize: 11.5, color: ASTRA_APP.textSecondary },
   primaryButton: {
-    backgroundColor: theme.colors.accent.primary, borderRadius: 14, paddingVertical: 14,
+    backgroundColor: ASTRA_APP.brand, borderRadius: ASTRA_APP.radiusCard, paddingVertical: 14,
     alignItems: 'center', justifyContent: 'center', marginTop: 10,
-    shadowColor: theme.colors.accent.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 6,
+    shadowColor: ASTRA_APP.brand, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 6,
   },
-  primaryButtonText: { color: '#ffffff', fontSize: 14, fontWeight: 'bold' },
+  primaryButtonText: { color: ASTRA_APP.textOnBrand, fontSize: 14, fontWeight: 'bold' },
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 10 },
-  footerText: { color: '#94a3b8', fontSize: 12 },
-  signInLink: { color: '#60a5fa', fontSize: 12, fontWeight: 'bold' },
+  footerText: { color: ASTRA_APP.textMuted, fontSize: 12 },
+  signInLink: { color: ASTRA_APP.brandText, fontSize: 12, fontWeight: 'bold' },
 });

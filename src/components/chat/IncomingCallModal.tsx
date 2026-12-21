@@ -6,6 +6,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { getSocketServerUrl } from '../../core/api/endpoints';
 import { socketClient } from '../../core/socket/socketClient';
+import { ASTRA_APP } from '../../theme/astraAppTokens';
 
 /** Prepend server base URL to a relative avatar path */
 function resolveAvatar(path?: string | null): string | undefined {
@@ -229,7 +230,7 @@ export default function IncomingCallModal() {
 const s = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(5, 9, 17, 0.88)',
+    backgroundColor: ASTRA_APP.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
@@ -237,12 +238,12 @@ const s = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: '#0f172a',
-    borderRadius: 24,
+    backgroundColor: ASTRA_APP.surfaceSolid,
+    borderRadius: ASTRA_APP.radiusModal,
     padding: 28,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: ASTRA_APP.borderStrong,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.5,
@@ -250,9 +251,9 @@ const s = StyleSheet.create({
     elevation: 10,
   },
   title: {
-    fontSize: 14,
-    color: '#94a3b8',
-    fontWeight: '600',
+    fontSize: 13,
+    color: ASTRA_APP.textMuted,
+    fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 1.2,
     marginBottom: 20,
@@ -269,25 +270,27 @@ const s = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: '#2563eb',
+    backgroundColor: ASTRA_APP.brand,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 2,
+    borderColor: ASTRA_APP.borderStrong,
   },
   avatarText: {
     fontSize: 36,
-    color: '#fff',
+    color: ASTRA_APP.textOnBrand,
     fontWeight: 'bold',
   },
   callerName: {
     fontSize: 22,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: ASTRA_APP.textPrimary,
     marginBottom: 6,
     textAlign: 'center',
   },
   callTypeSub: {
     fontSize: 14,
-    color: '#38bdf8',
+    color: ASTRA_APP.cyanText,
     marginBottom: 32,
   },
   actions: {
@@ -299,17 +302,17 @@ const s = StyleSheet.create({
   btn: {
     flex: 1,
     height: 56,
-    borderRadius: 28,
+    borderRadius: ASTRA_APP.radiusPill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
   btnDecline: {
-    backgroundColor: '#ef4444',
+    backgroundColor: ASTRA_APP.rose,
   },
   btnAccept: {
-    backgroundColor: '#22c55e',
+    backgroundColor: ASTRA_APP.emerald,
   },
   btnText: {
     color: '#fff',

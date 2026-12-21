@@ -30,6 +30,7 @@ import GlobalSearchModal from '../../src/components/search/GlobalSearchModal';
 import { FeedVideoPlayer } from '../../src/components/post/FeedVideoPlayer';
 import { MediaLightboxModal, LightboxMediaItem } from '../../src/components/ui/MediaLightboxModal';
 import { PostCard } from '../../src/components/post/PostCard';
+import { ASTRA_APP } from '../../src/theme/astraAppTokens';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -276,9 +277,9 @@ export default function HomeScreen() {
   ];
 
   return (
-    <SafeAreaView style={[s.root, { backgroundColor: colors.bg }]}>
-      <StatusBar barStyle={colors.statusBar} />
-      <View style={[s.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder }]}>
+    <SafeAreaView style={[s.root, { backgroundColor: ASTRA_APP.canvas }]}>
+      <StatusBar barStyle="light-content" />
+      <View style={[s.header, { backgroundColor: ASTRA_APP.surface, borderBottomColor: ASTRA_APP.border }]}>
         {/* User info */}
         <View style={s.userRow}>
           <View style={s.avatarWrap}>
@@ -292,17 +293,17 @@ export default function HomeScreen() {
             <View style={s.presenceDot} />
           </View>
           <View>
-            <Text style={[s.userName, { color: colors.textPrimary }]}>{authUser?.name || 'James Beka'}</Text>
+            <Text style={[s.userName, { color: ASTRA_APP.textPrimary }]}>{authUser?.name || 'James Beka'}</Text>
             <Text style={s.onlineBadge}>● Online</Text>
           </View>
         </View>
         {/* Header Actions */}
         <View style={s.headerActions}>
-          <TouchableOpacity style={[s.iconBtn, { backgroundColor: colors.iconBg, borderColor: colors.cardBorder }]} onPress={handleLogout} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
-            <Feather name="log-out" size={18} color={colors.iconColor} />
+          <TouchableOpacity style={[s.iconBtn, { backgroundColor: ASTRA_APP.surfaceRaised, borderColor: ASTRA_APP.border }]} onPress={handleLogout} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+            <Feather name="log-out" size={18} color={ASTRA_APP.textSecondary} />
           </TouchableOpacity>
-          <TouchableOpacity style={[s.iconBtn, { backgroundColor: colors.iconBg, borderColor: colors.cardBorder }]} onPress={() => router.push('/(tabs)/notifications' as any)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
-            <MaterialIcons name="notifications-none" size={20} color={colors.iconColor} />
+          <TouchableOpacity style={[s.iconBtn, { backgroundColor: ASTRA_APP.surfaceRaised, borderColor: ASTRA_APP.border }]} onPress={() => router.push('/(tabs)/notifications' as any)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+            <MaterialIcons name="notifications-none" size={20} color={ASTRA_APP.textSecondary} />
             {unreadCount > 0 && <View style={s.notifDot} />}
           </TouchableOpacity>
         </View>
@@ -324,10 +325,10 @@ export default function HomeScreen() {
         windowSize={5}
         removeClippedSubviews={Platform.OS === 'android'}
         ListEmptyComponent={!feedLoading ? () => (
-          <View style={[s.glassEmptyState, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-            <MaterialIcons name="dynamic-feed" size={44} color="#3b82f6" />
-            <Text style={[s.emptyTitle, { color: colors.textPrimary }]}>No posts yet</Text>
-            <Text style={[s.emptySubtitle, { color: colors.textMuted }]}>Be the first to share something with the community</Text>
+          <View style={[s.glassEmptyState, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
+            <MaterialIcons name="dynamic-feed" size={44} color={ASTRA_APP.brandText} />
+            <Text style={[s.emptyTitle, { color: ASTRA_APP.textPrimary }]}>No posts yet</Text>
+            <Text style={[s.emptySubtitle, { color: ASTRA_APP.textMuted }]}>Be the first to share something with the community</Text>
             <TouchableOpacity style={s.emptyActionBtn} onPress={() => dispatch(fetchFeed())}>
               <MaterialIcons name="refresh" size={16} color="#ffffff" />
               <Text style={s.emptyActionText}>Refresh Feed</Text>
@@ -341,20 +342,20 @@ export default function HomeScreen() {
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => setSearchModalVisible(true)}
-          style={[s.searchBar, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}
+          style={[s.searchBar, { backgroundColor: ASTRA_APP.surfaceRaised, borderColor: ASTRA_APP.border }]}
         >
-          <MaterialIcons name="search" size={18} color={colors.textMuted} />
-          <Text style={[s.searchInput, { color: colors.textMuted, lineHeight: 18 }]}>
+          <MaterialIcons name="search" size={18} color={ASTRA_APP.textMuted} />
+          <Text style={[s.searchInput, { color: ASTRA_APP.textMuted, lineHeight: 18 }]}>
             Search users, posts, communities...
           </Text>
         </TouchableOpacity>
 
         {/* Stories Card */}
-        <View style={[s.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+        <View style={[s.card, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
           <View style={s.cardHeader}>
             <View style={s.cardTitleRow}>
               <MaterialIcons name="auto-awesome" size={16} color="#a855f7" />
-              <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Stories</Text>
+              <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Stories</Text>
             </View>
             <TouchableOpacity onPress={() => router.push('/stories/viewer' as any)}>
               <Text style={s.linkText}>View All</Text>
@@ -418,11 +419,11 @@ export default function HomeScreen() {
         </View>
 
         {/* Active Users Card */}
-        <View style={[s.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+        <View style={[s.card, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
           <View style={s.cardHeader}>
             <View style={s.cardTitleRow}>
               <MaterialIcons name="group" size={16} color="#22c55e" />
-              <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Active Users</Text>
+              <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Active Users</Text>
               <View style={s.greenBadge}>
                 <Text style={s.greenBadgeText}>{activeUsers.length}</Text>
               </View>
@@ -432,10 +433,10 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
           {activeUsers.length === 0 ? (
-            <Text style={[s.emptyText, { color: colors.textMuted }]}>No users online right now</Text>
+            <Text style={[s.emptyText, { color: ASTRA_APP.textMuted }]}>No users online right now</Text>
           ) : (
             activeUsers.slice(0, 3).map((u: any, i: number) => (
-              <View key={u.id || i} style={[s.userListRow, { backgroundColor: colors.subCardBg }]}>
+              <View key={u.id || i} style={[s.userListRow, { backgroundColor: ASTRA_APP.surfaceRaised }]}>
                 <View style={s.userListLeft}>
                   <View style={[s.smallAvatar, { backgroundColor: '#0d9488', overflow: 'hidden' }]}>
                     {u.avatar ? (
@@ -444,7 +445,7 @@ export default function HomeScreen() {
                       <Text style={s.smallAvatarText}>{initials(u.name || 'U')}</Text>
                     )}
                   </View>
-                  <Text style={[s.userListName, { color: colors.textPrimary }]}>{u.name}</Text>
+                  <Text style={[s.userListName, { color: ASTRA_APP.textPrimary }]}>{u.name}</Text>
                 </View>
                 <Text style={s.onlineText}>Online</Text>
               </View>
@@ -454,61 +455,61 @@ export default function HomeScreen() {
 
         {/* 2-Col Metrics Grid */}
         <View style={s.grid2}>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/communities' as any)} style={[s.card, s.gridCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/communities' as any)} style={[s.card, s.gridCard, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
             <View style={s.cardTitleRow}>
-              <Text style={[s.gridLabel, { color: colors.textSecondary }]}>Communities</Text>
-              <MaterialIcons name="groups" size={14} color={colors.textMuted} />
+              <Text style={[s.gridLabel, { color: ASTRA_APP.textSecondary }]}>Communities</Text>
+              <MaterialIcons name="groups" size={14} color={ASTRA_APP.textMuted} />
             </View>
-            <Text style={[s.gridNumber, { color: colors.textPrimary }]}>12</Text>
+            <Text style={[s.gridNumber, { color: ASTRA_APP.textPrimary }]}>12</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/meetings' as any)} style={[s.card, s.gridCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/meetings' as any)} style={[s.card, s.gridCard, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
             <View style={s.cardTitleRow}>
-              <Text style={[s.gridLabel, { color: colors.textSecondary }]}>Meetings</Text>
-              <MaterialIcons name="videocam" size={14} color="#3b82f6" />
+              <Text style={[s.gridLabel, { color: ASTRA_APP.textSecondary }]}>Meetings</Text>
+              <MaterialIcons name="videocam" size={14} color={ASTRA_APP.brandText} />
             </View>
             <Text style={s.gridLink}>Browse →</Text>
           </TouchableOpacity>
         </View>
 
         {/* Trending Now */}
-        <View style={[s.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+        <View style={[s.card, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
           <View style={s.cardTitleRow}>
-            <MaterialIcons name="trending-up" size={16} color="#f97316" />
-            <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Trending Now</Text>
+            <MaterialIcons name="trending-up" size={16} color={ASTRA_APP.amber} />
+            <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Trending Now</Text>
           </View>
           <View style={s.tagRow}>
             {['#reactnative','#websocket','#locationhub'].map((t) => (
-              <View key={t} style={[s.tag, { backgroundColor: colors.subCardBg }]}><Text style={[s.tagText, { color: colors.textSecondary }]}>{t}</Text></View>
+              <View key={t} style={[s.tag, { backgroundColor: ASTRA_APP.brandGlow }]}><Text style={[s.tagText, { color: ASTRA_APP.brandText }]}>{t}</Text></View>
             ))}
           </View>
         </View>
 
         {/* App Hub / Services */}
-        <View style={[s.card, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+        <View style={[s.card, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
           <View style={s.cardTitleRow}>
             <MaterialIcons name="apps" size={16} color="#3b82f6" />
-            <Text style={[s.cardTitle, { color: colors.textPrimary }]}>App Hub</Text>
+            <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>App Hub</Text>
           </View>
           <View style={s.servicesGrid}>
             <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/voice' as any)}>
               <View style={[s.serviceIconBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
                 <MaterialIcons name="headset-mic" size={24} color="#ef4444" />
               </View>
-              <Text style={[s.serviceLabel, { color: colors.textSecondary }]}>Voice Channels</Text>
+              <Text style={[s.serviceLabel, { color: ASTRA_APP.textSecondary }]}>Voice Channels</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/meetings' as any)}>
               <View style={[s.serviceIconBox, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
                 <MaterialIcons name="videocam" size={24} color="#3b82f6" />
               </View>
-              <Text style={[s.serviceLabel, { color: colors.textSecondary }]}>Meetings</Text>
+              <Text style={[s.serviceLabel, { color: ASTRA_APP.textSecondary }]}>Meetings</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/communities' as any)}>
               <View style={[s.serviceIconBox, { backgroundColor: 'rgba(34, 197, 94, 0.15)' }]}>
                 <MaterialIcons name="groups" size={24} color="#22c55e" />
               </View>
-              <Text style={[s.serviceLabel, { color: colors.textSecondary }]}>Communities</Text>
+              <Text style={[s.serviceLabel, { color: ASTRA_APP.textSecondary }]}>Communities</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -517,7 +518,7 @@ export default function HomeScreen() {
         <View style={s.cardHeader}>
           <View style={s.cardTitleRow}>
             <MaterialIcons name="dynamic-feed" size={16} color="#3b82f6" />
-            <Text style={[s.cardTitle, { color: colors.textPrimary }]}>Live Feed</Text>
+            <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Live Feed</Text>
           </View>
         </View>
 
@@ -724,34 +725,35 @@ export default function HomeScreen() {
 }
 
 const GLASS = {
-  backgroundColor: 'rgba(15, 23, 42, 0.75)',
+  backgroundColor: ASTRA_APP.surfaceSolid,
   borderWidth: 1,
-  borderColor: 'rgba(255, 255, 255, 0.1)',
+  borderColor: ASTRA_APP.border,
 };
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#090d16' },
+  root: { flex: 1, backgroundColor: ASTRA_APP.canvas },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18, paddingBottom: 14,
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 6 : 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.92)',
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: ASTRA_APP.surface,
+    borderBottomWidth: 1, borderBottomColor: ASTRA_APP.border,
   },
   userRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatarWrap: { position: 'relative' },
   avatar: {
     width: 40, height: 40, borderRadius: 20,
-    backgroundColor: '#1d4ed8', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: ASTRA_APP.brand, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderColor: ASTRA_APP.borderStrong,
   },
-  avatarText: { color: '#fff', fontWeight: 'bold', fontSize: 13 },
+  avatarText: { color: ASTRA_APP.textOnBrand, fontWeight: 'bold', fontSize: 13 },
   presenceDot: {
     position: 'absolute', bottom: 0, right: 0,
     width: 10, height: 10, borderRadius: 5,
-    backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#090d16',
+    backgroundColor: ASTRA_APP.emerald, borderWidth: 2, borderColor: ASTRA_APP.canvas,
   },
-  userName: { fontSize: 14, fontWeight: 'bold', color: '#ffffff' },
-  onlineBadge: { fontSize: 10, color: '#22c55e', fontWeight: '600' },
+  userName: { fontSize: 14, fontWeight: 'bold', color: ASTRA_APP.textPrimary },
+  onlineBadge: { fontSize: 10, color: ASTRA_APP.emeraldText, fontWeight: '600' },
   headerActions: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   iconBtn: {
     width: 36, height: 36, borderRadius: 18,
@@ -759,136 +761,138 @@ const s = StyleSheet.create({
   },
   notifDot: {
     position: 'absolute', top: 6, right: 6,
-    width: 7, height: 7, borderRadius: 4, backgroundColor: '#f43f5e',
+    width: 7, height: 7, borderRadius: 4, backgroundColor: ASTRA_APP.rose,
   },
   scroll: { padding: 16, gap: 12 },
   searchBar: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    ...GLASS, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10,
+    ...GLASS, borderRadius: ASTRA_APP.radiusCard, paddingHorizontal: 14, paddingVertical: 11,
   },
-  searchInput: { flex: 1, color: '#ffffff', fontSize: 12 },
-  card: { ...GLASS, borderRadius: 20, padding: 16, gap: 12 },
+  searchInput: { flex: 1, color: ASTRA_APP.textPrimary, fontSize: 13 },
+  card: { ...GLASS, borderRadius: ASTRA_APP.radiusModal, padding: 16, gap: 12 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardTitle: { fontSize: 13, fontWeight: 'bold', color: '#ffffff' },
-  linkText: { fontSize: 11, color: '#60a5fa', fontWeight: '600' },
+  cardTitle: { fontSize: 13, fontWeight: 'bold', color: ASTRA_APP.textPrimary },
+  linkText: { fontSize: 11, color: ASTRA_APP.brandText, fontWeight: '600' },
   greenBadge: {
-    backgroundColor: 'rgba(34,197,94,0.2)', borderRadius: 10,
+    backgroundColor: ASTRA_APP.emeraldBg, borderRadius: 10,
     paddingHorizontal: 8, paddingVertical: 2,
   },
-  greenBadgeText: { fontSize: 10, color: '#22c55e', fontWeight: 'bold' },
+  greenBadgeText: { fontSize: 10, color: ASTRA_APP.emeraldText, fontWeight: 'bold' },
   storyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   storyAvatarWrap: { position: 'relative' },
   storyRing: {
     width: 52, height: 52, borderRadius: 26, padding: 2,
     backgroundColor: 'transparent',
-    borderWidth: 2, borderColor: '#3b82f6',
+    borderWidth: 2, borderColor: ASTRA_APP.brand,
     alignItems: 'center', justifyContent: 'center',
   },
   storyAvatar: {
     width: 44, height: 44, borderRadius: 22,
-    backgroundColor: '#1d4ed8', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: ASTRA_APP.violet, alignItems: 'center', justifyContent: 'center',
   },
-  storyAvatarText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  storyAvatarText: { color: ASTRA_APP.textOnBrand, fontWeight: 'bold', fontSize: 14 },
   storyPlusBadge: {
     position: 'absolute', bottom: -2, right: -2,
     width: 18, height: 18, borderRadius: 9,
-    backgroundColor: '#3b82f6', alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1.5, borderColor: '#090d16',
+    backgroundColor: ASTRA_APP.brand, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderColor: ASTRA_APP.canvas,
   },
-  storyPlusText: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
-  storyUserName: { fontSize: 12, fontWeight: 'bold', color: '#e2e8f0' },
-  storySubText: { fontSize: 10, color: '#64748b' },
+  storyPlusText: { color: ASTRA_APP.textOnBrand, fontSize: 12, fontWeight: 'bold' },
+  storyUserName: { fontSize: 12, fontWeight: 'bold', color: ASTRA_APP.textPrimary },
+  storySubText: { fontSize: 10, color: ASTRA_APP.textMuted },
   userListRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14, padding: 10,
+    backgroundColor: ASTRA_APP.surfaceRaised, borderRadius: ASTRA_APP.radiusCard, padding: 10,
+    borderWidth: 1, borderColor: ASTRA_APP.borderSubtle,
   },
   userListLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   smallAvatar: {
     width: 32, height: 32, borderRadius: 16,
     alignItems: 'center', justifyContent: 'center',
   },
-  smallAvatarText: { color: '#fff', fontWeight: 'bold', fontSize: 11 },
-  userListName: { fontSize: 12, fontWeight: '600', color: '#e2e8f0' },
-  onlineText: { fontSize: 10, color: '#22c55e', fontWeight: 'bold' },
-  emptyText: { color: '#475569', fontSize: 12, textAlign: 'center', paddingVertical: 8 },
+  smallAvatarText: { color: ASTRA_APP.textOnBrand, fontWeight: 'bold', fontSize: 11 },
+  userListName: { fontSize: 12, fontWeight: '600', color: ASTRA_APP.textPrimary },
+  onlineText: { fontSize: 10, color: ASTRA_APP.emeraldText, fontWeight: 'bold' },
+  emptyText: { color: ASTRA_APP.textMuted, fontSize: 12, textAlign: 'center', paddingVertical: 8 },
   glassEmptyState: {
     ...GLASS,
-    borderRadius: 20,
+    borderRadius: ASTRA_APP.radiusModal,
     padding: 24,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
     marginTop: 10,
   },
-  emptyTitle: { color: '#f8fafc', fontSize: 16, fontWeight: 'bold' },
-  emptySubtitle: { color: '#94a3b8', fontSize: 13, textAlign: 'center', marginBottom: 8 },
+  emptyTitle: { color: ASTRA_APP.textPrimary, fontSize: 16, fontWeight: 'bold' },
+  emptySubtitle: { color: ASTRA_APP.textMuted, fontSize: 13, textAlign: 'center', marginBottom: 8 },
   emptyActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#3b82f6',
+    backgroundColor: ASTRA_APP.brand,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: ASTRA_APP.radiusCard,
   },
-  emptyActionText: { color: '#ffffff', fontSize: 13, fontWeight: 'bold' },
+  emptyActionText: { color: ASTRA_APP.textOnBrand, fontSize: 13, fontWeight: 'bold' },
   grid2: { flexDirection: 'row', gap: 12 },
   gridCard: { flex: 1, gap: 6 },
-  gridLabel: { fontSize: 11, color: '#64748b', fontWeight: '600' },
-  gridNumber: { fontSize: 22, fontWeight: 'bold', color: '#ffffff' },
-  gridLink: { fontSize: 13, fontWeight: 'bold', color: '#60a5fa' },
+  gridLabel: { fontSize: 11, color: ASTRA_APP.textMuted, fontWeight: '600' },
+  gridNumber: { fontSize: 22, fontWeight: 'bold', color: ASTRA_APP.textPrimary },
+  gridLink: { fontSize: 13, fontWeight: 'bold', color: ASTRA_APP.brandText },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tag: {
-    backgroundColor: 'rgba(59,130,246,0.15)', borderRadius: 10,
+    backgroundColor: ASTRA_APP.brandGlow, borderRadius: ASTRA_APP.radiusSm,
     paddingHorizontal: 10, paddingVertical: 4,
-    borderWidth: 1, borderColor: 'rgba(59,130,246,0.3)',
+    borderWidth: 1, borderColor: ASTRA_APP.border,
   },
-  tagText: { fontSize: 10, color: '#60a5fa', fontWeight: 'bold' },
-  postCard: { ...GLASS, borderRadius: 20, padding: 14, gap: 10 },
+  tagText: { fontSize: 10, color: ASTRA_APP.brandText, fontWeight: 'bold' },
+  postCard: { ...GLASS, borderRadius: ASTRA_APP.radiusModal, padding: 14, gap: 10 },
   postHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  postTime: { fontSize: 10, color: '#475569' },
-  postBody: { color: '#cbd5e1', fontSize: 13, lineHeight: 20 },
+  postTime: { fontSize: 10, color: ASTRA_APP.textMuted },
+  postBody: { color: ASTRA_APP.textSecondary, fontSize: 13, lineHeight: 20 },
   postActions: {
     flexDirection: 'row', gap: 20,
-    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.07)', paddingTop: 10,
+    borderTopWidth: 1, borderTopColor: ASTRA_APP.borderSubtle, paddingTop: 10,
   },
   postActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  postActionText: { color: '#64748b', fontSize: 12 },
+  postActionText: { color: ASTRA_APP.textMuted, fontSize: 12 },
   fab: {
-    position: 'absolute', bottom: 24, right: 18,
-    backgroundColor: '#0d59f2', borderRadius: 24,
+    position: 'absolute', bottom: 28, right: 18,
+    backgroundColor: ASTRA_APP.brand, borderRadius: ASTRA_APP.radiusPill,
+    borderWidth: 1, borderColor: ASTRA_APP.borderStrong,
     paddingHorizontal: 18, paddingVertical: 12,
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    shadowColor: '#0d59f2', shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.5, shadowRadius: 12, elevation: 8,
+    shadowColor: ASTRA_APP.brand, shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.55, shadowRadius: 12, elevation: 10,
   },
-  fabText: { color: '#ffffff', fontWeight: 'bold', fontSize: 13 },
+  fabText: { color: ASTRA_APP.textOnBrand, fontWeight: 'bold', fontSize: 13 },
   modalOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end',
+    flex: 1, backgroundColor: ASTRA_APP.overlay, justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: '#0f172a', borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: ASTRA_APP.surfaceSolid, borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    borderWidth: 1, borderColor: ASTRA_APP.border,
     padding: 20, gap: 16, maxHeight: '75%',
   },
   drawerCard: {
-    backgroundColor: '#0f172a', borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: ASTRA_APP.surfaceSolid, borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    borderWidth: 1, borderColor: ASTRA_APP.border,
     padding: 20, gap: 16,
   },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  modalTitle: { fontSize: 15, fontWeight: 'bold', color: '#ffffff' },
+  modalTitle: { fontSize: 15, fontWeight: 'bold', color: ASTRA_APP.textPrimary },
   onlinePill: {
-    backgroundColor: 'rgba(34,197,94,0.15)', borderRadius: 10,
+    backgroundColor: ASTRA_APP.emeraldBg, borderRadius: 10,
     paddingHorizontal: 8, paddingVertical: 3,
   },
-  onlinePillText: { fontSize: 10, color: '#22c55e', fontWeight: 'bold' },
+  onlinePillText: { fontSize: 10, color: ASTRA_APP.emeraldText, fontWeight: 'bold' },
   servicesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   serviceItem: { width: '30%', alignItems: 'center', gap: 6, paddingVertical: 8 },
   serviceIconBox: {
     width: 48, height: 48, borderRadius: 14,
     alignItems: 'center', justifyContent: 'center',
   },
-  serviceLabel: { fontSize: 10, fontWeight: '600', color: '#cbd5e1', textAlign: 'center' },
+  serviceLabel: { fontSize: 10, fontWeight: '600', color: ASTRA_APP.textSecondary, textAlign: 'center' },
 });

@@ -5,6 +5,7 @@ import { useDispatch } from 'react-redux';
 import { activateAccountSession } from '../../src/core/auth/sessionLifecycle';
 import { setSecureItem } from '../../src/core/storage/secureStore';
 import { theme } from '../../src/theme/tokens';
+import { ASTRA_APP } from '../../src/theme/astraAppTokens';
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
 import { useToast } from '../../src/context/ToastContext';
@@ -141,17 +142,17 @@ export default function OTPVerifyScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.bg.base },
+  container: { flex: 1, backgroundColor: ASTRA_APP.canvas },
   innerContainer: { flex: 1, justifyContent: 'center', paddingHorizontal: 24, gap: 20 },
   header: { gap: 6 },
-  backLink: { fontSize: 12, color: '#60a5fa', fontWeight: 'bold', marginBottom: 4 },
-  titleText: { fontSize: 24, fontWeight: 'bold', color: '#ffffff', fontFamily: theme.typography.fontFamily.display },
-  subtitleText: { fontSize: 12, color: '#94a3b8' },
+  backLink: { fontSize: 12, color: ASTRA_APP.brandText, fontWeight: 'bold', marginBottom: 4 },
+  titleText: { fontSize: 24, fontWeight: 'bold', color: ASTRA_APP.textPrimary, fontFamily: theme.typography.fontFamily.display },
+  subtitleText: { fontSize: 13, color: ASTRA_APP.textMuted },
   glassCard: {
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
-    borderRadius: 28,
+    backgroundColor: ASTRA_APP.surfaceSolid,
+    borderRadius: ASTRA_APP.radiusModal,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: ASTRA_APP.border,
     padding: 24,
     gap: 20,
   },
@@ -159,24 +160,24 @@ const styles = StyleSheet.create({
   otpBox: {
     flex: 1,
     height: 52,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: ASTRA_APP.radiusCard,
+    backgroundColor: ASTRA_APP.surfaceRaised,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    color: '#ffffff',
+    borderColor: ASTRA_APP.borderStrong,
+    color: ASTRA_APP.textPrimary,
     fontSize: 20,
     fontWeight: 'bold',
     textAlign: 'center',
   },
   resendRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  resendText: { color: '#94a3b8', fontSize: 12 },
-  resendLink: { color: '#60a5fa', fontSize: 12, fontWeight: 'bold' },
+  resendText: { color: ASTRA_APP.textMuted, fontSize: 12 },
+  resendLink: { color: ASTRA_APP.brandText, fontSize: 12, fontWeight: 'bold' },
   primaryButton: {
-    backgroundColor: theme.colors.accent.primary,
-    borderRadius: 14,
+    backgroundColor: ASTRA_APP.brand,
+    borderRadius: ASTRA_APP.radiusCard,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryButtonText: { color: '#ffffff', fontSize: 14, fontWeight: 'bold' },
+  primaryButtonText: { color: ASTRA_APP.textOnBrand, fontSize: 14, fontWeight: 'bold' },
 });

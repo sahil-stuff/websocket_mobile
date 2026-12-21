@@ -5,6 +5,7 @@ import { useDispatch } from 'react-redux';
 import { activateAccountSession } from '../../src/core/auth/sessionLifecycle';
 import { getSecureItem } from '../../src/core/storage/secureStore';
 import { theme } from '../../src/theme/tokens';
+import { ASTRA_APP } from '../../src/theme/astraAppTokens';
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
 import { useToast } from '../../src/context/ToastContext';
@@ -103,21 +104,26 @@ export default function BiometricUnlockScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.bg.base,
+    backgroundColor: ASTRA_APP.canvas,
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
   content: {
     alignItems: 'center',
     gap: 16,
+    backgroundColor: ASTRA_APP.surfaceSolid,
+    borderRadius: ASTRA_APP.radiusModal,
+    borderWidth: 1,
+    borderColor: ASTRA_APP.border,
+    padding: 28,
   },
   sensorRing: {
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: 'rgba(13, 89, 242, 0.15)',
+    backgroundColor: ASTRA_APP.brandGlow,
     borderWidth: 2,
-    borderColor: theme.colors.accent.primary,
+    borderColor: ASTRA_APP.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -125,24 +131,24 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#ffffff',
+    color: ASTRA_APP.textPrimary,
     fontFamily: theme.typography.fontFamily.display,
   },
   subtitle: {
-    fontSize: 12,
-    color: '#94a3b8',
+    fontSize: 13,
+    color: ASTRA_APP.textMuted,
     textAlign: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
   },
   primaryButton: {
-    backgroundColor: theme.colors.accent.primary,
-    borderRadius: 14,
+    backgroundColor: ASTRA_APP.brand,
+    borderRadius: ASTRA_APP.radiusCard,
     paddingVertical: 14,
     paddingHorizontal: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 12,
+    marginTop: 8,
   },
-  primaryButtonText: { color: '#ffffff', fontSize: 14, fontWeight: 'bold' },
-  fallbackText: { color: '#60a5fa', fontSize: 12, fontWeight: 'bold', marginTop: 8 },
+  primaryButtonText: { color: ASTRA_APP.textOnBrand, fontSize: 14, fontWeight: 'bold' },
+  fallbackText: { color: ASTRA_APP.brandText, fontSize: 12, fontWeight: 'bold', marginTop: 8 },
 });

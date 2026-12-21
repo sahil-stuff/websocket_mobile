@@ -571,3 +571,25 @@ npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
   - `tests/test_auth_socket_call_lifecycle.ts` (7/7), `tests/test_webrtc_ice_config.ts` (3/3), `tests/test_map_realtime_lifecycle.ts` (3/3), `tests/test_leaflet_bridge.ts` (4/4), `scripts/test_location_core_privacy_nav.ts` (4/4), `scripts/test_phase3_subservices_dating.ts` (6/6), `scripts/test_phase4_core_app_webrtc.ts` (3/3).
 - **Backend `W` (`fix/phase5-backend-arch-and-e2e`, `cd8b825`) over `ngrok` (`https://unobstinate-unsignificative-ressie.ngrok-free.dev`):** `BASE_URL="$NGROK_URL" node scripts/e2e-full-app-audit.mjs` → **12/12 PASSED**.
 - **Emulator (`emulator-5554`) Live UI Proof over `ngrok`:** Verified clean boot to Home (`QA Phone 2 Online`, zero LogBox banners, FAB clear of `Communities`), Profile avatar visible, Alive Map (`Hotspots 4 | Events 2 | Deals 2`), Deals (`QA Test Cafe`), and Dating Radar. *(Physical OnePlus 9R `897f17df` was not attached via USB during this run.)*
+
+---
+
+## P3: Full App Astra Dark UI Redesign (`feat/p3-astra-full-app-ui`)
+
+### Track A — Unified Astra App Tokens, Auth & Calls UI
+- **`src/theme/astraAppTokens.ts`:** Created `ASTRA_APP` design system tokens harmonized with `ASTRA_MAP` (`#09080f` obsidian canvas, `#12111a` / `#1b1926` surfaces, `rgba(221, 214, 254, 0.16)` hairline borders, `#f5f3ff` / `#c5c1d3` / `#9e99b0` high-contrast text, and semantic `#6366f1` / `#7c3aed` / `#10b981` / `#f43f5e` accents).
+- **`app/(auth)/login.tsx`, `register.tsx`, `otp-verify.tsx`, `biometric-unlock.tsx`, `src/components/chat/IncomingCallModal.tsx`:** Upgraded to `ASTRA_APP` dark surfaces, typography, and radii while preserving 100% of auth, validation, fail-closed biometric, and WebRTC signaling logic.
+
+### Track B — Home, Profile, Chats & Dating UI Polish
+- **`app/(tabs)/index.tsx`, `app/(tabs)/profile/[id].tsx`, `app/(tabs)/chats/index.tsx`, `app/(tabs)/chats/[chatId].tsx`:** Upgraded to `ASTRA_APP` obsidian dark surfaces, hairline-bordered cards, high-contrast avatars/stats/bubbles/composers, and removed light-theme fallback washout so all core tabs match Astra Dark consistently.
+- **`app/(tabs)/dating/discover.tsx`, `matches.tsx`, `preferences.tsx`, `app/dating/create.tsx`:** Upgraded to `ASTRA_APP` dark cards, pill selectors, steppers, and swipe action bar while preserving `resolveOtherMatchProfile`, `validateDatingCreatePayload`, `POST ENDPOINTS.CHAT.INDIVIDUAL`, `socketClient.onSocketChange`, and `<MatchModal />`.
+
+### Verification & Emulator Visual QA (`emulator-5554` over `ngrok`)
+- `git grep -n "NEMOTRON-REVIEW" -- src/ app/ scripts/ tests/` → **0 matches**
+- `npx tsc --noEmit` → **0 errors**
+- **7/7 Unit Test Suites (30/30 assertions):** `test_auth_socket_call_lifecycle.ts` (7/7), `test_webrtc_ice_config.ts` (3/3), `test_map_realtime_lifecycle.ts` (3/3), `test_leaflet_bridge.ts` (4/4), `test_location_core_privacy_nav.ts` (4/4), `test_phase3_subservices_dating.ts` (6/6), `test_phase4_core_app_webrtc.ts` (3/3).
+- **Emulator Screenshots Visually Verified:**
+  - **Home:** Obsidian `#09080f` canvas, `#12111a` cards, crisp `Your Story` & `QA Phone 2 (You)` contrast, `+ Create Post` FAB clear of `Communities`, zero `LogBox` banners.
+  - **Chats:** Obsidian canvas, `#1b1926` search bar, crisp indigo `Messages` / `Groups` segmented control.
+  - **Profile:** Indigo-ringed `QA` avatar with green online dot, boxed stats bar, `Edit Profile` CTA, sticky tabs.
+  - **Alive Map & Dating Radar:** Seamless Astra Dark consistency across Location & Dating tabs.

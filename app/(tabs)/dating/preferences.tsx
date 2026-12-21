@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { datingApi } from '../../../src/services/datingApi';
 import { useToast } from '../../../src/context/ToastContext';
+import { ASTRA_APP } from '../../../src/theme/astraAppTokens';
 
 const DEFAULT_FILTERS = {
   ageMin: 18,
@@ -98,7 +99,7 @@ export default function DatingPreferencesScreen() {
   if (loading) {
     return (
       <View style={[styles.container, { alignItems: 'center', justifyContent: 'center' }]}>
-        <ActivityIndicator color="#f43f5e" />
+        <ActivityIndicator color={ASTRA_APP.rose} />
       </View>
     );
   }
@@ -107,7 +108,7 @@ export default function DatingPreferencesScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
-          <MaterialIcons name="arrow-back" size={24} color="#60a5fa" />
+          <MaterialIcons name="arrow-back" size={24} color={ASTRA_APP.brandText} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Dating Preferences</Text>
         <TouchableOpacity onPress={handleSave} disabled={saving} style={styles.saveBtn}>
@@ -215,19 +216,19 @@ export default function DatingPreferencesScreen() {
         <Text style={styles.sectionTitle}>Privacy &amp; Reset</Text>
 
         <View style={styles.advancedRow}>
-          <MaterialIcons name="visibility-off" size={22} color="#60a5fa" />
+          <MaterialIcons name="visibility-off" size={22} color={ASTRA_APP.brandText} />
           <Text style={styles.advancedText}>Incognito Mode</Text>
           <Switch
             value={filters.incognitoMode}
             onValueChange={(v) => setFilters((prev) => ({ ...prev, incognitoMode: v }))}
-            trackColor={{ false: '#334155', true: '#f43f5e' }}
-            thumbColor="#fff"
+            trackColor={{ false: ASTRA_APP.surfaceInteractive, true: ASTRA_APP.rose }}
+            thumbColor={ASTRA_APP.textPrimary}
           />
         </View>
 
         <TouchableOpacity style={styles.advancedRow} onPress={handleReset}>
-          <MaterialIcons name="restore" size={22} color="#ef4444" />
-          <Text style={[styles.advancedText, { color: '#ef4444' }]}>Reset preferences to defaults</Text>
+          <MaterialIcons name="restore" size={22} color={ASTRA_APP.danger} />
+          <Text style={[styles.advancedText, { color: ASTRA_APP.danger }]}>Reset preferences to defaults</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -235,73 +236,75 @@ export default function DatingPreferencesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#090d16' },
-  content: { padding: 20, paddingBottom: 40, gap: 24 },
+  container: { flex: 1, backgroundColor: ASTRA_APP.canvas },
+  content: { padding: 20, paddingBottom: 40, gap: 20 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 12,
-    paddingBottom: 8,
-    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    paddingTop: 14,
+    paddingBottom: 10,
+    backgroundColor: ASTRA_APP.surface,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    borderBottomColor: ASTRA_APP.border,
     marginHorizontal: -20,
     paddingHorizontal: 20,
   },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#ffffff' },
-  saveBtn: { backgroundColor: '#f43f5e', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 12 },
-  saveBtnText: { color: '#ffffff', fontSize: 14, fontWeight: 'bold' },
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: ASTRA_APP.textPrimary },
+  saveBtn: { backgroundColor: ASTRA_APP.brand, paddingHorizontal: 16, paddingVertical: 8, borderRadius: ASTRA_APP.radiusSm + 4 },
+  saveBtnText: { color: ASTRA_APP.textOnBrand, fontSize: 14, fontWeight: 'bold' },
   section: {
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    backgroundColor: ASTRA_APP.surfaceSolid,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 20,
+    borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusModal,
     padding: 20,
     gap: 16,
   },
-  sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#ffffff', marginBottom: 4 },
+  sectionTitle: { fontSize: 16, fontWeight: 'bold', color: ASTRA_APP.textPrimary, marginBottom: 4 },
   field: { gap: 8 },
-  label: { fontSize: 10, fontWeight: 'bold', color: '#cbd5e1', letterSpacing: 0.8 },
+  label: { fontSize: 11, fontWeight: 'bold', color: ASTRA_APP.textMuted, letterSpacing: 0.8 },
   radioGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   radioBtn: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: ASTRA_APP.surfaceRaised,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 20,
+    borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusPill,
   },
-  radioBtnActive: { backgroundColor: 'rgba(244, 63, 94, 0.2)', borderColor: '#f43f5e' },
-  radioText: { fontSize: 13, color: '#cbd5e1', fontWeight: '500' },
-  radioTextActive: { color: '#f43f5e', fontWeight: 'bold' },
+  radioBtnActive: { backgroundColor: ASTRA_APP.violetBg, borderColor: ASTRA_APP.violet },
+  radioText: { fontSize: 13, color: ASTRA_APP.textSecondary, fontWeight: '500' },
+  radioTextActive: { color: ASTRA_APP.violetText, fontWeight: 'bold' },
   stepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: ASTRA_APP.surfaceRaised,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 14,
+    borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusCard,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   stepBtn: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: ASTRA_APP.radiusSm,
+    backgroundColor: ASTRA_APP.surfaceInteractive,
+    borderWidth: 1,
+    borderColor: ASTRA_APP.borderSubtle,
   },
-  stepBtnText: { color: '#f8fafc', fontSize: 12, fontWeight: '700' },
-  rangeLabel: { fontSize: 16, fontWeight: 'bold', color: '#f43f5e' },
+  stepBtnText: { color: ASTRA_APP.textPrimary, fontSize: 12, fontWeight: '700' },
+  rangeLabel: { fontSize: 16, fontWeight: 'bold', color: ASTRA_APP.brandText },
   advancedRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    borderBottomColor: ASTRA_APP.borderSubtle,
   },
-  advancedText: { fontSize: 15, color: '#cbd5e1', flex: 1 },
+  advancedText: { fontSize: 15, color: ASTRA_APP.textSecondary, flex: 1 },
 });

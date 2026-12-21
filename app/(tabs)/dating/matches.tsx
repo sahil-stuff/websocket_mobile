@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { fetchMatches } from '../../../src/features/dating/datingSlice';
 import type { UnknownAction } from 'redux';
 import { theme } from '../../../src/theme/tokens';
+import { ASTRA_APP } from '../../../src/theme/astraAppTokens';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { useToast } from '../../../src/context/ToastContext';
@@ -192,33 +193,43 @@ function formatTime(dateString?: string): string {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.colors.bg.base },
+  container: { flex: 1, backgroundColor: ASTRA_APP.canvas },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
-    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    paddingTop: 14,
+    paddingBottom: 10,
+    backgroundColor: ASTRA_APP.surface,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    borderBottomColor: ASTRA_APP.border,
   },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#ffffff', fontFamily: theme.typography.fontFamily.display },
-  countText: { fontSize: 14, color: '#94a3b8' },
-  listContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 },
-  separator: { height: 1, backgroundColor: 'rgba(255, 255, 255, 0.05)', marginLeft: 72 },
-  matchCard: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 12 },
-  avatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: 'rgba(255, 255, 255, 0.1)' },
+  headerTitle: { fontSize: 24, fontWeight: 'bold', color: ASTRA_APP.textPrimary, fontFamily: theme.typography.fontFamily.display },
+  countText: { fontSize: 14, color: ASTRA_APP.textMuted },
+  listContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40 },
+  separator: { height: 10, backgroundColor: 'transparent' },
+  matchCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: ASTRA_APP.surfaceSolid,
+    borderWidth: 1,
+    borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusCard,
+  },
+  avatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: ASTRA_APP.violet },
   info: { flex: 1, gap: 2 },
-  nameText: { fontSize: 16, fontWeight: '600', color: '#ffffff' },
-  timeText: { fontSize: 12, color: '#94a3b8' },
-  arrow: { fontSize: 20, color: '#64748b' },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.bg.base },
-  loadingText: { color: '#94a3b8', fontSize: 16 },
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, backgroundColor: theme.colors.bg.base },
-  emptyTitle: { fontSize: 24, fontWeight: 'bold', color: '#ffffff', marginBottom: 8, textAlign: 'center' },
-  emptySubtitle: { fontSize: 14, color: '#94a3b8', textAlign: 'center', marginBottom: 24 },
-  discoverBtn: { backgroundColor: theme.colors.accent.dating, paddingHorizontal: 32, paddingVertical: 14, borderRadius: 14 },
-  discoverBtnText: { color: '#ffffff', fontSize: 16, fontWeight: 'bold' },
+  nameText: { fontSize: 16, fontWeight: '600', color: ASTRA_APP.textPrimary },
+  timeText: { fontSize: 12, color: ASTRA_APP.textMuted },
+  arrow: { fontSize: 22, color: ASTRA_APP.brandText },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: ASTRA_APP.canvas },
+  loadingText: { color: ASTRA_APP.textMuted, fontSize: 16 },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, backgroundColor: ASTRA_APP.canvas },
+  emptyTitle: { fontSize: 24, fontWeight: 'bold', color: ASTRA_APP.textPrimary, marginBottom: 8, textAlign: 'center' },
+  emptySubtitle: { fontSize: 14, color: ASTRA_APP.textMuted, textAlign: 'center', marginBottom: 24 },
+  discoverBtn: { backgroundColor: ASTRA_APP.brand, paddingHorizontal: 32, paddingVertical: 14, borderRadius: ASTRA_APP.radiusCard },
+  discoverBtnText: { color: ASTRA_APP.textOnBrand, fontSize: 16, fontWeight: 'bold' },
 });
