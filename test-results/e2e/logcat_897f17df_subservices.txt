@@ -1,0 +1,22 @@
+12-18 11:41:49.394 D/AndroidRuntime(28792): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:41:49.397 I/AndroidRuntime(28792): Using default boot image
+12-18 11:41:49.397 I/AndroidRuntime(28792): Leaving lock profiling enabled
+12-18 11:41:49.480 D/AndroidRuntime(28792): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:41:50.785 D/AndroidRuntime(28792): Shutting down VM
+12-18 11:43:06.321 D/AndroidRuntime(29100): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:43:06.325 I/AndroidRuntime(29100): Using default boot image
+12-18 11:43:06.325 I/AndroidRuntime(29100): Leaving lock profiling enabled
+12-18 11:43:06.419 D/AndroidRuntime(29100): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:43:07.705 D/AndroidRuntime(29100): Shutting down VM
+12-18 11:43:09.027 I/ReactNativeJS(25875): [API 404] Response error on /dating/discovery/feed
+12-18 11:43:09.188 I/ReactNativeJS(25875): [API 404] Response error on /dating/profile
+12-18 11:43:12.106 D/AndroidRuntime(29135): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:43:12.109 I/AndroidRuntime(29135): Using default boot image
+12-18 11:43:12.109 I/AndroidRuntime(29135): Leaving lock profiling enabled
+12-18 11:43:12.218 D/AndroidRuntime(29135): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:43:13.343 D/AndroidRuntime(29135): Shutting down VM
+12-18 11:43:17.738 D/AndroidRuntime(29165): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:43:17.741 I/AndroidRuntime(29165): Using default boot image
+12-18 11:43:17.741 I/AndroidRuntime(29165): Leaving lock profiling enabled
+12-18 11:43:17.845 D/AndroidRuntime(29165): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:43:19.080 D/AndroidRuntime(29165): Shutting down VM

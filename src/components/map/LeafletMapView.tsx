@@ -25,7 +25,41 @@ export const MOBILE_BASEMAP_CONFIG = {
   fallbackTileUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
   fallbackFilter: 'invert(1) saturate(0.15) brightness(0.75) contrast(0.90)',
   bridgeBatchIntervalMs: 200,
+  markerLerpDurationMs: 350,
+  teleportSnapMeters: 30,
+  maxPulsingHalos: 8,
 } as const;
+
+export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function interpolateMarkerPosition(
+  fromLat: number,
+  fromLng: number,
+  toLat: number,
+  toLng: number,
+  progress: number,
+  snapThresholdMeters: number = MOBILE_BASEMAP_CONFIG.teleportSnapMeters
+): { latitude: number; longitude: number; snapped: boolean } {
+  const dist = haversineMeters(fromLat, fromLng, toLat, toLng);
+  if (!Number.isFinite(dist) || dist > snapThresholdMeters) {
+    return { latitude: toLat, longitude: toLng, snapped: true };
+  }
+  const t = Math.max(0, Math.min(1, progress));
+  return {
+    latitude: fromLat + (toLat - fromLat) * t,
+    longitude: fromLng + (toLng - fromLng) * t,
+    snapped: t >= 1,
+  };
+}
 
 const cleanStr = (v: any) => (typeof v === 'string' ? v.replace(/[<>]/g, '') : undefined);
 
@@ -85,8 +119,21 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
         <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https://unpkg.com https://server.arcgisonline.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org data: blob:; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src https://server.arcgisonline.com https://*.tile.openstreetmap.org https://tile.openstreetmap.org data: blob:;" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" integrity="sha384-pmjIAcz2bAn0xukfxADbZIb3t8oRT9Sv0rvO+BR5Csr6Dhqq+nZs59P0pPKQJkEV" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" integrity="sha384-wgw+aLYNQ7dlhK47ZPK7FRACiq7ROZwgFNg0m04avm4CaXS+Z9Y7nMu8yNjBKYC+" crossorigin="anonymous" />
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+        <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha384-eXVCORTRlv4FUUgS/xmOyr66XBVraen8ATNLMESp92FKXLAMiKkerixTiBvXriZr" crossorigin="anonymous"></script>
         <style>
+          @keyframes astraEventPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.65); }
+            50% { box-shadow: 0 0 0 10px rgba(236, 72, 153, 0); }
+          }
+          .astra-event-pulse {
+            animation: astraEventPulse 1.8s ease-out infinite;
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .astra-event-pulse { animation: none !important; }
+          }
           body { padding: 0; margin: 0; background: #09080f; overflow: hidden; }
           html, body { height: 100%; width: 100%; }
           #map-wrapper {
@@ -142,10 +189,9 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             color: rgba(148, 163, 184, 0.9) !important;
             text-decoration: none !important;
           }
-          /* Anti-jitter smooth transition for Leaflet markers */
+          /* Marker position is driven by rAF lerp; avoid CSS top/left/transform transitions that conflict with per-frame setLatLng */
           .leaflet-marker-pane .leaflet-marker-icon {
-            transition: transform 0.3s ease-out, top 0.3s ease-out, left 0.3s ease-out;
-            will-change: transform, top, left;
+            will-change: transform;
           }
           .custom-marker {
             border-radius: 50%;
@@ -399,6 +445,14 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             heatmapCanvas.style.display = heatmapOpacity > 0.02 ? 'block' : 'none';
             heatmapCanvas.style.opacity = String(heatmapOpacity);
 
+            if (typeof clusterGroup !== 'undefined') {
+              if (isMacroZoom && map.hasLayer(clusterGroup)) {
+                map.removeLayer(clusterGroup);
+              } else if (!isMacroZoom && !map.hasLayer(clusterGroup)) {
+                map.addLayer(clusterGroup);
+              }
+            }
+
             // Toggle and interpolate individual DOM marker visibility cleanly
             Object.keys(currentMarkers).forEach(id => {
               const markerObj = currentMarkers[id];
@@ -513,7 +567,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             }
           }
 
-          let currentMarkers = {};
+          const currentMarkers = Object.create(null);
           let userLocationMarker = null;
           let userArrowSvgEl = null;
           let routePolyline = null;
@@ -536,6 +590,91 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             }, 350);
           });
 
+          const clusterGroup = typeof L.markerClusterGroup === 'function'
+            ? L.markerClusterGroup({
+                spiderfyOnMaxZoom: true,
+                maxClusterRadius: 48,
+                showCoverageOnHover: false,
+                spiderfyDistanceMultiplier: 1.4
+              })
+            : L.layerGroup();
+          clusterGroup.addTo(map);
+
+          const markerAnimations = Object.create(null);
+          const pulsingEventIds = new Set();
+          let markerAnimRafId = null;
+
+          function webHaversineMeters(lat1, lng1, lat2, lng2) {
+            const R = 6371000;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLng = (lng2 - lng1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLng / 2) * Math.sin(dLng / 2);
+            return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          }
+
+          function stepMarkerAnimations(now) {
+            if (document.hidden) {
+              Object.keys(markerAnimations).forEach(id => {
+                const anim = markerAnimations[id];
+                if (currentMarkers[id]) {
+                  currentMarkers[id].setLatLng([anim.toLat, anim.toLng]);
+                }
+                delete markerAnimations[id];
+              });
+              markerAnimRafId = null;
+              return;
+            }
+
+            let hasActive = false;
+            Object.keys(markerAnimations).forEach(id => {
+              const anim = markerAnimations[id];
+              const marker = currentMarkers[id];
+              if (!marker) {
+                delete markerAnimations[id];
+                return;
+              }
+              const elapsed = now - anim.startTime;
+              const t = Math.min(1, Math.max(0, elapsed / anim.duration));
+              const lat = anim.fromLat + (anim.toLat - anim.fromLat) * t;
+              const lng = anim.fromLng + (anim.toLng - anim.fromLng) * t;
+              marker.setLatLng([lat, lng]);
+              if (t >= 1) {
+                delete markerAnimations[id];
+                if (typeof clusterGroup.refreshClusters === 'function') {
+                  clusterGroup.refreshClusters(marker);
+                }
+              } else {
+                hasActive = true;
+              }
+            });
+
+            if (hasActive) {
+              markerAnimRafId = requestAnimationFrame(stepMarkerAnimations);
+            } else {
+              markerAnimRafId = null;
+            }
+          }
+
+          function startMarkerAnimLoop() {
+            if (!markerAnimRafId && !document.hidden) {
+              markerAnimRafId = requestAnimationFrame(stepMarkerAnimations);
+            }
+          }
+
+          document.addEventListener('visibilitychange', () => {
+            if (document.hidden && markerAnimRafId) {
+              cancelAnimationFrame(markerAnimRafId);
+              markerAnimRafId = null;
+              Object.keys(markerAnimations).forEach(id => {
+                const anim = markerAnimations[id];
+                if (currentMarkers[id]) currentMarkers[id].setLatLng([anim.toLat, anim.toLng]);
+                delete markerAnimations[id];
+              });
+            }
+          });
+
           function updateMarkers(markers) {
             if (!Array.isArray(markers)) return;
             cachedMarkersData = markers;
@@ -543,24 +682,50 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
             const newMarkerIds = new Set(markers.map(m => m.id));
             Object.keys(currentMarkers).forEach(id => {
               if (!newMarkerIds.has(id)) {
-                map.removeLayer(currentMarkers[id]);
+                delete markerAnimations[id];
+                pulsingEventIds.delete(id);
+                clusterGroup.removeLayer(currentMarkers[id]);
                 delete currentMarkers[id];
               }
             });
 
             markers.forEach(m => {
               if (currentMarkers[m.id]) {
-                currentMarkers[m.id].setLatLng([m.latitude, m.longitude]);
+                const cur = currentMarkers[m.id].getLatLng();
+                const dist = webHaversineMeters(cur.lat, cur.lng, m.latitude, m.longitude);
+                if (document.hidden || !Number.isFinite(dist) || dist > ${MOBILE_BASEMAP_CONFIG.teleportSnapMeters}) {
+                  delete markerAnimations[m.id];
+                  currentMarkers[m.id].setLatLng([m.latitude, m.longitude]);
+                  if (typeof clusterGroup.refreshClusters === 'function') {
+                    clusterGroup.refreshClusters(currentMarkers[m.id]);
+                  }
+                } else if (dist > 0.05) {
+                  markerAnimations[m.id] = {
+                    fromLat: cur.lat,
+                    fromLng: cur.lng,
+                    toLat: m.latitude,
+                    toLng: m.longitude,
+                    startTime: performance.now(),
+                    duration: ${MOBILE_BASEMAP_CONFIG.markerLerpDurationMs}
+                  };
+                  startMarkerAnimLoop();
+                }
               } else {
                 const visual = getMarkerVisual(m);
                 const approxStyle = m.isApproximate ? 'border-style: dashed; opacity: 0.85;' : '';
-                const htmlStr = '<div class="custom-emoji-pin" style="background-color: ' + visual.color + '; box-shadow: 0 4px 14px ' + visual.glow + '; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ffffff; ' + approxStyle + ' display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; user-select: none; transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);">' + visual.emoji + '</div>';
+                const isEvent = m.type === 'event' || m.type === 'events' || m.layerType === 'event';
+                const shouldPulse = isEvent && pulsingEventIds.size < ${MOBILE_BASEMAP_CONFIG.maxPulsingHalos};
+                const pulseClass = shouldPulse ? ' astra-event-pulse' : '';
+                if (shouldPulse) pulsingEventIds.add(m.id);
+
+                const htmlStr = '<div class="custom-emoji-pin' + pulseClass + '" style="background-color: ' + visual.color + '; box-shadow: 0 4px 14px ' + visual.glow + '; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #ffffff; ' + approxStyle + ' display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; user-select: none; transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);">' + visual.emoji + '</div>';
 
                 const icon = L.divIcon({ html: htmlStr, className: 'custom-leaflet-marker', iconSize: [38, 38], iconAnchor: [19, 19] });
-                const marker = L.marker([m.latitude, m.longitude], { icon }).addTo(map);
+                const marker = L.marker([m.latitude, m.longitude], { icon });
                 marker.on('click', () => {
                   window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MARKER_PRESS', id: m.id }));
                 });
+                clusterGroup.addLayer(marker);
                 currentMarkers[m.id] = marker;
               }
             });

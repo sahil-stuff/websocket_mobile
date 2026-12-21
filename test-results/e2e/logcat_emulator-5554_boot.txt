@@ -1,0 +1,14 @@
+12-18 11:37:19.550 W/ReactNativeJS( 3820): `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-18 11:37:19.550 W/ReactNativeJS( 3820): `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
+12-18 11:37:19.673 I/ReactNativeJS( 3820): Running "main
+12-18 11:37:19.689 D/AndroidRuntime( 4537): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:37:19.728 I/AndroidRuntime( 4537): Using default boot image
+12-18 11:37:19.728 I/AndroidRuntime( 4537): Leaving lock profiling enabled
+12-18 11:37:20.259 D/AndroidRuntime( 4537): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:37:21.620 D/AndroidRuntime( 4537): Shutting down VM
+12-18 11:37:21.668 I/ReactNativeJS( 3820): { error: [AbortError: Aborted] }
+12-18 11:38:12.519 D/AndroidRuntime( 5444): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:38:12.553 I/AndroidRuntime( 5444): Using default boot image
+12-18 11:38:12.553 I/AndroidRuntime( 5444): Leaving lock profiling enabled
+12-18 11:38:12.954 D/AndroidRuntime( 5444): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:38:14.121 D/AndroidRuntime( 5444): Shutting down VM

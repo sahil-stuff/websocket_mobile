@@ -1,23 +1,97 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSelector } from 'react-redux';
 import { theme } from '../../src/theme/tokens';
+import { ASTRA_APP } from '../../src/theme/astraAppTokens';
 import { datingApi } from '../../src/services/datingApi';
 import { useToast } from '../../src/context/ToastContext';
 
+export function validateDatingCreatePayload(input: {
+  displayName: string;
+  age: string | number;
+  gender: string;
+  bio?: string;
+  interests?: string;
+}): {
+  valid: boolean;
+  error?: string;
+  payload?: { displayName: string; age: number; gender: 'male' | 'female' | 'other'; bio: string; interests: string[] };
+} {
+  const displayName = input.displayName.trim();
+  if (displayName.length < 2) {
+    return { valid: false, error: 'Display name must be at least 2 characters' };
+  }
+  const parsedAge = Number(input.age);
+  if (!Number.isFinite(parsedAge) || !Number.isInteger(parsedAge) || parsedAge < 18 || parsedAge > 100) {
+    return { valid: false, error: 'Enter a valid age between 18 and 100' };
+  }
+  const g = input.gender.trim().toLowerCase();
+  const gender: 'male' | 'female' | 'other' = g === 'male' || g === 'female' ? g : 'other';
+  const interests = (input.interests || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  return {
+    valid: true,
+    payload: {
+      displayName,
+      age: parsedAge,
+      gender,
+      bio: (input.bio || '').trim(),
+      interests,
+    },
+  };
+}
+
 export default function DatingProfileCreateScreen() {
   const router = useRouter();
-  const { showInfo, showError } = useToast();
+  const { showSuccess, showInfo, showError } = useToast();
+  const mainUser = useSelector((state: any) => state.auth?.user);
 
-  const [step, setStep] = useState(1);
-  const [displayName, setDisplayName] = useState('Shahid Beka');
-  const [age, setAge] = useState('24');
-  const [gender, setGender] = useState('Male');
-  const [bio, setBio] = useState('Full-stack software engineer loving WebRTC real-time systems and mobile UX design! ☕');
+  const [displayName, setDisplayName] = useState('');
+  const [age, setAge] = useState('');
+  const [gender, setGender] = useState<'male' | 'female' | 'other'>('other');
+  const [bio, setBio] = useState('');
+  const [interests, setInterests] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleImportMainProfile = () => {
+    if (!mainUser) {
+      showError('Main profile not loaded yet');
+      return;
+    }
+    const name = mainUser.displayName || mainUser.name || mainUser.username || '';
+    if (name) setDisplayName(name);
+    if (typeof mainUser.bio === 'string' && mainUser.bio.trim()) setBio(mainUser.bio.trim());
+    showInfo('Imported display name and bio from your main profile');
+  };
+
+  const handleSubmit = async () => {
+    const check = validateDatingCreatePayload({ displayName, age, gender, bio, interests });
+    if (!check.valid || !check.payload) {
+      showError(check.error || 'Please fill in all required fields');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      try {
+        await datingApi.createProfile(check.payload);
+      } catch {
+        await datingApi.updateProfile(check.payload);
+      }
+      showSuccess('Dating profile saved');
+      router.replace('/(tabs)/location/dating' as any);
+    } catch (e: any) {
+      showError(e?.response?.data?.message || e?.message || 'Failed to create profile');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <View style={styles.container}>
-      {/* Top Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
           <Text style={styles.backLink}>← Back</Text>
@@ -27,75 +101,58 @@ export default function DatingProfileCreateScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Step Indicator Pills (Matching Web App Screenshot 5) */}
         <View style={styles.wizardHeader}>
-          <View style={styles.heartLogo}>
-            <Text style={styles.heartText}>❤️</Text>
-          </View>
-          <Text style={styles.subtitle}>Set up your dating profile to start discovering matches</Text>
-
-          <View style={styles.stepPillRow}>
-            <View style={[styles.stepDot, step >= 1 && styles.stepDotActive]}>
-              <Text style={styles.stepDotText}>1</Text>
-            </View>
-            <View style={styles.stepLine} />
-            <View style={[styles.stepDot, step >= 2 && styles.stepDotActive]}>
-              <Text style={styles.stepDotText}>2</Text>
-            </View>
-            <View style={styles.stepLine} />
-            <View style={[styles.stepDot, step >= 3 && styles.stepDotActive]}>
-              <Text style={styles.stepDotText}>3</Text>
-            </View>
-            <View style={styles.stepLine} />
-            <View style={[styles.stepDot, step >= 4 && styles.stepDotActive]}>
-              <Text style={styles.stepDotText}>4</Text>
-            </View>
-          </View>
+          <Text style={styles.subtitle}>Set up your opt-in dating profile to discover nearby matches</Text>
         </View>
 
-        {/* Wizard Form Glass Card */}
         <View style={styles.glassCard}>
           <Text style={styles.cardTitle}>Basic Information</Text>
-          <Text style={styles.cardSubtitle}>Tell us about yourself</Text>
+          <Text style={styles.cardSubtitle}>Separate from your main social profile</Text>
 
-          {/* Import Main Profile Button */}
-          <TouchableOpacity style={styles.importBtn} onPress={() => showInfo('Profile data synced')}>
-            <Text style={styles.importBtnText}>📥 Import from Main Profile</Text>
+          <TouchableOpacity style={styles.importBtn} onPress={handleImportMainProfile}>
+            <Text style={styles.importBtnText}>Import from Main Profile</Text>
           </TouchableOpacity>
 
-          {/* Display Name */}
           <View style={styles.field}>
             <Text style={styles.label}>DISPLAY NAME *</Text>
             <TextInput
               value={displayName}
               onChangeText={setDisplayName}
+              placeholder="Your dating display name"
+              placeholderTextColor={ASTRA_APP.textMuted}
               style={styles.glassInput}
             />
           </View>
 
-          {/* Age & Gender Row */}
-          <View style={styles.row}>
-            <View style={[styles.field, { flex: 1 }]}>
-              <Text style={styles.label}>AGE *</Text>
-              <TextInput
-                value={age}
-                onChangeText={setAge}
-                keyboardType="number-pad"
-                style={styles.glassInput}
-              />
-            </View>
+          <View style={styles.field}>
+            <Text style={styles.label}>AGE (18-100) *</Text>
+            <TextInput
+              value={age}
+              onChangeText={setAge}
+              keyboardType="number-pad"
+              placeholder="e.g. 25"
+              placeholderTextColor={ASTRA_APP.textMuted}
+              style={styles.glassInput}
+            />
+          </View>
 
-            <View style={[styles.field, { flex: 1 }]}>
-              <Text style={styles.label}>GENDER *</Text>
-              <TextInput
-                value={gender}
-                onChangeText={setGender}
-                style={styles.glassInput}
-              />
+          <View style={styles.field}>
+            <Text style={styles.label}>GENDER *</Text>
+            <View style={styles.genderRow}>
+              {(['male', 'female', 'other'] as const).map((g) => (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => setGender(g)}
+                  style={[styles.genderPill, gender === g && styles.genderPillActive]}
+                >
+                  <Text style={[styles.genderText, gender === g && styles.genderTextActive]}>
+                    {g.charAt(0).toUpperCase() + g.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
           </View>
 
-          {/* Bio */}
           <View style={styles.field}>
             <Text style={styles.label}>BIO</Text>
             <TextInput
@@ -103,29 +160,27 @@ export default function DatingProfileCreateScreen() {
               onChangeText={setBio}
               multiline
               numberOfLines={3}
+              placeholder="Write a short bio..."
+              placeholderTextColor={ASTRA_APP.textMuted}
               style={[styles.glassInput, styles.textArea]}
             />
           </View>
 
-          {/* Next CTA */}
-          <TouchableOpacity
-            onPress={async () => {
-              try {
-                await datingApi.createProfile({
-                  displayName,
-                  age: parseInt(age),
-                  gender,
-                  bio
-                });
-                router.push('/(tabs)/location/dating' as any);
-              } catch(e: any) {
-                console.warn(e);
-                showError(e.response?.data?.message || e.message || 'Failed to create profile');
-              }
-            }}
-            style={styles.primaryBtn}
-          >
-            <Text style={styles.primaryBtnText}>Save Profile & Start Swiping ❤️</Text>
+          <View style={styles.field}>
+            <Text style={styles.label}>INTERESTS (comma separated)</Text>
+            <TextInput
+              value={interests}
+              onChangeText={setInterests}
+              placeholder="Music, Coffee, Travel"
+              placeholderTextColor={ASTRA_APP.textMuted}
+              style={styles.glassInput}
+            />
+          </View>
+
+          <TouchableOpacity onPress={handleSubmit} disabled={submitting} style={styles.primaryBtn}>
+            <Text style={styles.primaryBtnText}>
+              {submitting ? 'Saving Profile...' : 'Save Profile & Start Discovering'}
+            </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -134,10 +189,7 @@ export default function DatingProfileCreateScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.bg.base,
-  },
+  container: { flex: 1, backgroundColor: ASTRA_APP.canvas },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -145,145 +197,66 @@ const styles = StyleSheet.create({
     paddingTop: 54,
     paddingHorizontal: 20,
     paddingBottom: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    backgroundColor: ASTRA_APP.surface,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    borderBottomColor: ASTRA_APP.border,
   },
-  backLink: {
-    color: '#60a5fa',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#ffffff',
-    fontFamily: theme.typography.fontFamily.display,
-  },
-  scrollContent: {
-    padding: 20,
-    gap: 20,
-  },
-  wizardHeader: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  heartLogo: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: theme.colors.accent.dating,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heartText: {
-    fontSize: 24,
-  },
-  subtitle: {
-    fontSize: 12,
-    color: '#94a3b8',
-    textAlign: 'center',
-  },
-  stepPillRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-  },
-  stepDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepDotActive: {
-    backgroundColor: theme.colors.accent.dating,
-  },
-  stepDotText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: 'bold',
-  },
-  stepLine: {
-    width: 20,
-    height: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-  },
+  backLink: { color: ASTRA_APP.brandText, fontSize: 13, fontWeight: 'bold' },
+  headerTitle: { fontSize: 16, fontWeight: 'bold', color: ASTRA_APP.textPrimary, fontFamily: theme.typography.fontFamily.display },
+  scrollContent: { padding: 20, gap: 16 },
+  wizardHeader: { alignItems: 'center' },
+  subtitle: { fontSize: 12, color: ASTRA_APP.textMuted, textAlign: 'center' },
   glassCard: {
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    backgroundColor: ASTRA_APP.surfaceSolid,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 28,
+    borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusModal,
     padding: 20,
     gap: 14,
   },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#ffffff',
-    fontFamily: theme.typography.fontFamily.display,
-  },
-  cardSubtitle: {
-    fontSize: 11,
-    color: '#94a3b8',
-  },
+  cardTitle: { fontSize: 16, fontWeight: 'bold', color: ASTRA_APP.textPrimary, fontFamily: theme.typography.fontFamily.display },
+  cardSubtitle: { fontSize: 12, color: ASTRA_APP.textMuted },
   importBtn: {
-    backgroundColor: 'rgba(13, 89, 242, 0.2)',
-    borderColor: 'rgba(13, 89, 242, 0.4)',
+    backgroundColor: ASTRA_APP.brandGlow,
+    borderColor: ASTRA_APP.brand,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: ASTRA_APP.radiusCard,
     paddingVertical: 10,
     alignItems: 'center',
   },
-  importBtnText: {
-    color: '#60a5fa',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  field: {
-    gap: 4,
-  },
-  label: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: '#cbd5e1',
-    letterSpacing: 0.8,
-  },
+  importBtnText: { color: ASTRA_APP.brandText, fontSize: 12, fontWeight: 'bold' },
+  field: { gap: 6 },
+  label: { fontSize: 11, fontWeight: 'bold', color: ASTRA_APP.textMuted, letterSpacing: 0.8 },
   glassInput: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: ASTRA_APP.surfaceRaised,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 14,
+    borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusCard,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: '#f8fafc',
+    color: ASTRA_APP.textPrimary,
     fontSize: 14,
   },
-  textArea: {
-    height: 72,
-    textAlignVertical: 'top',
+  textArea: { height: 72, textAlignVertical: 'top' },
+  genderRow: { flexDirection: 'row', gap: 8 },
+  genderPill: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: ASTRA_APP.radiusCard,
+    backgroundColor: ASTRA_APP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_APP.border,
   },
-  row: {
-    flexDirection: 'row',
-    gap: 12,
-  },
+  genderPillActive: { backgroundColor: ASTRA_APP.violetBg, borderColor: ASTRA_APP.violet },
+  genderText: { color: ASTRA_APP.textSecondary, fontSize: 13, fontWeight: '600' },
+  genderTextActive: { color: ASTRA_APP.violetText, fontWeight: 'bold' },
   primaryBtn: {
-    backgroundColor: theme.colors.accent.dating,
-    borderRadius: 14,
+    backgroundColor: ASTRA_APP.brand,
+    borderRadius: ASTRA_APP.radiusCard,
     paddingVertical: 14,
     alignItems: 'center',
     marginTop: 8,
-    shadowColor: theme.colors.accent.dating,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 6,
   },
-  primaryBtnText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
+  primaryBtnText: { color: ASTRA_APP.textOnBrand, fontSize: 14, fontWeight: 'bold' },
 });

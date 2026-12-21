@@ -1,100 +1,80 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Dimensions,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { View, Text, TouchableOpacity, FlatList, ActivityIndicator, StyleSheet, RefreshControl, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
-import { axiosClient } from '../../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../../src/core/api/endpoints';
+import { MaterialIcons } from '@expo/vector-icons';
+import { locationApi } from '../../../src/services/locationApi';
+import { useToast } from '../../../src/context/ToastContext';
+import { ASTRA_MAP } from '../../../src/theme/astraMapTokens';
 
-interface LocationHistoryItem {
-  id: string;
-  locationName: string;
-  category: string;
-  timestamp: string;
-  duration: string;
-  coordinates: { latitude: number; longitude: number };
+export type HistoryTimeframe = 'today' | '7d' | '30d' | 'all';
+
+const TIMEFRAMES: { key: HistoryTimeframe; label: string }[] = [
+  { key: 'today', label: 'Today' },
+  { key: '7d', label: '7 Days' },
+  { key: '30d', label: '30 Days' },
+  { key: 'all', label: 'All' },
+];
+
+export function filterHistoryByTimeframe(items: any[], timeframe: HistoryTimeframe, nowMs = Date.now()): any[] {
+  if (!Array.isArray(items) || timeframe === 'all') return Array.isArray(items) ? items : [];
+  const windowMs =
+    timeframe === 'today'
+      ? 24 * 60 * 60 * 1000
+      : timeframe === '7d'
+      ? 7 * 24 * 60 * 60 * 1000
+      : 30 * 24 * 60 * 60 * 1000;
+  return items.filter((item) => {
+    const rawTs = item?.timestamp || item?.createdAt || item?.lastUpdate;
+    if (!rawTs) return false;
+    const t = new Date(rawTs).getTime();
+    if (!Number.isFinite(t)) return false;
+    return nowMs - t <= windowMs;
+  });
 }
 
 export default function LocationHistoryScreen() {
   const router = useRouter();
+  const { showSuccess, showError } = useToast();
+
+  const [items, setItems] = useState<any[]>([]);
+  const [timeframe, setTimeframe] = useState<HistoryTimeframe>('all');
   const [loading, setLoading] = useState(true);
-  const [timeFilter, setTimeFilter] = useState<'today' | 'week' | 'month'>('week');
-  const [historyItems, setHistoryItems] = useState<LocationHistoryItem[]>([]);
-  const [stats, setStats] = useState({
-    totalPlaces: 14,
-    totalDistanceKm: '42.5',
-    mostVisited: 'Downtown Tech Hub',
-    ghostModeHours: '18h',
-  });
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchHistory();
-  }, [timeFilter]);
-
-  const fetchHistory = async () => {
+  const loadHistory = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      const res = await axiosClient.get(ENDPOINTS.LOCATION.HISTORY, {
-        params: { range: timeFilter },
-      });
-      if (res.data?.success && res.data?.data) {
-        setHistoryItems(res.data.data);
-      } else {
-        // Mock fallback data for demonstration
-        setHistoryItems([
-          {
-            id: '1',
-            locationName: 'Central Park Lounge',
-            category: 'Social Spot',
-            timestamp: 'Today, 2:15 PM',
-            duration: '1h 45m',
-            coordinates: { latitude: 37.7749, longitude: -122.4194 },
-          },
-          {
-            id: '2',
-            locationName: 'Innovation Hub & Coworking',
-            category: 'Workplace',
-            timestamp: 'Yesterday, 10:00 AM',
-            duration: '6h 30m',
-            coordinates: { latitude: 37.7833, longitude: -122.4167 },
-          },
-          {
-            id: '3',
-            locationName: 'Blue Bottle Cafe',
-            category: 'Dining',
-            timestamp: 'Oct 14, 4:30 PM',
-            duration: '45m',
-            coordinates: { latitude: 37.7695, longitude: -122.4469 },
-          },
-          {
-            id: '4',
-            locationName: 'Skyline Viewpoint',
-            category: 'Recreation',
-            timestamp: 'Oct 12, 6:00 PM',
-            duration: '2h 10m',
-            coordinates: { latitude: 37.8083, longitude: -122.4156 },
-          },
-        ]);
-      }
-    } catch (err) {
-      console.warn('Failed to fetch location history:', err);
+      const res = await locationApi.getHistory(100);
+      const list = Array.isArray(res?.history)
+        ? res.history
+        : Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res)
+        ? res
+        : [];
+      setItems(list);
+    } catch (e: any) {
+      setItems([]);
+      setError(e?.response?.data?.message || 'Unable to load location history');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, []);
 
-  const handleClearHistory = () => {
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
+
+  const filteredItems = useMemo(() => filterHistoryByTimeframe(items, timeframe), [items, timeframe]);
+
+  const confirmClear = () => {
     Alert.alert(
       'Clear Location History',
-      'Are you sure you want to permanently erase your movement timeline?',
+      'Permanently delete all recorded location history from the server?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -102,11 +82,11 @@ export default function LocationHistoryScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await axiosClient.delete(ENDPOINTS.LOCATION.HISTORY);
-              setHistoryItems([]);
-              Alert.alert('Cleared', 'Your location history has been erased.');
-            } catch {
-              setHistoryItems([]);
+              await locationApi.clearHistory();
+              setItems([]);
+              showSuccess('Location history cleared on server');
+            } catch (e: any) {
+              showError(e?.response?.data?.message || 'Failed to clear history');
             }
           },
         },
@@ -115,181 +95,119 @@ export default function LocationHistoryScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: '#090d16' }} contentContainerStyle={{ padding: 16 }}>
-      {/* Header Title */}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+    <View style={s.root}>
+      <View style={s.header}>
         <View>
-          <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#ffffff' }}>📜 Location History</Text>
-          <Text style={{ fontSize: 13, color: '#94a3b8', marginTop: 2 }}>
-            Analytics & Timeline of Places Visited
+          <Text style={s.h1}>Location History</Text>
+          <Text style={s.sub}>
+            Showing {filteredItems.length} of {items.length} check-ins
           </Text>
         </View>
-
-        <TouchableOpacity
-          onPress={handleClearHistory}
-          style={{
-            paddingVertical: 6,
-            paddingHorizontal: 12,
-            backgroundColor: 'rgba(239, 68, 68, 0.15)',
-            borderColor: 'rgba(239, 68, 68, 0.4)',
-            borderWidth: 1,
-            borderRadius: 8,
-          }}
-        >
-          <Text style={{ color: '#f87171', fontSize: 12, fontWeight: 'bold' }}>Clear Log</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Analytics Metric Cards */}
-      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 20 }}>
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(15, 23, 42, 0.8)',
-            borderColor: 'rgba(255, 255, 255, 0.1)',
-            borderWidth: 1,
-            borderRadius: 14,
-            padding: 14,
-          }}
-        >
-          <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#38bdf8' }}>{stats.totalPlaces}</Text>
-          <Text style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>Places Visited</Text>
-        </View>
-
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(15, 23, 42, 0.8)',
-            borderColor: 'rgba(255, 255, 255, 0.1)',
-            borderWidth: 1,
-            borderRadius: 14,
-            padding: 14,
-          }}
-        >
-          <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#a855f7' }}>{stats.totalDistanceKm} km</Text>
-          <Text style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>Distance Covered</Text>
-        </View>
-
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(15, 23, 42, 0.8)',
-            borderColor: 'rgba(255, 255, 255, 0.1)',
-            borderWidth: 1,
-            borderRadius: 14,
-            padding: 14,
-          }}
-        >
-          <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#10b981' }}>{stats.ghostModeHours}</Text>
-          <Text style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>Ghost Mode</Text>
-        </View>
-      </View>
-
-      {/* Time Filter Segment Controls */}
-      <View
-        style={{
-          flexDirection: 'row',
-          backgroundColor: 'rgba(15, 23, 42, 0.9)',
-          borderRadius: 12,
-          padding: 4,
-          marginBottom: 16,
-          borderWidth: 1,
-          borderColor: 'rgba(255, 255, 255, 0.08)',
-        }}
-      >
-        {(['today', 'week', 'month'] as const).map((filter) => (
-          <TouchableOpacity
-            key={filter}
-            onPress={() => setTimeFilter(filter)}
-            style={{
-              flex: 1,
-              paddingVertical: 8,
-              borderRadius: 8,
-              alignItems: 'center',
-              backgroundColor: timeFilter === filter ? '#0d59f2' : 'transparent',
-            }}
-          >
-            <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: 'bold', textTransform: 'capitalize' }}>
-              {filter === 'today' ? 'Today' : filter === 'week' ? 'Past 7 Days' : 'Past 30 Days'}
-            </Text>
+        {items.length > 0 && (
+          <TouchableOpacity style={s.clearBtn} onPress={confirmClear}>
+            <MaterialIcons name="delete-outline" size={16} color={ASTRA_MAP.danger} />
+            <Text style={s.clearText}>Clear</Text>
           </TouchableOpacity>
-        ))}
+        )}
       </View>
 
-      {/* Timeline List */}
+      <View style={s.chipsRow}>
+        {TIMEFRAMES.map((tf) => {
+          const active = timeframe === tf.key;
+          return (
+            <TouchableOpacity
+              key={tf.key}
+              style={[s.chip, active && s.chipActive]}
+              onPress={() => setTimeframe(tf.key)}
+            >
+              <Text style={[s.chipText, active && s.chipTextActive]}>{tf.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       {loading ? (
-        <View style={{ padding: 40, alignItems: 'center' }}>
-          <ActivityIndicator size="large" color="#0d59f2" />
+        <View style={s.center}>
+          <ActivityIndicator color={ASTRA_MAP.event} />
         </View>
-      ) : historyItems.length === 0 ? (
-        <View
-          style={{
-            padding: 30,
-            backgroundColor: 'rgba(15, 23, 42, 0.6)',
-            borderRadius: 16,
-            alignItems: 'center',
-            borderWidth: 1,
-            borderColor: 'rgba(255, 255, 255, 0.08)',
-          }}
-        >
-          <Ionicons name="location-outline" size={40} color="#64748b" />
-          <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: 'bold', marginTop: 8 }}>
-            No History Recorded
-          </Text>
-          <Text style={{ color: '#94a3b8', fontSize: 12, textAlign: 'center', marginTop: 4 }}>
-            Enable location tracking or turn off Ghost Mode to log place visits.
-          </Text>
+      ) : error ? (
+        <View style={s.center}>
+          <Text style={s.errorText}>{error}</Text>
+          <TouchableOpacity style={s.retryBtn} onPress={() => loadHistory(true)}>
+            <Text style={s.retryText}>Retry</Text>
+          </TouchableOpacity>
         </View>
       ) : (
-        historyItems.map((item, index) => (
-          <View
-            key={item.id}
-            style={{
-              flexDirection: 'row',
-              marginBottom: 14,
-              backgroundColor: 'rgba(15, 23, 42, 0.8)',
-              borderColor: 'rgba(255, 255, 255, 0.08)',
-              borderWidth: 1,
-              borderRadius: 14,
-              padding: 14,
-              alignItems: 'center',
-            }}
-          >
-            <View
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 22,
-                backgroundColor: 'rgba(13, 89, 242, 0.2)',
-                alignItems: 'center',
-                justifyContent: 'center',
-                marginRight: 12,
-              }}
-            >
-              <Ionicons name="location" size={22} color="#38bdf8" />
-            </View>
-
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: 'bold' }}>{item.locationName}</Text>
-              <Text style={{ color: '#94a3b8', fontSize: 12, marginTop: 2 }}>
-                {item.category} • Dwell: {item.duration}
+        <FlatList
+          data={filteredItems}
+          keyExtractor={(item, i) => String(item._id || item.id || i)}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadHistory(true)} tintColor={ASTRA_MAP.event} />}
+          contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 40 }}
+          ListEmptyComponent={
+            <View style={s.center}>
+              <MaterialIcons name="history" size={38} color={ASTRA_MAP.textMuted} />
+              <Text style={s.muted}>
+                {items.length > 0 ? 'No history entries in this timeframe.' : 'No location history recorded yet.'}
               </Text>
-              <Text style={{ color: '#64748b', fontSize: 11, marginTop: 2 }}>{item.timestamp}</Text>
             </View>
-
-            <TouchableOpacity
-              onPress={() => router.push(`/(tabs)/location?lat=${item.coordinates.latitude}&lng=${item.coordinates.longitude}`)}
-              style={{
-                padding: 8,
-                backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                borderRadius: 8,
-              }}
-            >
-              <Ionicons name="navigate-outline" size={18} color="#ffffff" />
-            </TouchableOpacity>
-          </View>
-        ))
+          }
+          renderItem={({ item }) => {
+            const lat = item.location?.coordinates?.[1] ?? item.latitude;
+            const lng = item.location?.coordinates?.[0] ?? item.longitude;
+            const label = item.placeName || item.address || (typeof lat === 'number' && typeof lng === 'number' ? `${lat.toFixed(4)}, ${lng.toFixed(4)}` : 'Recorded Point');
+            const ts = item.timestamp || item.createdAt ? new Date(item.timestamp || item.createdAt).toLocaleString() : '';
+            return (
+              <View style={s.card}>
+                <View style={s.row}>
+                  <MaterialIcons name="place" size={18} color={ASTRA_MAP.event} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.title} numberOfLines={1}>{label}</Text>
+                    {!!ts && <Text style={s.time}>{ts}</Text>}
+                  </View>
+                  {typeof lat === 'number' && typeof lng === 'number' && (
+                    <TouchableOpacity
+                      style={s.viewBtn}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/(tabs)/location',
+                          params: { navLat: String(lat), navLng: String(lng), navName: label },
+                        } as any)
+                      }
+                    >
+                      <Text style={s.viewText}>Map</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            );
+          }}
+        />
       )}
-    </ScrollView>
+    </View>
   );
 }
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: ASTRA_MAP.canvas },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 },
+  h1: { color: ASTRA_MAP.textPrimary, fontSize: 20, fontWeight: '700' },
+  sub: { color: ASTRA_MAP.textMuted, fontSize: 12, marginTop: 2 },
+  clearBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: ASTRA_MAP.radiusCard, backgroundColor: ASTRA_MAP.dangerBg, borderWidth: 1, borderColor: ASTRA_MAP.danger },
+  clearText: { color: ASTRA_MAP.danger, fontSize: 12, fontWeight: '700' },
+  chipsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 6 },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: ASTRA_MAP.radiusPill, backgroundColor: ASTRA_MAP.surfaceSolid, borderWidth: 1, borderColor: ASTRA_MAP.border },
+  chipActive: { backgroundColor: ASTRA_MAP.eventBg, borderColor: ASTRA_MAP.event },
+  chipText: { color: ASTRA_MAP.textSecondary, fontSize: 12, fontWeight: '600' },
+  chipTextActive: { color: ASTRA_MAP.eventText },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 },
+  muted: { color: ASTRA_MAP.textMuted, fontSize: 13 },
+  errorText: { color: ASTRA_MAP.danger, fontSize: 13, textAlign: 'center' },
+  retryBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: ASTRA_MAP.radiusCard, backgroundColor: ASTRA_MAP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_MAP.borderStrong },
+  retryText: { color: ASTRA_MAP.textPrimary, fontWeight: '600' },
+  card: { backgroundColor: ASTRA_MAP.surfaceSolid, borderRadius: ASTRA_MAP.radiusCard, borderWidth: 1, borderColor: ASTRA_MAP.border, padding: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { color: ASTRA_MAP.textPrimary, fontSize: 14, fontWeight: '600' },
+  time: { color: ASTRA_MAP.textMuted, fontSize: 11.5, marginTop: 2 },
+  viewBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: ASTRA_MAP.radiusCard, backgroundColor: ASTRA_MAP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_MAP.borderStrong },
+  viewText: { color: ASTRA_MAP.eventText, fontSize: 12, fontWeight: '700' },
+});

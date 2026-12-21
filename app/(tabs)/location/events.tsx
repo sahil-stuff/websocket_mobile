@@ -1,438 +1,533 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, TouchableOpacity, FlatList, Switch, ActivityIndicator, Alert, ScrollView, StyleSheet, Modal } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import {
+  View, Text, TouchableOpacity, FlatList, Modal, TextInput,
+  ActivityIndicator, StyleSheet, RefreshControl, Switch, ScrollView,
+} from 'react-native';
+import * as Location from 'expo-location';
+import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useRouter, useFocusEffect } from 'expo-router';
-import * as ExpoLocation from 'expo-location';
 import { eventsApi } from '../../../src/services/locationApi';
 import { useToast } from '../../../src/context/ToastContext';
-import { useUserProfileNavigation } from '../../../src/hooks/useUserProfileNavigation';
+import { ASTRA_MAP } from '../../../src/theme/astraMapTokens';
 
-const CATEGORIES = [
-  { id: 'all', label: 'All', icon: '🌟' },
-  { id: 'social', label: 'Social', icon: '🍻' },
-  { id: 'music', label: 'Music', icon: '🎵' },
-  { id: 'tech', label: 'Tech', icon: '💻' },
-  { id: 'sports', label: 'Sports', icon: '⚽' },
-  { id: 'food', label: 'Food', icon: '🍔' },
-  { id: 'art', label: 'Art', icon: '🎨' },
-];
+const CATEGORIES = ['all', 'music', 'tech', 'social', 'sports', 'food'] as const;
 
-export default function EventsSubServiceScreen() {
-  const [activeCategory, setActiveCategory] = useState('all');
-  const [anonymousRsvp, setAnonymousRsvp] = useState(false);
-  const [events, setEvents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
+export function formatEventTime(item: any): string {
+  const raw = item?.startDate || item?.startTime || item?.startsAt || item?.date;
+  if (!raw) return 'Time TBA';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
 
+export function formatEventVenue(item: any): string {
+  if (typeof item?.venue === 'string' && item.venue.trim()) return item.venue.trim();
+  if (typeof item?.location?.address === 'string' && item.location.address.trim()) return item.location.address.trim();
+  if (typeof item?.location?.address?.formatted === 'string' && item.location.address.formatted.trim()) {
+    return item.location.address.formatted.trim();
+  }
+  const coords = item?.location?.coordinates;
+  if (Array.isArray(coords) && coords.length === 2) {
+    return `${Number(coords[1]).toFixed(3)}, ${Number(coords[0]).toFixed(3)}`;
+  }
+  return 'Nearby location';
+}
+
+export function getEventDisplayMeta(item: any): { hostName: string; attendeeCount: number } {
+  const hostObj = item?.organizer || item?.host || item?.createdBy;
+  const hostName =
+    (typeof hostObj === 'string' ? hostObj : hostObj?.displayName || hostObj?.name || hostObj?.username) ||
+    'Community Host';
+  const rawCount =
+    item?.attendeeCount ??
+    item?.attendeesCount ??
+    (Array.isArray(item?.attendees) ? item.attendees.length : 0);
+  const attendeeCount = typeof rawCount === 'number' && Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : 0;
+  return { hostName, attendeeCount };
+}
+
+export default function LocationEventsScreen() {
   const router = useRouter();
-  const { navigateToProfile, resolveTarget } = useUserProfileNavigation();
   const { showSuccess, showError } = useToast();
 
-  useEffect(() => {
-    fetchEvents();
-  }, [activeCategory]);
+  const [events, setEvents] = useState<any[]>([]);
+  const [category, setCategory] = useState<string>('all');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const coordsRef = useRef<{ lat: number; lng: number }>({ lat: 28.6139, lng: 77.209 });
 
-  useFocusEffect(
-    useCallback(() => {
-      fetchEvents();
-    }, [activeCategory])
-  );
+  const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
+  const [anonymousRsvp, setAnonymousRsvp] = useState(false);
 
-  const fetchEvents = async () => {
+  const [showCreate, setShowCreate] = useState(false);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [venue, setVenue] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadEvents = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setError(null);
+
     try {
-      setLoading(true);
-      const categoryParam = activeCategory === 'all' ? '' : activeCategory;
-      let userLat: number | undefined;
-      let userLng: number | undefined;
+      let lat = coordsRef.current.lat;
+      let lng = coordsRef.current.lng;
       try {
-        const { status } = await ExpoLocation.getForegroundPermissionsAsync();
-        if (status === 'granted') {
-          const loc = await ExpoLocation.getLastKnownPositionAsync({});
-          if (loc?.coords) {
-            userLat = loc.coords.latitude;
-            userLng = loc.coords.longitude;
-          }
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status === 'granted') {
+          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          lat = pos.coords.latitude;
+          lng = pos.coords.longitude;
+          coordsRef.current = { lat, lng };
         }
-      } catch (locErr) {
-        console.warn('Could not read GPS coords for events:', locErr);
-      }
+      } catch {}
 
-      const res = await eventsApi.getNearby({
-        lat: userLat,
-        lng: userLng,
-        radius: 50000,
-        category: categoryParam,
-      });
-      const eventsList = res.data?.events || res.events || (Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : []));
-      setEvents(eventsList);
-    } catch (error) {
-      console.error('Failed to fetch events:', error);
+      const params: any = { lat, lng, radius: 50000 };
+      if (category !== 'all') params.category = category;
+      const res = await eventsApi.getNearby(params);
+      const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : Array.isArray(res?.events) ? res.events : [];
+      setEvents(list);
+    } catch (e: any) {
+      setError(e?.response?.data?.message || e?.message || 'Failed to load nearby events');
     } finally {
       setLoading(false);
+      setRefreshing(false);
+    }
+  }, [category]);
+
+  useEffect(() => {
+    loadEvents();
+  }, [loadEvents]);
+
+  const handleRsvp = async (id: string, anonymous = false) => {
+    try {
+      await eventsApi.rsvp(id, anonymous);
+      showSuccess(anonymous ? 'Anonymous RSVP confirmed' : 'RSVP confirmed');
+      setSelectedEvent(null);
+      loadEvents(true);
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Could not RSVP right now');
     }
   };
 
-  const handleRsvp = async (eventId: string) => {
+  const handleCreate = async () => {
+    if (!title.trim()) {
+      showError('Event title is required');
+      return;
+    }
+    setSubmitting(true);
     try {
-      await eventsApi.rsvp(eventId, anonymousRsvp);
-      showSuccess('You have RSVPed to the event!');
-      fetchEvents();
-    } catch (error) {
-      console.error('Failed to RSVP:', error);
-      showError('Failed to RSVP');
+      const startIso = new Date(Date.now() + 3600 * 1000).toISOString();
+      const endIso = new Date(Date.now() + 3 * 3600 * 1000).toISOString();
+      await eventsApi.create({
+        title: title.trim(),
+        description: description.trim() || 'Live community event',
+        category: category === 'all' ? 'social' : category,
+        startDate: startIso,
+        endDate: endIso,
+        startTime: startIso,
+        location: {
+          type: 'Point',
+          coordinates: [coordsRef.current.lng, coordsRef.current.lat],
+          address: venue.trim() || 'Current Location',
+        },
+      });
+      showSuccess('Event created');
+      setShowCreate(false);
+      setTitle('');
+      setDescription('');
+      setVenue('');
+      loadEvents(true);
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Failed to create event');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
+    <View style={s.root}>
+      <View style={s.header}>
         <View>
-          <Text style={styles.headerTitle}>🎉 Discover Events</Text>
-          <Text style={styles.headerSubtitle}>Find what's happening near you</Text>
+          <Text style={s.h1}>Live Events</Text>
+          <Text style={s.sub}>Scheduled &amp; happening now near you</Text>
         </View>
-        <TouchableOpacity
-          onPress={() => router.push('/events/create' as any)}
-          style={{ backgroundColor: '#0d59f2', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6 }}
-        >
-          <MaterialIcons name="add" size={18} color="#fff" />
-          <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>Create</Text>
-        </TouchableOpacity>
+        <View style={s.headerBtns}>
+          <TouchableOpacity style={s.fullCreateBtn} onPress={() => router.push('/events/create' as any)}>
+            <MaterialIcons name="edit-calendar" size={16} color={ASTRA_MAP.eventText} />
+          </TouchableOpacity>
+          <TouchableOpacity style={s.addBtn} onPress={() => setShowCreate(true)}>
+            <MaterialIcons name="add" size={18} color="#09080f" />
+            <Text style={s.addBtnText}>Host</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {/* Categories */}
-      <View style={styles.categoriesContainer}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16 }}>
-          {CATEGORIES.map(cat => (
+      <FlatList
+        horizontal
+        data={CATEGORIES as unknown as string[]}
+        keyExtractor={(c) => c}
+        showsHorizontalScrollIndicator={false}
+        style={{ maxHeight: 46 }}
+        contentContainerStyle={s.chipsRow}
+        renderItem={({ item }) => {
+          const active = category === item;
+          return (
             <TouchableOpacity
-              key={cat.id}
-              style={[styles.categoryChip, activeCategory === cat.id && styles.activeCategoryChip]}
-              onPress={() => setActiveCategory(cat.id)}
+              onPress={() => setCategory(item)}
+              style={[s.chip, active && s.chipActive]}
             >
-              <Text style={styles.categoryIcon}>{cat.icon}</Text>
-              <Text style={[styles.categoryText, activeCategory === cat.id && styles.activeCategoryText]}>
-                {cat.label}
+              <Text style={[s.chipText, active && s.chipTextActive]}>
+                {item.charAt(0).toUpperCase() + item.slice(1)}
               </Text>
             </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
+          );
+        }}
+      />
 
-      {/* RSVP Toggle */}
-      <View style={styles.rsvpToggleContainer}>
-        <View>
-          <Text style={styles.rsvpToggleTitle}>Anonymous RSVP</Text>
-          <Text style={styles.rsvpToggleSubtitle}>Hide name in attendee list</Text>
-        </View>
-        <Switch
-          value={anonymousRsvp}
-          onValueChange={setAnonymousRsvp}
-          trackColor={{ false: '#334155', true: '#0d59f2' }}
-        />
-      </View>
-
-      {/* Events List */}
       {loading ? (
-        <ActivityIndicator color="#0d59f2" style={{ marginTop: 40 }} />
+        <View style={s.center}>
+          <ActivityIndicator color={ASTRA_MAP.event} />
+          <Text style={s.muted}>Loading events...</Text>
+        </View>
+      ) : error ? (
+        <View style={s.center}>
+          <MaterialIcons name="error-outline" size={32} color={ASTRA_MAP.danger} />
+          <Text style={s.errorText}>{error}</Text>
+          <TouchableOpacity style={s.retryBtn} onPress={() => loadEvents(true)}>
+            <Text style={s.retryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
       ) : (
         <FlatList
           data={events}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }}
-          keyExtractor={(item) => item._id || Math.random().toString()}
-          ListEmptyComponent={<Text style={{ color: '#94a3b8', textAlign: 'center', marginTop: 40 }}>No events nearby</Text>}
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <LinearGradient colors={['rgba(13, 89, 242, 0.2)', 'transparent']} style={styles.cardGradient} />
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => setSelectedEvent(item)}
-                accessibilityRole="button"
-                accessibilityLabel={`View details for ${item.title}`}
-              >
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                
-                <View style={styles.cardRow}>
-                  <MaterialIcons name="event" size={16} color="#94a3b8" />
-                  <Text style={styles.cardRowText}>
-                    {item.date ? new Date(item.date).toLocaleDateString() : 'TBD'}
-                  </Text>
-                </View>
-                
-                <View style={styles.cardRow}>
-                  <MaterialIcons name="location-on" size={16} color="#94a3b8" />
-                  <Text style={styles.cardRowText}>{item.location?.type || item.location?.address || 'Nearby Venue'}</Text>
-                </View>
-
-                <View style={styles.badgesRow}>
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>{item.attendees?.length || 0} Attending</Text>
-                  </View>
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>0.3 mi away</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => handleRsvp(item._id)}
-                style={styles.rsvpButton}
-              >
-                <Text style={styles.rsvpButtonText}>
-                  RSVP {anonymousRsvp ? '(Anonymous)' : ''}
-                </Text>
-              </TouchableOpacity>
+          keyExtractor={(item, i) => String(item._id || item.id || i)}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadEvents(true)} tintColor={ASTRA_MAP.event} />}
+          contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 40 }}
+          ListEmptyComponent={
+            <View style={s.center}>
+              <MaterialIcons name="event-busy" size={36} color={ASTRA_MAP.textMuted} />
+              <Text style={s.muted}>No events found in this category yet.</Text>
             </View>
-          )}
+          }
+          renderItem={({ item }) => {
+            const eventId = String(item._id || item.id);
+            const evLat = item.location?.coordinates?.[1] ?? item.latitude;
+            const evLng = item.location?.coordinates?.[0] ?? item.longitude;
+            const { hostName, attendeeCount } = getEventDisplayMeta(item);
+            return (
+              <TouchableOpacity
+                style={s.card}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setAnonymousRsvp(false);
+                  setSelectedEvent(item);
+                }}
+              >
+                <View style={s.cardTop}>
+                  <View style={s.liveBadge}>
+                    <View style={s.liveDot} />
+                    <Text style={s.liveText}>{(item.category || 'EVENT').toUpperCase()}</Text>
+                  </View>
+                  <Text style={s.timeText}>{formatEventTime(item)}</Text>
+                </View>
+                <Text style={s.cardTitle}>{item.title || item.name || 'Untitled Event'}</Text>
+                {!!item.description && (
+                  <Text style={s.cardDesc} numberOfLines={2}>{item.description}</Text>
+                )}
+                <View style={s.metaRow}>
+                  <MaterialIcons name="place" size={14} color={ASTRA_MAP.event} />
+                  <Text style={s.metaText} numberOfLines={1}>{formatEventVenue(item)}</Text>
+                </View>
+                <View style={s.metaSplitRow}>
+                  <View style={s.metaInline}>
+                    <MaterialIcons name="person-outline" size={14} color={ASTRA_MAP.textMuted} />
+                    <Text style={s.metaSubText} numberOfLines={1}>{hostName}</Text>
+                  </View>
+                  <View style={s.metaInline}>
+                    <MaterialIcons name="group" size={14} color={ASTRA_MAP.eventText} />
+                    <Text style={s.metaSubText}>
+                      {attendeeCount} going{item.maxAttendees ? ` / ${item.maxAttendees}` : ''}
+                    </Text>
+                  </View>
+                </View>
+                <View style={s.actions}>
+                  <TouchableOpacity style={s.rsvpBtn} onPress={() => handleRsvp(eventId, false)}>
+                    <MaterialIcons name="check-circle-outline" size={16} color="#09080f" />
+                    <Text style={s.rsvpText}>{item.isRsvped ? 'Going' : 'RSVP'}</Text>
+                  </TouchableOpacity>
+                  {typeof evLat === 'number' && typeof evLng === 'number' && (
+                    <TouchableOpacity
+                      style={s.mapBtn}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/(tabs)/location',
+                          params: { navLat: String(evLat), navLng: String(evLng), navName: item.title || 'Event' },
+                        } as any)
+                      }
+                    >
+                      <MaterialIcons name="map" size={16} color={ASTRA_MAP.textPrimary} />
+                      <Text style={s.mapBtnText}>Show on Map</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </TouchableOpacity>
+            );
+          }}
         />
       )}
 
-      {/* Selected Event Modal */}
-      {selectedEvent && (
-        <Modal visible animationType="slide" transparent onRequestClose={() => setSelectedEvent(null)}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle} numberOfLines={1}>{selectedEvent.title}</Text>
-                <TouchableOpacity onPress={() => setSelectedEvent(null)} accessibilityRole="button" accessibilityLabel="Close">
-                  <MaterialIcons name="close" size={24} color="#94a3b8" />
-                </TouchableOpacity>
-              </View>
-
-              {/* Host Identity Row */}
-              {(() => {
-                const hostObj = selectedEvent.host || selectedEvent.creator;
-                if (!hostObj) return null;
-
-                let verifiedHandle: string | undefined;
-                const rawHandle = hostObj.handle || hostObj.user?.handle;
-                if (typeof rawHandle === 'string') {
-                  const trimmed = rawHandle.trim().replace(/^@+/, '');
-                  if (trimmed.length > 0 && /^[a-zA-Z0-9_.-]+$/.test(trimmed)) {
-                    verifiedHandle = trimmed;
-                  }
-                }
-
-                let verifiedId: string | undefined;
-                const rawId = hostObj.user?._id || hostObj.userId || hostObj._id || hostObj.id;
-                if (typeof rawId === 'string' && /^[a-fA-F0-9]{24}$/.test(rawId.trim())) {
-                  verifiedId = rawId.trim();
-                }
-
-                const hostCandidate = verifiedHandle ? { handle: verifiedHandle, _id: verifiedId } : (verifiedId ? { _id: verifiedId } : null);
-                const hostTarget = hostCandidate ? resolveTarget(hostCandidate) : null;
-                const hostName = hostObj.displayName || hostObj.name || (verifiedHandle ? `@${verifiedHandle}` : 'Host');
-
-                if (hostTarget && hostCandidate) {
-                  return (
+      {/* Event Detail Modal (Host, Attendee Count, Anonymous RSVP) */}
+      <Modal visible={Boolean(selectedEvent)} transparent animationType="slide" onRequestClose={() => setSelectedEvent(null)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.modalCard}>
+            {selectedEvent && (() => {
+              const evId = String(selectedEvent._id || selectedEvent.id);
+              const { hostName, attendeeCount } = getEventDisplayMeta(selectedEvent);
+              return (
+                <ScrollView contentContainerStyle={{ gap: 10 }}>
+                  <View style={s.cardTop}>
+                    <View style={s.liveBadge}>
+                      <View style={s.liveDot} />
+                      <Text style={s.liveText}>{(selectedEvent.category || 'EVENT').toUpperCase()}</Text>
+                    </View>
+                    <TouchableOpacity onPress={() => setSelectedEvent(null)}>
+                      <MaterialIcons name="close" size={22} color={ASTRA_MAP.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={s.modalTitle}>{selectedEvent.title || 'Untitled Event'}</Text>
+                  <Text style={s.timeText}>{formatEventTime(selectedEvent)}</Text>
+                  <View style={s.metaRow}>
+                    <MaterialIcons name="place" size={15} color={ASTRA_MAP.event} />
+                    <Text style={s.metaText}>{formatEventVenue(selectedEvent)}</Text>
+                  </View>
+                  <View style={s.metaSplitRow}>
+                    <Text style={s.metaSubText}>Hosted by {hostName}</Text>
+                    <Text style={s.metaSubText}>{attendeeCount} attending</Text>
+                  </View>
+                  {!!selectedEvent.description && (
+                    <Text style={s.cardDesc}>{selectedEvent.description}</Text>
+                  )}
+                  <View style={s.anonRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.anonTitle}>RSVP Anonymously</Text>
+                      <Text style={s.metaSubText}>Hide your name from the public attendee list</Text>
+                    </View>
+                    <Switch
+                      value={anonymousRsvp}
+                      onValueChange={setAnonymousRsvp}
+                      trackColor={{ false: ASTRA_MAP.borderStrong, true: ASTRA_MAP.event }}
+                      thumbColor="#fff"
+                    />
+                  </View>
+                  <View style={s.actions}>
                     <TouchableOpacity
-                      style={styles.hostRow}
+                      style={s.mapBtn}
                       onPress={() => {
                         setSelectedEvent(null);
-                        navigateToProfile(hostCandidate, { rootStack: true });
+                        router.push(`/events/${evId}` as any);
                       }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`View ${hostName}'s profile`}
-                      activeOpacity={0.7}
                     >
-                      <View style={styles.hostAvatar}>
-                        <Text style={{ color: '#fff', fontWeight: 'bold' }}>{(hostName || 'H')[0].toUpperCase()}</Text>
-                      </View>
-                      <View style={{ flex: 1, marginLeft: 10 }}>
-                        <Text style={{ color: '#38bdf8', fontWeight: 'bold', fontSize: 14 }}>
-                          Hosted by {hostName}
-                        </Text>
-                        <Text style={{ color: '#94a3b8', fontSize: 12 }}>Verified Host · View Profile →</Text>
-                      </View>
-                      <MaterialIcons name="chevron-right" size={20} color="#94a3b8" />
+                      <Text style={s.mapBtnText}>Full Page</Text>
                     </TouchableOpacity>
-                  );
-                }
-
-                return (
-                  <View style={styles.hostRow}>
-                    <View style={styles.hostAvatar}>
-                      <Text style={{ color: '#fff', fontWeight: 'bold' }}>{(hostName || 'H')[0].toUpperCase()}</Text>
-                    </View>
-                    <View style={{ flex: 1, marginLeft: 10 }}>
-                      <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 14 }}>
-                        Hosted by {hostName}
-                      </Text>
-                      <Text style={{ color: '#94a3b8', fontSize: 12 }}>Event Host</Text>
-                    </View>
+                    <TouchableOpacity style={s.rsvpBtn} onPress={() => handleRsvp(evId, anonymousRsvp)}>
+                      <MaterialIcons name="check-circle-outline" size={16} color="#09080f" />
+                      <Text style={s.rsvpText}>{anonymousRsvp ? 'RSVP Anon' : 'Confirm RSVP'}</Text>
+                    </TouchableOpacity>
                   </View>
-                );
-              })()}
+                </ScrollView>
+              );
+            })()}
+          </View>
+        </View>
+      </Modal>
 
-              <View style={styles.cardRow}>
-                <MaterialIcons name="event" size={16} color="#94a3b8" />
-                <Text style={styles.cardRowText}>
-                  {selectedEvent.date ? new Date(selectedEvent.date).toLocaleDateString() : 'TBD'}
-                </Text>
-              </View>
-
-              <View style={styles.cardRow}>
-                <MaterialIcons name="location-on" size={16} color="#94a3b8" />
-                <Text style={styles.cardRowText}>
-                  {selectedEvent.location?.type || selectedEvent.location?.address || 'Nearby Venue'}
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                onPress={() => {
-                  handleRsvp(selectedEvent._id);
-                }}
-                style={[styles.rsvpButton, { marginTop: 12 }]}
-              >
-                <Text style={styles.rsvpButtonText}>
-                  RSVP {anonymousRsvp ? '(Anonymous)' : ''}
-                </Text>
+      {/* Quick Host Event Modal */}
+      <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.modalCard}>
+            <Text style={s.modalTitle}>Host Live Event</Text>
+            <TextInput
+              style={s.input}
+              placeholder="Event title *"
+              placeholderTextColor={ASTRA_MAP.textMuted}
+              value={title}
+              onChangeText={setTitle}
+            />
+            <TextInput
+              style={s.input}
+              placeholder="Venue or street address"
+              placeholderTextColor={ASTRA_MAP.textMuted}
+              value={venue}
+              onChangeText={setVenue}
+            />
+            <TextInput
+              style={[s.input, { height: 76, textAlignVertical: 'top' }]}
+              placeholder="Short description"
+              placeholderTextColor={ASTRA_MAP.textMuted}
+              multiline
+              value={description}
+              onChangeText={setDescription}
+            />
+            <View style={s.actions}>
+              <TouchableOpacity style={s.mapBtn} onPress={() => setShowCreate(false)}>
+                <Text style={s.mapBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.rsvpBtn} disabled={submitting} onPress={handleCreate}>
+                <Text style={s.rsvpText}>{submitting ? 'Creating...' : 'Create Event'}</Text>
               </TouchableOpacity>
             </View>
           </View>
-        </Modal>
-      )}
-
-      {/* FAB */}
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => router.push('/events/create')}
-      >
-        <MaterialIcons name="add" size={28} color="#ffffff" />
-      </TouchableOpacity>
+        </View>
+      </Modal>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#090d16' },
-  header: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
-  headerTitle: { fontSize: 24, fontWeight: 'bold', color: '#ffffff' },
-  headerSubtitle: { color: '#94a3b8', fontSize: 14, marginTop: 4 },
-  categoriesContainer: { height: 50, marginBottom: 12 },
-  categoryChip: {
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: ASTRA_MAP.canvas },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    marginRight: 8,
-    height: 38,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
-  activeCategoryChip: { backgroundColor: '#0d59f2', borderColor: '#0d59f2' },
-  categoryIcon: { fontSize: 14, marginRight: 6 },
-  categoryText: { color: '#94a3b8', fontSize: 13, fontWeight: '600' },
-  activeCategoryText: { color: '#ffffff' },
-  rsvpToggleContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 12,
-    marginHorizontal: 16,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    marginBottom: 16,
-  },
-  rsvpToggleTitle: { color: '#ffffff', fontSize: 13, fontWeight: 'bold' },
-  rsvpToggleSubtitle: { color: '#94a3b8', fontSize: 11 },
-  card: {
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    marginBottom: 16,
-    overflow: 'hidden',
-  },
-  cardGradient: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    height: 60,
-  },
-  cardTitle: { color: '#ffffff', fontSize: 18, fontWeight: 'bold', marginBottom: 12 },
-  cardRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  cardRowText: { color: '#cbd5e1', fontSize: 14, marginLeft: 8 },
-  badgesRow: { flexDirection: 'row', gap: 8, marginTop: 4, marginBottom: 16 },
-  badge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  badgeText: { color: '#94a3b8', fontSize: 12 },
-  rsvpButton: {
-    backgroundColor: '#0d59f2',
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  rsvpButtonText: { color: '#ffffff', fontSize: 14, fontWeight: 'bold' },
-  fab: {
-    position: 'absolute',
-    bottom: 24,
-    right: 24,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#0d59f2',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 8,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    gap: 12,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  modalTitle: {
-    color: '#ffffff',
-    fontSize: 20,
-    fontWeight: 'bold',
-    flex: 1,
-    marginRight: 12,
-  },
-  hostRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    padding: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    marginBottom: 8,
-  },
-  hostAvatar: {
+  headerBtns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fullCreateBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: '#0d59f2',
-    justifyContent: 'center',
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.borderStrong,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  h1: { color: ASTRA_MAP.textPrimary, fontSize: 20, fontWeight: '700' },
+  sub: { color: ASTRA_MAP.textMuted, fontSize: 12, marginTop: 2 },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: ASTRA_MAP.event,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: ASTRA_MAP.radiusCard,
+  },
+  addBtnText: { color: '#09080f', fontWeight: '700', fontSize: 13 },
+  chipsRow: { paddingHorizontal: 14, gap: 8, alignItems: 'center' },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: ASTRA_MAP.radiusPill,
+    backgroundColor: ASTRA_MAP.surfaceSolid,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.border,
+  },
+  chipActive: { backgroundColor: ASTRA_MAP.eventBg, borderColor: ASTRA_MAP.event },
+  chipText: { color: ASTRA_MAP.textSecondary, fontSize: 12, fontWeight: '600' },
+  chipTextActive: { color: ASTRA_MAP.eventText },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 },
+  muted: { color: ASTRA_MAP.textMuted, fontSize: 13, textAlign: 'center' },
+  errorText: { color: ASTRA_MAP.danger, fontSize: 13, textAlign: 'center' },
+  retryBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.borderStrong,
+  },
+  retryText: { color: ASTRA_MAP.textPrimary, fontWeight: '600', fontSize: 13 },
+  card: {
+    backgroundColor: ASTRA_MAP.surfaceSolid,
+    borderRadius: ASTRA_MAP.radiusCard,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.border,
+    padding: 14,
+  },
+  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  liveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: ASTRA_MAP.radiusPill,
+    backgroundColor: ASTRA_MAP.eventBg,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.event,
+  },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: ASTRA_MAP.active },
+  liveText: { color: ASTRA_MAP.eventText, fontSize: 10.5, fontWeight: '700' },
+  timeText: { color: ASTRA_MAP.textSecondary, fontSize: 12 },
+  cardTitle: { color: ASTRA_MAP.textPrimary, fontSize: 16, fontWeight: '700' },
+  cardDesc: { color: ASTRA_MAP.textSecondary, fontSize: 13, marginTop: 4, lineHeight: 18 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 },
+  metaText: { color: ASTRA_MAP.textMuted, fontSize: 12, flex: 1 },
+  metaSplitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 10 },
+  metaInline: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  metaSubText: { color: ASTRA_MAP.textMuted, fontSize: 11.5 },
+  anonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.border,
+    marginTop: 4,
+  },
+  anonTitle: { color: ASTRA_MAP.textPrimary, fontSize: 13.5, fontWeight: '600' },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  rsvpBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.event,
+  },
+  rsvpText: { color: '#09080f', fontWeight: '700', fontSize: 13 },
+  mapBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: ASTRA_MAP.radiusCard,
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.borderStrong,
+  },
+  mapBtnText: { color: ASTRA_MAP.textPrimary, fontWeight: '600', fontSize: 13 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'center', padding: 18 },
+  modalCard: {
+    backgroundColor: ASTRA_MAP.surfaceSolid,
+    borderRadius: ASTRA_MAP.radiusCard,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.borderStrong,
+    padding: 18,
+    gap: 10,
+    maxHeight: '85%',
+  },
+  modalTitle: { color: ASTRA_MAP.textPrimary, fontSize: 17, fontWeight: '700', marginBottom: 4 },
+  input: {
+    backgroundColor: ASTRA_MAP.surfaceRaised,
+    borderWidth: 1,
+    borderColor: ASTRA_MAP.borderStrong,
+    borderRadius: ASTRA_MAP.radiusCard,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: ASTRA_MAP.textPrimary,
+    fontSize: 14,
   },
 });

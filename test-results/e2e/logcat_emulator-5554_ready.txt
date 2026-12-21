@@ -1,0 +1,28 @@
+12-18 11:37:19.550 W/ReactNativeJS( 3820): `new NativeEventEmitter()` was called with a non-null argument without the required `addListener` method.
+12-18 11:37:19.550 W/ReactNativeJS( 3820): `new NativeEventEmitter()` was called with a non-null argument without the required `removeListeners` method.
+12-18 11:37:19.673 I/ReactNativeJS( 3820): Running "main
+12-18 11:37:19.689 D/AndroidRuntime( 4537): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:37:19.728 I/AndroidRuntime( 4537): Using default boot image
+12-18 11:37:19.728 I/AndroidRuntime( 4537): Leaving lock profiling enabled
+12-18 11:37:20.259 D/AndroidRuntime( 4537): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:37:21.620 D/AndroidRuntime( 4537): Shutting down VM
+12-18 11:37:21.668 I/ReactNativeJS( 3820): { error: [AbortError: Aborted] }
+12-18 11:38:12.519 D/AndroidRuntime( 5444): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:38:12.553 I/AndroidRuntime( 5444): Using default boot image
+12-18 11:38:12.553 I/AndroidRuntime( 5444): Leaving lock profiling enabled
+12-18 11:38:12.954 D/AndroidRuntime( 5444): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:38:14.121 D/AndroidRuntime( 5444): Shutting down VM
+12-18 11:38:27.348 D/com.oney.WebRTCModule.WebRTCModule( 3820): Using video encoder factory: com.oney.WebRTCModule.webrtcutils.H264AndSoftwareVideoEncoderFactory
+12-18 11:38:27.348 D/com.oney.WebRTCModule.WebRTCModule( 3820): Using video decoder factory: com.oney.WebRTCModule.webrtcutils.H264AndSoftwareVideoDecoderFactory
+12-18 11:38:27.624 W/unknown:ViewManagerPropertyUpdater( 3820): Could not find generated setter for class com.oney.WebRTCModule.RTCVideoViewManager
+12-18 11:38:29.060 I/ReactNativeJS( 3820): Running "main" with {"rootTag":41}
+12-18 11:38:29.347 I/ReactNativeJS( 3820): [API Config] Active API Base URL: https://unobstinate-unsignificative-ressie.ngrok-free.dev/api
+12-18 11:38:29.347 I/ReactNativeJS( 3820): [API Config] Active Socket URL: https://unobstinate-unsignificative-ressie.ngrok-free.dev
+12-18 11:38:31.574 W/ReactNativeJS( 3820): [FastEndpointProbe] Local candidates unreachable (http://10.0.2.2:4000/api). Retaining local dev target: http://10.0.2.2:4000/api
+12-18 11:38:32.008 I/ReactNativeJS( 3820): [FileSystem] Storage directory hierarchy (including media-cache) verified successfully.
+12-18 11:38:35.223 I/ReactNativeJS( 3820): [AppInitializer] Session expired (401/403), clearing credentials
+12-18 11:38:49.969 D/AndroidRuntime( 5544): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:38:49.974 I/AndroidRuntime( 5544): Using default boot image
+12-18 11:38:49.975 I/AndroidRuntime( 5544): Leaving lock profiling enabled
+12-18 11:38:50.082 D/AndroidRuntime( 5544): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:38:51.231 D/AndroidRuntime( 5544): Shutting down VM

@@ -4,6 +4,8 @@ import { ENDPOINTS } from '../../core/api/endpoints';
 
 export interface DatingProfile {
   _id: string;
+  userId?: string;
+  user?: string | { _id?: string; id?: string };
   displayName: string;
   age: number;
   gender: string;
@@ -17,6 +19,8 @@ export interface DatingProfile {
 export interface Match {
   _id: string;
   datingProfiles: DatingProfile[];
+  otherProfile?: DatingProfile;
+  matchedUser?: DatingProfile;
   matchedAt: string;
   compatibilityScore: number;
 }
@@ -37,12 +41,27 @@ const initialState: DatingState = {
   error: null,
 };
 
+export function normalizeFeedPayload(payload: any): DatingProfile[] {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.profiles)) return payload.profiles;
+  return [];
+}
+
+export function normalizeMatchesPayload(payload: any): Match[] {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.matches)) return payload.matches;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.matches)) return payload.data.matches;
+  return [];
+}
+
 export const fetchDiscoveryFeed = createAsyncThunk(
   'dating/fetchDiscoveryFeed',
   async (_, { rejectWithValue }) => {
     try {
       const response = await axiosClient.get(ENDPOINTS.DATING.DISCOVERY);
-      return response.data.data;
+      return normalizeFeedPayload(response.data);
     } catch (error: any) {
       return rejectWithValue(error.response?.data?.message || 'Failed to fetch discovery feed');
     }
@@ -54,7 +73,7 @@ export const fetchMatches = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const response = await axiosClient.get(ENDPOINTS.DATING.MATCHES);
-      return response.data.data;
+      return normalizeMatchesPayload(response.data);
     } catch (error: any) {
       return rejectWithValue(error.response?.data?.message || 'Failed to fetch matches');
     }
@@ -63,13 +82,16 @@ export const fetchMatches = createAsyncThunk(
 
 export const swipeProfile = createAsyncThunk(
   'dating/swipeProfile',
-  async ({ profileId, action, isSuperLike = false }: { profileId: string; action: 'like' | 'pass'; isSuperLike?: boolean }, { rejectWithValue }) => {
+  async (
+    { profileId, action, isSuperLike = false }: { profileId: string; action: 'like' | 'pass'; isSuperLike?: boolean },
+    { rejectWithValue }
+  ) => {
     try {
       if (action === 'like') {
-        const res = await axiosClient.post(ENDPOINTS.DISCOVERY.LIKE(profileId), { isSuperLike });
+        const res = await axiosClient.post(ENDPOINTS.DATING.LIKE(profileId), { isSuperLike });
         return res.data;
       } else {
-        const res = await axiosClient.post(ENDPOINTS.DISCOVERY.PASS(profileId));
+        const res = await axiosClient.post(ENDPOINTS.DATING.PASS(profileId));
         return res.data;
       }
     } catch (error: any) {
@@ -83,30 +105,43 @@ const datingSlice = createSlice({
   initialState,
   reducers: {
     newMatchReceived: (state, action: PayloadAction<{ match: Match }>) => {
-      state.matches.unshift(action.payload.match);
+      const incoming = action.payload.match;
+      if (incoming && !state.matches.some((m) => String(m._id) === String(incoming._id))) {
+        state.matches.unshift(incoming);
+      }
     },
-    likeReceived: (state, action: PayloadAction<{ profile: DatingProfile, isSuperLike: boolean, timestamp: string }>) => {
+    likeReceived: (state, action: PayloadAction<{ profile: DatingProfile; isSuperLike: boolean; timestamp: string }>) => {
       state.likesReceived.unshift(action.payload);
     },
     removeProfileFromFeed: (state, action: PayloadAction<string>) => {
-      state.discoveryFeed = state.discoveryFeed.filter(p => p._id !== action.payload);
-    }
+      state.discoveryFeed = state.discoveryFeed.filter((p) => String(p._id) !== String(action.payload));
+    },
   },
   extraReducers: (builder) => {
     builder
       .addCase(fetchDiscoveryFeed.pending, (state) => {
         state.isLoading = true;
+        state.error = null;
       })
       .addCase(fetchDiscoveryFeed.fulfilled, (state, action) => {
         state.isLoading = false;
-        state.discoveryFeed = action.payload || [];
+        state.discoveryFeed = normalizeFeedPayload(action.payload);
       })
       .addCase(fetchDiscoveryFeed.rejected, (state, action) => {
         state.isLoading = false;
-        state.error = action.payload as string;
+        state.error = (action.payload as string) || 'Failed to fetch discovery feed';
+      })
+      .addCase(fetchMatches.pending, (state) => {
+        state.isLoading = true;
+        state.error = null;
       })
       .addCase(fetchMatches.fulfilled, (state, action) => {
-        state.matches = action.payload?.matches || [];
+        state.isLoading = false;
+        state.matches = normalizeMatchesPayload(action.payload);
+      })
+      .addCase(fetchMatches.rejected, (state, action) => {
+        state.isLoading = false;
+        state.error = (action.payload as string) || 'Failed to fetch matches';
       });
   },
 });

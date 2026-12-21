@@ -1,0 +1,24 @@
+12-18 11:38:05.432 D/AndroidRuntime(27137): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:38:05.435 I/AndroidRuntime(27137): Using default boot image
+12-18 11:38:05.435 I/AndroidRuntime(27137): Leaving lock profiling enabled
+12-18 11:38:05.527 D/AndroidRuntime(27137): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:38:06.616 D/AndroidRuntime(27137): Shutting down VM
+12-18 11:38:26.337 D/com.oney.WebRTCModule.WebRTCModule(25875): Using video encoder factory: com.oney.WebRTCModule.webrtcutils.H264AndSoftwareVideoEncoderFactory
+12-18 11:38:26.337 D/com.oney.WebRTCModule.WebRTCModule(25875): Using video decoder factory: com.oney.WebRTCModule.webrtcutils.H264AndSoftwareVideoDecoderFactory
+12-18 11:38:26.485 W/unknown:ViewManagerPropertyUpdater(25875): Could not find generated setter for class com.oney.WebRTCModule.RTCVideoViewManager
+12-18 11:38:27.234 I/ReactNativeJS(25875): Running "main" with {"rootTag":31}
+12-18 11:38:27.419 I/ReactNativeJS(25875): [API Config] Active API Base URL: https://unobstinate-unsignificative-ressie.ngrok-free.dev/api
+12-18 11:38:27.419 I/ReactNativeJS(25875): [API Config] Active Socket URL: https://unobstinate-unsignificative-ressie.ngrok-free.dev
+12-18 11:38:28.278 W/ReactNativeJS(25875): [FastEndpointProbe] Local candidates unreachable (http://localhost:4000/api). Retaining local dev target: http://localhost:4000/api
+12-18 11:38:28.532 I/ReactNativeJS(25875): [FileSystem] Storage directory hierarchy (including media-cache) verified successfully.
+12-18 11:38:29.499 I/ReactNativeJS(25875): [AppInitializer] Session expired (401/403), clearing credentials
+12-18 11:38:46.271 D/AndroidRuntime(27354): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:38:46.276 I/AndroidRuntime(27354): Using default boot image
+12-18 11:38:46.276 I/AndroidRuntime(27354): Leaving lock profiling enabled
+12-18 11:38:46.362 D/AndroidRuntime(27354): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:38:47.512 D/AndroidRuntime(27354): Shutting down VM
+12-18 11:39:35.600 D/AndroidRuntime(27546): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:39:35.603 I/AndroidRuntime(27546): Using default boot image
+12-18 11:39:35.603 I/AndroidRuntime(27546): Leaving lock profiling enabled
+12-18 11:39:35.702 D/AndroidRuntime(27546): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:39:36.876 D/AndroidRuntime(27546): Shutting down VM

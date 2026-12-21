@@ -45,7 +45,12 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
       const googleClientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
 
       if (!googleClientId) {
-        // Dev / Demonstration fallback: prompt user for dev test login with Google identity
+        if (!__DEV__) {
+          showError('Google Sign-In is not configured for this build.');
+          setLoading(false);
+          return;
+        }
+        // Dev-only fallback: prompt developer for test Google identity
         Alert.alert(
           'Google Authentication',
           'Google OAuth 2.0 Client ID is not yet set in environment. Would you like to authenticate using a test Google profile?',

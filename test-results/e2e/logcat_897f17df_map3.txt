@@ -1,0 +1,17 @@
+12-18 11:41:05.563 D/AndroidRuntime(28190): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:41:05.565 I/AndroidRuntime(28190): Using default boot image
+12-18 11:41:05.565 I/AndroidRuntime(28190): Leaving lock profiling enabled
+12-18 11:41:05.671 D/AndroidRuntime(28190): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:41:06.964 D/AndroidRuntime(28190): Shutting down VM
+12-18 11:41:30.521 D/AndroidRuntime(28545): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:41:30.529 I/AndroidRuntime(28545): Using default boot image
+12-18 11:41:30.529 I/AndroidRuntime(28545): Leaving lock profiling enabled
+12-18 11:41:30.653 D/AndroidRuntime(28545): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:41:31.972 D/AndroidRuntime(28545): Shutting down VM
+12-18 11:41:44.149 I/ReactNativeJS(25875): '[LeafletPerf]', '{"frames":60,"p50Ms":8.3,"p95Ms":8.4,"tilesLoaded":7,"tileErrors":0}'
+12-18 11:41:44.843 I/ReactNativeJS(25875): '[LeafletPerf]', '{"frames":60,"p50Ms":8.3,"p95Ms":8.4,"tilesLoaded":37,"tileErrors":0}'
+12-18 11:41:49.394 D/AndroidRuntime(28792): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:41:49.397 I/AndroidRuntime(28792): Using default boot image
+12-18 11:41:49.397 I/AndroidRuntime(28792): Leaving lock profiling enabled
+12-18 11:41:49.480 D/AndroidRuntime(28792): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:41:50.785 D/AndroidRuntime(28792): Shutting down VM

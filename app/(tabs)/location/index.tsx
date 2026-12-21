@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, TextInput,
   StyleSheet, SafeAreaView, Dimensions, ActivityIndicator, Keyboard, Modal, FlatList
@@ -10,6 +10,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { locationApi, eventsApi, businessesApi } from '../../../src/services/locationApi';
 import { socketClient } from '../../../src/core/socket/socketClient';
 import { LeafletMapView } from '../../../src/components/map/LeafletMapView';
+import { FloatingMapHeader } from '../../../src/components/map/FloatingMapHeader';
+import { DiscoverySheet } from '../../../src/components/map/DiscoverySheet';
+import { QuickDetailDrawer } from '../../../src/components/map/QuickDetailDrawer';
 import { speakText, stopSpeech } from '../../../src/utils/speechHelper';
 
 const { width } = Dimensions.get('window');
@@ -18,7 +21,8 @@ import { LAYER_FILTERS, useMapLayers } from '../../../src/hooks/map/useMapLayers
 import { useMapState } from '../../../src/hooks/map/useMapState';
 import { useMapData } from '../../../src/hooks/map/useMapData';
 import { useRealTime } from '../../../src/hooks/map/useRealTime';
-import { GhostModeBanner } from '../../../src/components/map/GhostModeBanner';
+import { PRIVACY_STORAGE_KEY } from '../../../src/components/map/GhostModeBanner';
+import { ASTRA_MAP, AstraCategoryKey } from '../../../src/theme/astraMapTokens';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { useTheme } from '../../../src/hooks/useTheme';
@@ -30,17 +34,112 @@ export default function LocationHubScreen() {
   const params = useLocalSearchParams<{ navLat?: string; navLng?: string; navName?: string }>();
   const { isDark, colors } = useTheme();
   const { showSuccess, showError, showInfo } = useToast();
-  const { region, setRegion, currentLocation, heading, speed, handleCenterLocation, centerTrigger } = useMapState();
-  const { activeLayer, setActiveLayer, getMarkerColor } = useMapLayers();
-  const { markers, setMarkers, loading: mapLoading, fetchMapData } = useMapData(region, activeLayer);
+  const {
+    region,
+    setRegion,
+    currentLocation,
+    heading,
+    speed,
+    handleCenterLocation,
+    centerTrigger,
+    refreshPrivacy,
+    setGhostModeImmediate,
+  } = useMapState();
+  const { getMarkerColor } = useMapLayers();
+  const [enabledCategories, setEnabledCategories] = useState<Set<AstraCategoryKey>>(
+    () => new Set<AstraCategoryKey>(['hotspots', 'events', 'deals', 'users'])
+  );
+  const activeLayer = useMemo(() => {
+    if (enabledCategories.size === 0 || enabledCategories.has('hotspots') || enabledCategories.size > 1) return 'All';
+    const only = Array.from(enabledCategories)[0];
+    if (only === 'events') return 'Events';
+    if (only === 'deals') return 'Business';
+    if (only === 'dating') return 'Dating';
+    if (only === 'users') return 'Users';
+    return 'All';
+  }, [enabledCategories]);
+  const { markers, setMarkers, loading: mapLoading, error: mapError, fetchMapData } = useMapData(region, activeLayer);
   const [loading, setLoading] = useState(false);
   const { discoveryResults, activityFeed } = useRealTime(setMarkers, setLoading);
+  const [ghostMode, setGhostMode] = useState(false);
+  const [ghostPending, setGhostPending] = useState(false);
+  const [connectionState, setConnectionState] = useState<'connected' | 'reconnecting' | 'offline'>('connected');
+  const searchGenRef = useRef(0);
 
   useFocusEffect(
     useCallback(() => {
       fetchMapData(true);
-    }, [fetchMapData])
+      refreshPrivacy();
+      AsyncStorage.getItem(PRIVACY_STORAGE_KEY)
+        .then((raw) => {
+          if (raw) setGhostMode(Boolean(JSON.parse(raw).ghostMode));
+        })
+        .catch(() => {});
+    }, [fetchMapData, refreshPrivacy])
   );
+
+  useEffect(() => {
+    const updateConn = (sock: any) => {
+      if (!sock) return setConnectionState('offline');
+      setConnectionState(sock.connected ? 'connected' : 'reconnecting');
+    };
+    updateConn(socketClient.getSocket());
+    return socketClient.onSocketChange(updateConn);
+  }, []);
+
+  const visibleMarkers = useMemo(() => {
+    if (enabledCategories.size === 0) return [];
+    if (enabledCategories.has('hotspots')) return markers;
+    return markers.filter((m) => {
+      const t = String(m.type || '').toLowerCase();
+      if (enabledCategories.has('events') && t.includes('event')) return true;
+      if (enabledCategories.has('deals') && (t.includes('business') || t.includes('deal'))) return true;
+      if (enabledCategories.has('dating') && t.includes('dating')) return true;
+      if (enabledCategories.has('users') && (t.includes('user') || t.includes('friend'))) return true;
+      return false;
+    });
+  }, [markers, enabledCategories]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Partial<Record<AstraCategoryKey, number>> = { hotspots: markers.length, events: 0, deals: 0, dating: 0, users: 0 };
+    markers.forEach((m) => {
+      const t = String(m.type || '').toLowerCase();
+      if (t.includes('event')) counts.events = (counts.events || 0) + 1;
+      else if (t.includes('business') || t.includes('deal')) counts.deals = (counts.deals || 0) + 1;
+      else if (t.includes('dating')) counts.dating = (counts.dating || 0) + 1;
+      else counts.users = (counts.users || 0) + 1;
+    });
+    return counts;
+  }, [markers]);
+
+  const handleToggleCategory = (key: AstraCategoryKey) => {
+    setEnabledCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleToggleGhostMode = async () => {
+    const next = !ghostMode;
+    setGhostMode(next);
+    setGhostModeImmediate(next);
+    setGhostPending(true);
+    try {
+      await locationApi.updatePrivacy({ ghostMode: next });
+      const raw = await AsyncStorage.getItem(PRIVACY_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      await AsyncStorage.setItem(PRIVACY_STORAGE_KEY, JSON.stringify({ ...parsed, ghostMode: next }));
+      showInfo(next ? 'Ghost Mode enabled — you are hidden from the map.' : 'Ghost Mode off — live visibility resumed.');
+    } catch {
+      setGhostMode(!next);
+      setGhostModeImmediate(!next);
+      showError('Could not update Ghost Mode. Check connection and retry.');
+    } finally {
+      setGhostPending(false);
+    }
+  };
   
   const [selectedCard, setSelectedCard] = useState<any>(null);
   const [routeCoords, setRouteCoords] = useState<[number, number][]>([]);
@@ -163,6 +262,12 @@ export default function LocationHubScreen() {
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
   const lastSpokenStepRef = useRef<number>(-1);
   const offRouteCountRef = useRef<number>(0);
+  const voiceMutedRef = useRef<boolean>(isVoiceMuted);
+  const handledNavKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    voiceMutedRef.current = isVoiceMuted;
+  }, [isVoiceMuted]);
 
   const calculateDistanceMeters = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
     const R = 6371000;
@@ -177,7 +282,7 @@ export default function LocationHubScreen() {
   };
 
   const speakInstruction = (text: string) => {
-    if (isVoiceMuted || !text) return;
+    if (voiceMutedRef.current || !text) return;
     speakText(text);
   };
 
@@ -197,6 +302,8 @@ export default function LocationHubScreen() {
 
   useEffect(() => {
     if (params.navLat && params.navLng) {
+      const navKey = `${params.navLat},${params.navLng}`;
+      if (handledNavKeyRef.current === navKey) return;
       const lat = parseFloat(params.navLat);
       const lng = parseFloat(params.navLng);
       if (!isNaN(lat) && !isNaN(lng)) {
@@ -204,11 +311,12 @@ export default function LocationHubScreen() {
         setRegion(r => ({ ...r, latitude: lat, longitude: lng }));
         setSelectedDestination(dest);
         if (currentLocation) {
+          handledNavKeyRef.current = navKey;
           handleNavigate(dest);
         }
       }
     }
-  }, [params.navLat, params.navLng, currentLocation]);
+  }, [params.navLat, params.navLng, params.navName, currentLocation]);
 
   // Voice TTS, Step Advancement & Auto Off-Route Recalculation Loop
   useEffect(() => {
@@ -261,41 +369,49 @@ export default function LocationHubScreen() {
   const onSearchTextChange = (text: string) => {
     setSearchQuery(text);
     setShowSuggestions(true);
-    
+
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    
-    if (!text.trim()) {
+
+    if (text.trim().length < 2) {
+      searchGenRef.current += 1;
       setSearchResults([]);
       return;
     }
-    
+
+    const gen = ++searchGenRef.current;
     debounceTimer.current = setTimeout(async () => {
       try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(text)}`, {
-          headers: {
-            'User-Agent': 'WebSocketMobileApp/1.0',
-            'Accept-Language': 'en-US,en;q=0.9'
-          }
-        });
-        const data = await res.json();
-        setSearchResults(data || []);
-      } catch (err) {
-        console.log('Autocomplete Error', err);
+        const res = await locationApi.searchPlaces(text.trim(), region.latitude, region.longitude);
+        if (gen !== searchGenRef.current) return;
+        const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : Array.isArray(res?.places) ? res.places : [];
+        setSearchResults(list);
+      } catch {
+        if (gen === searchGenRef.current) setSearchResults([]);
       }
-    }, 300);
+    }, 250);
   };
 
   const selectSuggestion = async (place: any) => {
     Keyboard.dismiss();
+
+    if (typeof place === 'string') {
+      const q = place.trim();
+      setSearchQuery(q);
+      setShowSuggestions(false);
+      await handleSearch(q);
+      return;
+    }
+
     setShowSuggestions(false);
-    
-    const placeName = place.display_name || place.name || place;
-    setSearchQuery(typeof place === 'string' ? place : placeName);
-    
-    if (typeof place !== 'string') {
-      const lat = parseFloat(place.lat);
-      const lon = parseFloat(place.lon);
-      
+    const placeName = place.display_name || place.name || 'Selected Place';
+    setSearchQuery(placeName);
+
+    const rawLat = place.lat ?? place.latitude ?? place.location?.coordinates?.[1] ?? place.center?.[1];
+    const rawLon = place.lon ?? place.lng ?? place.longitude ?? place.location?.coordinates?.[0] ?? place.center?.[0];
+    const lat = typeof rawLat === 'number' ? rawLat : parseFloat(String(rawLat));
+    const lon = typeof rawLon === 'number' ? rawLon : parseFloat(String(rawLon));
+
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
       setRegion(r => ({ ...r, latitude: lat, longitude: lon }));
       setSelectedDestination({ latitude: lat, longitude: lon, name: placeName });
     }
@@ -381,12 +497,13 @@ export default function LocationHubScreen() {
     }
   };
 
-  const handleSearch = async () => {
+  const handleSearch = async (overrideQuery?: string) => {
     Keyboard.dismiss();
-    if (!searchQuery.trim()) return;
+    const queryText = (typeof overrideQuery === 'string' ? overrideQuery : searchQuery).trim();
+    if (!queryText) return;
     try {
       setLoading(true);
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}`, {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(queryText)}`, {
         headers: {
           'User-Agent': 'WebSocketMobileApp/1.0',
           'Accept-Language': 'en-US,en;q=0.9'
@@ -515,7 +632,7 @@ export default function LocationHubScreen() {
         region={region}
         currentLocation={currentLocation}
         routeCoords={routeCoords}
-        markers={markers}
+        markers={visibleMarkers}
         onMarkerPress={(marker) => {
           Keyboard.dismiss();
           setShowSuggestions(false);
@@ -632,6 +749,7 @@ export default function LocationHubScreen() {
                 style={s.organicNavIconBtn}
                 onPress={() => {
                   const newMuted = !isVoiceMuted;
+                  voiceMutedRef.current = newMuted;
                   setIsVoiceMuted(newMuted);
                   if (newMuted) {
                     stopSpeech();
@@ -659,6 +777,8 @@ export default function LocationHubScreen() {
               <TouchableOpacity
                 style={s.organicStopBtn}
                 onPress={() => {
+                  stopSpeech();
+                  lastSpokenStepRef.current = -1;
                   setIsNavigating(false);
                   setShowRouteSheet(false);
                   setRouteCoords([]);
@@ -676,95 +796,56 @@ export default function LocationHubScreen() {
 
       {/* Top Search & Filter Bar (Hidden when actively navigating) */}
       {!isNavigating && (
-        <SafeAreaView style={s.topOverlay}>
-          <GhostModeBanner />
-          {/* Search Bar */}
-          <View style={s.searchWrapper}>
-            <View style={[s.searchContainer, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-              <MaterialIcons name="search" size={20} color={colors.textMuted} />
-              <TextInput 
-                accessibilityLabel="Search map"
-                style={[s.searchInput, { color: colors.textPrimary }]}
-                placeholder="Search places..."
-                placeholderTextColor={colors.textMuted}
-                value={searchQuery}
-                onChangeText={onSearchTextChange}
-                onSubmitEditing={handleSearch}
-                onFocus={() => setShowSuggestions(true)}
-              />
-              {selectedDestination && (
-                <TouchableOpacity onPress={() => handleNavigate()} style={{ padding: 4 }}>
-                  <MaterialIcons name="directions" size={24} color="#38bdf8" />
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {/* Suggestions Dropdown */}
-            {showSuggestions && (searchQuery.trim() === '' ? recentSearches.length > 0 : searchResults.length > 0) && (
-              <View style={[s.suggestionsDropdown, { backgroundColor: colors.modalBg, borderColor: colors.cardBorder }]}>
-                <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 200 }}>
-                  {searchQuery.trim() === '' ? (
-                    recentSearches.map((item, idx) => (
-                      <TouchableOpacity key={`recent-${idx}`} style={[s.suggestionItem, { borderBottomColor: colors.rowBorder }]} onPress={() => selectSuggestion(item)}>
-                        <MaterialIcons name="history" size={20} color={colors.textMuted} />
-                        <View style={{ marginLeft: 10, flex: 1 }}>
-                          <Text style={[s.suggestionTitle, { color: colors.textPrimary }]} numberOfLines={1}>{item}</Text>
-                        </View>
-                      </TouchableOpacity>
-                    ))
-                  ) : (
-                    searchResults.map((item, idx) => (
-                      <TouchableOpacity key={`result-${item.place_id || idx}`} style={[s.suggestionItem, { borderBottomColor: colors.rowBorder }]} onPress={() => selectSuggestion(item)}>
-                        <MaterialIcons name="location-on" size={20} color={colors.textMuted} />
-                        <View style={{ marginLeft: 10, flex: 1 }}>
-                          <Text style={[s.suggestionTitle, { color: colors.textPrimary }]} numberOfLines={1}>{item.name || item.display_name?.split(',')[0] || 'Unknown Place'}</Text>
-                          <Text style={[s.suggestionSub, { color: colors.textSecondary }]} numberOfLines={1}>{item.display_name}</Text>
-                        </View>
-                      </TouchableOpacity>
-                    ))
-                  )}
-                </ScrollView>
-              </View>
-            )}
-          </View>
-
-          {/* Layer Filter Chips */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.layerRow}>
-            {LAYER_FILTERS.map((f) => (
-              <TouchableOpacity
-                key={f.label}
-                onPress={() => setActiveLayer(f.label)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeLayer === f.label }}
-                accessibilityLabel={`${f.label} map filter`}
-                style={[s.layerChip, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }, activeLayer === f.label && { backgroundColor: f.activeBg || '#0284c7' }]}
-              >
-                <MaterialIcons name={f.icon as any} size={14} color={activeLayer === f.label ? '#ffffff' : f.color} />
-                <Text style={[s.layerChipText, { color: colors.textSecondary }, activeLayer === f.label && { color: '#ffffff', fontWeight: 'bold' }]}>
-                  {f.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </SafeAreaView>
+        <FloatingMapHeader
+          searchQuery={searchQuery}
+          onSearchTextChange={onSearchTextChange}
+          onSubmitSearch={handleSearch}
+          onFocusSearch={() => setShowSuggestions(true)}
+          onClearSearch={() => {
+            searchGenRef.current += 1;
+            setSearchQuery('');
+            setSearchResults([]);
+            setShowSuggestions(false);
+          }}
+          showSuggestions={showSuggestions}
+          recentSearches={recentSearches}
+          searchResults={searchResults}
+          onSelectSuggestion={selectSuggestion}
+          ghostMode={ghostMode}
+          ghostPending={ghostPending}
+          onToggleGhostMode={handleToggleGhostMode}
+          onRecenter={handleCenterLocation}
+          connectionState={connectionState}
+          enabledCategories={enabledCategories}
+          onToggleCategory={handleToggleCategory}
+          categoryCounts={categoryCounts}
+        />
       )}
 
       {/* Loading Indicator */}
       {loading && (
         <View style={s.loadingBox}>
-          <ActivityIndicator color="#38bdf8" />
+          <ActivityIndicator color={ASTRA_MAP.event} />
         </View>
       )}
 
-      {/* P4.06 Horizon Summary & Nearby Counts */}
-      {!isNavigating && (markers.length > 0 || mapLoading) && (
-        <View style={s.nearbyBadge} accessibilityRole="summary" accessibilityLabel={`${markers.length} nearby map entities`}>
-          <MaterialIcons name="people" size={14} color="#38bdf8" />
-          <Text style={s.nearbyBadgeText}>
-            {mapLoading ? 'Syncing…' : `${markers.length} nearby`}
-            {discoveryResults.length > 0 ? ` · ${discoveryResults.length} matches` : ''}
-          </Text>
-        </View>
+      {/* Bottom Astra DiscoverySheet (auto-hidden during navigation/drawer/route) */}
+      {!isNavigating && (
+        <DiscoverySheet
+          markers={visibleMarkers}
+          discoveryResults={discoveryResults}
+          activityFeed={activityFeed}
+          mapLoading={mapLoading}
+          mapError={mapError}
+          onRetry={() => fetchMapData(true)}
+          hidden={Boolean(selectedCard || showRouteSheet || isFabOpen)}
+          onSelectEntity={(entity) => {
+            setSelectedCard(entity);
+            if (typeof entity?.latitude === 'number' && typeof entity?.longitude === 'number') {
+              setRegion((prev) => ({ ...prev, latitude: entity.latitude, longitude: entity.longitude }));
+            }
+          }}
+        />
       )}
 
       {/* Live Activity Feed */}
@@ -889,98 +970,57 @@ export default function LocationHubScreen() {
         </TouchableOpacity>
       )}
 
-      {/* Organic Maps Place Card Sheet (Image 4 Match) */}
-      {!isNavigating && selectedCard && (
-        <View style={s.bottomSheet}>
-          <View style={s.organicPlaceCard}>
-            <TouchableOpacity 
-              style={s.locationCardHeader} 
-              onPress={() => handleOpenDetails(selectedCard)}
-              activeOpacity={0.8}
-            >
-              <View style={s.locationCardLeft}>
-                <View style={[s.locationIconBox, { backgroundColor: getMarkerColor(selectedCard.type) }]}>
-                  <Text style={{ fontSize: 18 }}>{getCategoryEmoji(selectedCard)}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.locationCardTitle} numberOfLines={1}>{selectedCard.title}</Text>
-                  <Text style={s.locationCardSub} numberOfLines={1}>
-                    {selectedCard.subtitle || 'Tap to view details'}{formatCardDistance(selectedCard) ? ` • ${formatCardDistance(selectedCard)}` : ''}
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => setSelectedCard(null)} style={s.dismissBtn}>
-                <MaterialIcons name="close" size={16} color="#94a3b8" />
-              </TouchableOpacity>
-            </TouchableOpacity>
-
-            {/* Plus Code / Details Row */}
-            <TouchableOpacity style={s.organicPlusCodeRow} onPress={() => handleOpenDetails(selectedCard)}>
-              <MaterialIcons name="grid-on" size={16} color="#64748b" />
-              <Text style={s.organicPlusCodeText}>
-                {(selectedCard.type === 'event' || selectedCard.raw?.type === 'event' || selectedCard.raw?.startDate) ? 'Live Event' : (selectedCard.category || 'Map Location')}
-              </Text>
-              <Text style={{ color: '#38bdf8', fontSize: 12, marginLeft: 'auto', fontWeight: '600' }}>
-                {(selectedCard.type === 'event' || selectedCard.raw?.type === 'event' || selectedCard.raw?.startDate) ? 'View full event →' : 'Tap for details →'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Organic Maps Bottom Actions Bar */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 4 }}>
-              <TouchableOpacity 
-                style={[s.organicPlaceActionBtn, { backgroundColor: 'rgba(56, 189, 248, 0.15)', borderColor: '#38bdf8' }]}
-                onPress={() => handleOpenIrcChat(selectedCard)}
-              >
-                <MaterialIcons name="forum" size={18} color="#38bdf8" />
-                <Text style={[s.organicPlaceActionText, { color: '#38bdf8', fontWeight: 'bold' }]}>IRC CHAT</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={s.organicPlaceActionBtn}
-                onPress={() => {
-                  setOriginLocation({
-                    latitude: selectedCard.latitude,
-                    longitude: selectedCard.longitude,
-                    name: selectedCard.title || 'Origin Point'
-                  });
-                  showSuccess(`Set "${selectedCard.title}" as Route Origin`);
-                  if (selectedDestination) handleNavigate();
-                }}
-              >
-                <MaterialIcons name="my-location" size={18} color="#38bdf8" />
-                <Text style={s.organicPlaceActionText}>ROUTE FROM</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={s.organicPlaceActionBtn}
-                onPress={() => toggleSavePlace(selectedCard.id)}
-              >
-                <MaterialIcons 
-                  name={savedPlaces.includes(selectedCard.id) ? "star" : "star-border"} 
-                  size={18} 
-                  color={savedPlaces.includes(selectedCard.id) ? "#f59e0b" : "#94a3b8"} 
-                />
-                <Text style={s.organicPlaceActionText}>{savedPlaces.includes(selectedCard.id) ? "SAVED" : "SAVE"}</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={[s.organicPlaceActionBtn, s.organicRouteToBtn]}
-                onPress={() => {
-                  const dest = {
-                    latitude: selectedCard.latitude,
-                    longitude: selectedCard.longitude,
-                    name: selectedCard.title || 'Destination'
-                  };
-                  setSelectedCard(null);
-                  handleNavigate(dest);
-                }}
-              >
-                <MaterialIcons name="navigation" size={18} color="#ffffff" />
-                <Text style={[s.organicPlaceActionText, { color: '#ffffff', fontWeight: 'bold' }]}>ROUTE TO</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
+      {/* Selected Entity Quick Detail Drawer (Modular Astra P4) */}
+      {!isNavigating && (
+        <QuickDetailDrawer
+          entity={selectedCard}
+          isSaved={Boolean(selectedCard && savedPlaces.includes(selectedCard.id))}
+          onClose={() => setSelectedCard(null)}
+          onOpenDetails={handleOpenDetails}
+          onOpenChat={handleOpenIrcChat}
+          onSetRouteOrigin={(card) => {
+            setOriginLocation({
+              latitude: card.latitude,
+              longitude: card.longitude,
+              name: card.title || 'Origin Point',
+            });
+            showSuccess(`Set "${card.title}" as Route Origin`);
+            if (selectedDestination) handleNavigate();
+          }}
+          onSave={(card) => toggleSavePlace(card.id)}
+          onNavigateTo={(card) => {
+            const dest = {
+              latitude: card.latitude,
+              longitude: card.longitude,
+              name: card.title || 'Destination',
+            };
+            setSelectedCard(null);
+            handleNavigate(dest);
+          }}
+          onPrimaryAction={async (card) => {
+            const t = String(card?.type || '').toLowerCase();
+            if (t.includes('event') && card.id) {
+              try {
+                await eventsApi.rsvp(card.id);
+                showSuccess(`RSVP confirmed for ${card.title || 'event'}`);
+              } catch {
+                showError('Could not complete RSVP right now.');
+              }
+              return;
+            }
+            if (t.includes('dating')) {
+              router.push('/(tabs)/location/dating' as any);
+              return;
+            }
+            const dest = {
+              latitude: card.latitude,
+              longitude: card.longitude,
+              name: card.title || 'Destination',
+            };
+            setSelectedCard(null);
+            await handleNavigate(dest);
+          }}
+        />
       )}
 
       {/* Rich Item Details Modal with Creator Edit Mode */}
@@ -1194,7 +1234,7 @@ export default function LocationHubScreen() {
                   />
                 </TouchableOpacity>
               ))}
-              <TouchableOpacity onPress={() => { setShowRouteSheet(false); setRouteCoords([]); }} style={s.dismissBtn}>
+              <TouchableOpacity onPress={() => { stopSpeech(); lastSpokenStepRef.current = -1; setShowRouteSheet(false); setRouteCoords([]); }} style={s.dismissBtn}>
                 <MaterialIcons name="close" size={18} color="#94a3b8" />
               </TouchableOpacity>
             </View>

@@ -39,7 +39,7 @@ export default function BusinessDiscoverScreen() {
           </TouchableOpacity>
           <Text style={s.headerTitle}>Business</Text>
         </View>
-        <TouchableOpacity style={s.iconBtn} onPress={() => showInfo('Business features coming soon')}>
+        <TouchableOpacity style={s.iconBtn} onPress={() => router.push('/(tabs)/location/business' as any)}>
           <MaterialIcons name="add-business" size={20} color="#0ea5e9" />
         </TouchableOpacity>
       </View>

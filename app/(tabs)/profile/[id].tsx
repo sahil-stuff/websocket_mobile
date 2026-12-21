@@ -20,6 +20,7 @@ import { useAlert } from '../../../src/context/AlertContext';
 import { useToast } from '../../../src/context/ToastContext';
 import { ModalWrapper } from '../../../src/components/ui/ModalWrapper';
 import { GlassCard } from '../../../src/components/ui/GlassCard';
+import { ASTRA_APP } from '../../../src/theme/astraAppTokens';
 
 const getMediaUrl = (url: string) => {
   if (!url) return '';
@@ -488,15 +489,15 @@ export default function ProfileScreen() {
 
   if (loading) {
     return (
-      <View style={[s.container, { backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' }]}>
+      <View style={[s.container, { backgroundColor: ASTRA_APP.canvas, justifyContent: 'center', alignItems: 'center' }]}>
         <ActivityIndicator size="large" color="#3b82f6" />
       </View>
     );
   }
 
   return (
-    <View style={[s.container, { backgroundColor: colors.bg }]}>
-      <StatusBar barStyle={colors.statusBar} />
+    <View style={[s.container, { backgroundColor: ASTRA_APP.canvas }]}>
+      <StatusBar barStyle="light-content" />
 
       <ScrollView showsVerticalScrollIndicator={false}>
         
@@ -506,10 +507,10 @@ export default function ProfileScreen() {
           <View style={s.coverPhoto} />
 
           {/* Profile Info Section */}
-          <View style={[s.profileHeader, { backgroundColor: colors.bg }]}>
+          <View style={[s.profileHeader, { backgroundColor: ASTRA_APP.canvas }]}>
             <TouchableOpacity activeOpacity={0.8} onPress={() => setAvatarViewModalVisible(true)}>
               <View style={{ position: 'relative', width: 100, height: 100, marginTop: -50, marginBottom: 12 }}>
-                <View style={[s.avatarWrap, { borderColor: colors.bg, overflow: 'hidden' }]}>
+                <View style={[s.avatarWrap, { borderColor: ASTRA_APP.brand, overflow: 'hidden' }]}>
                   {profileData?.avatar ? (
                     <Image 
                       source={{ uri: getAvatarUri(profileData.avatar) }} 
@@ -525,29 +526,29 @@ export default function ProfileScreen() {
             </TouchableOpacity>
 
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={[s.userName, { color: colors.textPrimary }]}>{profileData?.name || profileData?.displayName || profileData?.username || (profileData?.handle ? `@${profileData.handle.replace(/^@+/, '')}` : 'User')}</Text>
+              <Text style={[s.userName, { color: ASTRA_APP.textPrimary }]}>{profileData?.name || profileData?.displayName || profileData?.username || (profileData?.handle ? `@${profileData.handle.replace(/^@+/, '')}` : 'User')}</Text>
               <SynergyBadge score={profileData?.synergyScore || 150} />
             </View>
-            <Text style={[s.userHandle, { color: colors.textMuted }]}>@{profileData?.handle || profileData?.username || 'user'}</Text>
-            <Text style={[s.userBio, { color: colors.textSecondary }]}>{profileData?.bio || 'No bio yet.'}</Text>
+            <Text style={[s.userHandle, { color: ASTRA_APP.textMuted }]}>@{profileData?.handle || profileData?.username || 'user'}</Text>
+            <Text style={[s.userBio, { color: ASTRA_APP.textSecondary }]}>{profileData?.bio || 'No bio yet.'}</Text>
 
             {/* Stats */}
-            <View style={[s.statsRow, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+            <View style={[s.statsRow, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
               <TouchableOpacity style={s.statItem} onPress={() => setActiveTab('posts')} activeOpacity={0.7}>
-                <Text style={[s.statValue, { color: colors.textPrimary }]}>{posts.length}</Text>
-                <Text style={[s.statLabel, { color: colors.textMuted }]}>Posts</Text>
+                <Text style={[s.statValue, { color: ASTRA_APP.textPrimary }]}>{posts.length}</Text>
+                <Text style={[s.statLabel, { color: ASTRA_APP.textMuted }]}>Posts</Text>
               </TouchableOpacity>
               <TouchableOpacity style={s.statItem} onPress={() => setActiveTab('connections')} activeOpacity={0.7}>
-                <Text style={[s.statValue, { color: colors.textPrimary }]}>{profileData?.stats?.friendsCount || profileData?.friends?.length || 0}</Text>
-                <Text style={[s.statLabel, { color: colors.textMuted }]}>Friends</Text>
+                <Text style={[s.statValue, { color: ASTRA_APP.textPrimary }]}>{profileData?.stats?.friendsCount || profileData?.friends?.length || 0}</Text>
+                <Text style={[s.statLabel, { color: ASTRA_APP.textMuted }]}>Friends</Text>
               </TouchableOpacity>
               <TouchableOpacity style={s.statItem} onPress={() => setActiveTab('connections')} activeOpacity={0.7}>
-                <Text style={[s.statValue, { color: colors.textPrimary }]}>{profileData?.followersCount || profileData?.followers?.length || 0}</Text>
-                <Text style={[s.statLabel, { color: colors.textMuted }]}>Followers</Text>
+                <Text style={[s.statValue, { color: ASTRA_APP.textPrimary }]}>{profileData?.followersCount || profileData?.followers?.length || 0}</Text>
+                <Text style={[s.statLabel, { color: ASTRA_APP.textMuted }]}>Followers</Text>
               </TouchableOpacity>
               <TouchableOpacity style={s.statItem} onPress={() => setActiveTab('connections')} activeOpacity={0.7}>
-                <Text style={[s.statValue, { color: colors.textPrimary }]}>{profileData?.followingCount || profileData?.following?.length || 0}</Text>
-                <Text style={[s.statLabel, { color: colors.textMuted }]}>Following</Text>
+                <Text style={[s.statValue, { color: ASTRA_APP.textPrimary }]}>{profileData?.followingCount || profileData?.following?.length || 0}</Text>
+                <Text style={[s.statLabel, { color: ASTRA_APP.textMuted }]}>Following</Text>
               </TouchableOpacity>
             </View>
 
@@ -559,8 +560,8 @@ export default function ProfileScreen() {
                     <MaterialIcons name="edit" size={18} color="#fff" />
                     <Text style={s.actionBtnTextPrimary}>Edit Profile</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[s.actionBtnSecondary, { backgroundColor: colors.iconBg }]} onPress={() => router.push('/settings' as any)}>
-                    <MaterialIcons name="settings" size={18} color={colors.iconColor} />
+                  <TouchableOpacity style={[s.actionBtnSecondary, { backgroundColor: ASTRA_APP.surfaceRaised }]} onPress={() => router.push('/settings' as any)}>
+                    <MaterialIcons name="settings" size={18} color={ASTRA_APP.textSecondary} />
                   </TouchableOpacity>
                 </>
               ) : (
@@ -626,7 +627,7 @@ export default function ProfileScreen() {
           <>
             {/* Create Post Card (Owner Only) */}
             {isOwn && (
-              <View style={[s.createPostCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
+              <View style={[s.createPostCard, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <View style={[s.smallAvatar, { overflow: 'hidden' }]}>
                     {profileData?.avatar ? (
@@ -636,9 +637,9 @@ export default function ProfileScreen() {
                     )}
                   </View>
                   <TextInput
-                    style={[s.createPostInput, { color: colors.textPrimary, backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}
+                    style={[s.createPostInput, { color: ASTRA_APP.textPrimary, backgroundColor: ASTRA_APP.surfaceRaised, borderColor: ASTRA_APP.border }]}
                     placeholder="Share an update or photo..."
-                    placeholderTextColor={colors.textMuted}
+                    placeholderTextColor={ASTRA_APP.textMuted}
                     value={newPostText}
                     onChangeText={setNewPostText}
                     multiline
@@ -681,14 +682,14 @@ export default function ProfileScreen() {
             )}
 
             {/* Sticky Tabs (Index 1) */}
-            <View style={[s.tabsContainer, { flexDirection: 'row', width: '100%', justifyContent: 'space-around', backgroundColor: colors.headerBg, borderBottomWidth: 1, borderBottomColor: colors.headerBorder }]}>
+            <View style={[s.tabsContainer, { flexDirection: 'row', width: '100%', justifyContent: 'space-around', backgroundColor: ASTRA_APP.surface, borderBottomWidth: 1, borderBottomColor: ASTRA_APP.border }]}>
               {['posts', ...(isOwn ? ['archived'] : []), 'connections', 'activity'].map((tab) => (
                 <TouchableOpacity 
                   key={tab} 
                   style={[s.tabItem, activeTab === tab && s.tabItemActive]}
                   onPress={() => setActiveTab(tab)}
                 >
-                  <Text style={[s.tabText, { color: colors.textMuted }, activeTab === tab && s.tabTextActive]}>
+                  <Text style={[s.tabText, { color: ASTRA_APP.textMuted }, activeTab === tab && s.tabTextActive]}>
                     {tab.charAt(0).toUpperCase() + tab.slice(1)}
                   </Text>
                 </TouchableOpacity>
@@ -700,9 +701,9 @@ export default function ProfileScreen() {
               {activeTab === 'posts' && (
                 posts.length === 0 ? (
                   <View style={s.emptyState}>
-                    <MaterialIcons name="post-add" size={48} color={colors.textMuted} />
-                    <Text style={[s.emptyStateTitle, { color: colors.textPrimary }]}>No posts yet</Text>
-                    <Text style={[s.emptyStateSub, { color: colors.textMuted }]}>{isOwn ? "Share your first post!" : "This user hasn't posted anything."}</Text>
+                    <MaterialIcons name="post-add" size={48} color={ASTRA_APP.textMuted} />
+                    <Text style={[s.emptyStateTitle, { color: ASTRA_APP.textPrimary }]}>No posts yet</Text>
+                    <Text style={[s.emptyStateSub, { color: ASTRA_APP.textMuted }]}>{isOwn ? "Share your first post!" : "This user hasn't posted anything."}</Text>
                   </View>
                 ) : (
                   posts.map((post, index) => (
@@ -1182,7 +1183,7 @@ export default function ProfileScreen() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#090d16' },
+  container: { flex: 1, backgroundColor: ASTRA_APP.canvas },
   createPostCard: {
     borderRadius: 16,
     padding: 16,
@@ -1213,13 +1214,13 @@ const s = StyleSheet.create({
     paddingHorizontal: 10,
   },
   submitPostBtn: {
-    backgroundColor: '#3b82f6',
+    backgroundColor: ASTRA_APP.brand,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: ASTRA_APP.radiusSm + 2,
   },
   submitPostText: {
-    color: '#ffffff',
+    color: ASTRA_APP.textOnBrand,
     fontWeight: 'bold',
     fontSize: 13,
   },
@@ -1227,7 +1228,7 @@ const s = StyleSheet.create({
     position: 'absolute',
     top: 8,
     right: 8,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: ASTRA_APP.overlay,
     borderRadius: 12,
     padding: 4,
   },
@@ -1235,86 +1236,98 @@ const s = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#3b82f6',
+    backgroundColor: ASTRA_APP.brand,
     justifyContent: 'center',
     alignItems: 'center',
   },
   smallAvatarText: {
-    color: '#fff',
+    color: ASTRA_APP.textOnBrand,
     fontWeight: 'bold',
     fontSize: 14,
   },
   coverPhoto: {
     height: 160,
-    backgroundColor: '#3b82f6', // Fallback color
-    // If you had a real URL: backgroundImage...
+    backgroundColor: ASTRA_APP.surfaceRaised,
+    borderBottomWidth: 1,
+    borderBottomColor: ASTRA_APP.border,
   },
   backBtn: {
     margin: 0,
-    width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(0,0,0,0.6)',
+    width: 42, height: 42, borderRadius: 21,
+    backgroundColor: ASTRA_APP.overlay,
+    borderWidth: 1, borderColor: ASTRA_APP.borderStrong,
     justifyContent: 'center', alignItems: 'center'
   },
   profileHeader: {
     paddingHorizontal: 20, paddingBottom: 20,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomWidth: 1, borderBottomColor: ASTRA_APP.borderSubtle,
   },
   avatarWrap: {
     width: 100, height: 100, borderRadius: 50,
     marginTop: 0, marginBottom: 0,
-    borderWidth: 4, borderColor: '#090d16',
-    backgroundColor: 'transparent',
+    borderWidth: 3, borderColor: ASTRA_APP.brand,
+    backgroundColor: ASTRA_APP.surfaceRaised,
     justifyContent: 'center', alignItems: 'center'
   },
-  avatarText: { color: '#fff', fontSize: 32, fontWeight: 'bold' },
+  avatarText: { color: ASTRA_APP.textPrimary, fontSize: 32, fontWeight: 'bold' },
   onlineBadge: {
     position: 'absolute', bottom: 4, right: 4,
     width: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#22c55e', borderWidth: 3, borderColor: '#090d16'
+    backgroundColor: ASTRA_APP.emerald, borderWidth: 3, borderColor: ASTRA_APP.canvas
   },
-  userName: { fontSize: 24, fontWeight: 'bold', color: '#fff' },
-  userHandle: { fontSize: 14, color: '#64748b', marginBottom: 12 },
-  userBio: { fontSize: 14, color: '#cbd5e1', lineHeight: 20, marginBottom: 20 },
+  userName: { fontSize: 24, fontWeight: 'bold', color: ASTRA_APP.textPrimary },
+  userHandle: { fontSize: 14, color: ASTRA_APP.textMuted, marginBottom: 12 },
+  userBio: { fontSize: 14, color: ASTRA_APP.textSecondary, lineHeight: 20, marginBottom: 20 },
   
-  statsRow: { flexDirection: 'row', gap: 24, marginBottom: 20 },
+  statsRow: {
+    flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center',
+    backgroundColor: ASTRA_APP.surfaceSolid,
+    borderWidth: 1, borderColor: ASTRA_APP.border,
+    borderRadius: ASTRA_APP.radiusCard,
+    paddingVertical: 14, paddingHorizontal: 12,
+    marginBottom: 20,
+  },
   statItem: { alignItems: 'center' },
-  statValue: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
-  statLabel: { fontSize: 12, color: '#64748b' },
+  statValue: { fontSize: 18, fontWeight: 'bold', color: ASTRA_APP.textPrimary },
+  statLabel: { fontSize: 12, color: ASTRA_APP.textMuted },
 
   actionsRow: { flexDirection: 'row', gap: 12 },
   actionBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    paddingVertical: 10, borderRadius: 12
+    paddingVertical: 11, borderRadius: ASTRA_APP.radiusCard
   },
-  actionBtnPrimary: { backgroundColor: '#0d59f2' },
-  actionBtnTextPrimary: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  actionBtnPrimary: { backgroundColor: ASTRA_APP.brand },
+  actionBtnTextPrimary: { color: ASTRA_APP.textOnBrand, fontWeight: 'bold', fontSize: 14 },
   actionBtnSecondary: {
-    width: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)',
+    width: 44, borderRadius: ASTRA_APP.radiusCard, backgroundColor: ASTRA_APP.surfaceRaised,
+    borderWidth: 1, borderColor: ASTRA_APP.border,
     justifyContent: 'center', alignItems: 'center'
   },
   actionBtnOutline: {
-    backgroundColor: 'transparent', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)'
+    backgroundColor: ASTRA_APP.surfaceSolid, borderWidth: 1, borderColor: ASTRA_APP.borderStrong
   },
-  actionBtnTextOutline: { color: '#cbd5e1', fontWeight: 'bold', fontSize: 14 },
+  actionBtnTextOutline: { color: ASTRA_APP.textSecondary, fontWeight: 'bold', fontSize: 14 },
 
   tabsContainer: {
-    flexDirection: 'row', backgroundColor: '#0f172a', width: '100%', justifyContent: 'space-around',
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
+    flexDirection: 'row', backgroundColor: ASTRA_APP.surface, width: '100%', justifyContent: 'space-around',
+    borderBottomWidth: 1, borderBottomColor: ASTRA_APP.border,
   },
   tabItem: {
     flex: 1, paddingVertical: 16, alignItems: 'center',
     borderBottomWidth: 2, borderBottomColor: 'transparent'
   },
-  tabItemActive: { borderBottomColor: '#3b82f6' },
-  tabText: { color: '#64748b', fontSize: 14, fontWeight: '600' },
-  tabTextActive: { color: '#3b82f6' },
+  tabItemActive: { borderBottomColor: ASTRA_APP.brand },
+  tabText: { color: ASTRA_APP.textMuted, fontSize: 14, fontWeight: '600' },
+  tabTextActive: { color: ASTRA_APP.brandText },
 
   tabContent: { padding: 16, minHeight: 400 },
   emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60, gap: 10 },
-  emptyStateTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  emptyStateSub: { color: '#64748b', fontSize: 14 },
+  emptyStateTitle: { color: ASTRA_APP.textPrimary, fontSize: 18, fontWeight: 'bold' },
+  emptyStateSub: { color: ASTRA_APP.textMuted, fontSize: 14 },
 
   postCard: {
-    backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 16, padding: 16, marginBottom: 16
+    backgroundColor: ASTRA_APP.surfaceSolid, borderRadius: ASTRA_APP.radiusCard, padding: 16, marginBottom: 16,
+    borderWidth: 1, borderColor: ASTRA_APP.border,
   },
   avatar: {
     width: 100, height: 100, borderRadius: 50,

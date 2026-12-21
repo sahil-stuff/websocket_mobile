@@ -123,11 +123,13 @@ export default function GroupChatScreen() {
     dispatch(fetchGroupMembers(id));
     dispatch(fetchGroupMessages(id));
 
-    const socket = socketClient.getSocket();
-    if (socket) {
-      socket.emit('group:join', { groupId: id });
+    return socketClient.onSocketChange((socket) => {
+      if (!socket) return;
 
-      // Real-time new messages
+      const joinGroup = () => socket.emit('group:join', { groupId: id });
+      if (socket.connected) joinGroup();
+      socket.on('connect', joinGroup);
+
       const onGroupMessage = (data: any) => {
         const groupId = data.groupId || data.group?._id || data.group || data.message?.group;
         const message = data.message || data;
@@ -139,16 +141,15 @@ export default function GroupChatScreen() {
       socket.on('group:message', onGroupMessage);
       socket.on('group:message:new', onGroupMessage);
       socket.on('newGroupMessage', onGroupMessage);
-    }
 
-    return () => {
-      if (socket) {
+      return () => {
+        socket.off('connect', joinGroup);
         socket.emit('group:leave', { groupId: id });
-        socket.off('group:message');
-        socket.off('group:message:new');
-        socket.off('newGroupMessage');
-      }
-    };
+        socket.off('group:message', onGroupMessage);
+        socket.off('group:message:new', onGroupMessage);
+        socket.off('newGroupMessage', onGroupMessage);
+      };
+    });
   }, [id, dispatch]);
 
   // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -262,7 +263,8 @@ export default function GroupChatScreen() {
     }
 
     if (action === 'forward') {
-      showInfo('Forwarding coming soon.');
+      await Clipboard.setStringAsync(msg.content || '');
+      showSuccess('Message copied to share');
       return;
     }
 

@@ -1,0 +1,22 @@
+12-18 11:40:04.769 D/AndroidRuntime(27941): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:40:04.772 I/AndroidRuntime(27941): Using default boot image
+12-18 11:40:04.772 I/AndroidRuntime(27941): Leaving lock profiling enabled
+12-18 11:40:04.859 D/AndroidRuntime(27941): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:40:06.016 D/AndroidRuntime(27941): Shutting down VM
+12-18 11:40:34.089 I/ReactNativeJS(25875): [SQLite Database] Initialized account-scoped DB (app_local_1fb6877847eca83fb1f818eac42f6ce8.db) with WAL and metadata identity.
+12-18 11:40:34.117 I/ReactNativeJS(25875): '[SocketClient] Connecting to Socket.io server:', 'https://unobstinate-unsignificative-ressie.ngrok-free.dev'
+12-18 11:40:34.482 W/ReactNativeJS(25875): '[usePushNotifications] Push token unavailable on emulator/dev build:', 'Call to function \'ExpoPushTokenManager.getDevicePushTokenAsync\' has been rejected.\n→ Caused by: java.lang.IllegalStateException: Default FirebaseApp is not initialized in this process com.websocket.app. Make sure to call FirebaseApp.initializeApp(Context) first.'
+12-18 11:40:34.715 I/ReactNativeJS(25875): [FileSystem] Storage directory hierarchy (including media-cache) verified successfully.
+12-18 11:40:35.012 I/ReactNativeJS(25875): [SocketEventBus] Socket connected/reconnected. Processing pending outbox & chat sync...
+12-18 11:40:35.561 I/ReactNativeJS(25875): [FileSystem] Storage directory hierarchy (including media-cache) verified successfully.
+12-18 11:40:37.204 D/AndroidRuntime(28052): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:40:37.208 I/AndroidRuntime(28052): Using default boot image
+12-18 11:40:37.208 I/AndroidRuntime(28052): Leaving lock profiling enabled
+12-18 11:40:37.302 D/AndroidRuntime(28052): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:40:37.430 I/ReactNativeJS(25875): [FileSystem] Storage directory hierarchy (including media-cache) verified successfully.
+12-18 11:40:38.897 D/AndroidRuntime(28052): Shutting down VM
+12-18 11:41:05.563 D/AndroidRuntime(28190): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 11:41:05.565 I/AndroidRuntime(28190): Using default boot image
+12-18 11:41:05.565 I/AndroidRuntime(28190): Leaving lock profiling enabled
+12-18 11:41:05.671 D/AndroidRuntime(28190): Calling main entry com.android.commands.uiautomator.Launcher
+12-18 11:41:06.964 D/AndroidRuntime(28190): Shutting down VM

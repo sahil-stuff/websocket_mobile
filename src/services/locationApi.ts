@@ -6,15 +6,19 @@ export interface Event {
   title: string;
   description: string;
   coverImage?: string;
-  startTime: string;
-  endTime: string;
-  location: { name: string; coordinates: [number, number] };
-  attendeesCount: number;
+  startDate?: string;
+  endDate?: string;
+  startTime?: string;
+  endTime?: string;
+  location: { name?: string; address?: string | { formatted?: string }; coordinates: [number, number] };
+  attendeeCount?: number;
+  attendeesCount?: number;
   maxAttendees?: number;
   price?: number;
   category: string;
   isRsvped?: boolean;
-  host: { _id: string; displayName: string; avatar?: string };
+  organizer?: { _id: string; displayName?: string; name?: string; avatar?: string };
+  host?: { _id: string; displayName?: string; name?: string; avatar?: string };
 }
 
 export interface Geofence {
@@ -104,6 +108,20 @@ export const locationApi = {
     const res = await axiosClient.put('/location/privacy', settings);
     return res.data;
   },
+  getSettings: async () => {
+    const res = await axiosClient.get('/location/settings');
+    return res.data;
+  },
+  getHistory: async (limit?: number) => {
+    const res = await axiosClient.get(ENDPOINTS.LOCATION.HISTORY, {
+      params: limit ? { limit } : undefined,
+    });
+    return res.data;
+  },
+  clearHistory: async () => {
+    const res = await axiosClient.delete(ENDPOINTS.LOCATION.HISTORY);
+    return res.data;
+  },
   getRoute: async (origin: { lat: number; lng: number }, destination: { lat: number; lng: number }, profile: string = 'driving') => {
     const res = await axiosClient.get(ENDPOINTS.MAP.ROUTE, {
       params: {
@@ -178,6 +196,26 @@ export const businessesApi = {
   },
   toggleFavorite: async (id: string) => {
     const res = await axiosClient.post(`${ENDPOINTS.BUSINESSES.LIST}/${id}/favorite`);
+    return res.data;
+  },
+  checkin: async (id: string) => {
+    const res = await axiosClient.post(`${ENDPOINTS.BUSINESSES.LIST}/${id}/checkin`);
+    return res.data;
+  },
+  getReviews: async (id: string) => {
+    const res = await axiosClient.get(`${ENDPOINTS.BUSINESSES.LIST}/${id}/reviews`);
+    return res.data;
+  },
+  postReview: async (id: string, data: { rating: number; comment?: string }) => {
+    const res = await axiosClient.post(`${ENDPOINTS.BUSINESSES.LIST}/${id}/review`, data);
+    return res.data;
+  },
+  getPromotions: async (id: string) => {
+    const res = await axiosClient.get(`${ENDPOINTS.BUSINESSES.LIST}/${id}/promotions`);
+    return res.data;
+  },
+  redeemPromotion: async (id: string, promoId: string) => {
+    const res = await axiosClient.post(`${ENDPOINTS.BUSINESSES.LIST}/${id}/promotions/${promoId}/redeem`);
     return res.data;
   },
 };

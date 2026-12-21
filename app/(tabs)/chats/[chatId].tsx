@@ -18,6 +18,7 @@ import { useTheme } from '../../../src/hooks/useTheme';
 import { useToast } from '../../../src/context/ToastContext';
 import { uploadMedia } from '../../../src/core/api/uploadMedia';
 import { useUserProfileNavigation } from '../../../src/hooks/useUserProfileNavigation';
+import { ASTRA_APP } from '../../../src/theme/astraAppTokens';
 
 const isValidObjectId = (id: any): boolean =>
   typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id);
@@ -299,45 +300,47 @@ export default function DirectChatWindowScreen() {
     // Fetch messages for the verified conversation
     dispatch(fetchMessages(chatId as string));
 
-    const socket = socketClient.getSocket();
-    if (!socket) return;
+    const unsubSocket = socketClient.onSocketChange((socket) => {
+      if (!socket) return;
 
-    const joinRoom = () => {
-      socket.emit('chat:join', chatId);
-    };
+      const joinRoom = () => {
+        socket.emit('chat:join', chatId);
+      };
 
-    if (socket.connected) {
-      joinRoom();
-    } else {
-      socket.once('connect', joinRoom);
-    }
+      if (socket.connected) {
+        joinRoom();
+      }
+      socket.on('connect', joinRoom);
 
-    const onNewMessage = (data: any) => {
-      const msg = data.message ?? data;
-      const msgChatId = data.chatId ?? msg.chat;
-      if (msgChatId === chatId || !msgChatId) {
-        // Global socketEventBus handles SQLite persistence and store dispatch.
-        // Direct chat window sends read receipt for incoming counterpart messages.
-        if (msg._id && msg.sender?._id !== myUserId) {
-          socket.emit('message:read', { messageId: msg._id, chatId });
+      const onNewMessage = (data: any) => {
+        const msg = data.message ?? data;
+        const msgChatId = data.chatId ?? msg.chat;
+        if (msgChatId === chatId || !msgChatId) {
+          if (msg._id && msg.sender?._id !== myUserId) {
+            socket.emit('message:read', { messageId: msg._id, chatId });
+          }
         }
-      }
-    };
+      };
 
-    const onTyping = (data: { chatId: string; isTyping: boolean; userId: string; userName?: string }) => {
-      if (data.chatId === chatId && data.userId !== myUserId) {
-        dispatch(userTyping({ chatId: chatId as string, isTyping: data.isTyping, userName: data.userName }));
-      }
-    };
+      const onTyping = (data: { chatId: string; isTyping: boolean; userId: string; userName?: string }) => {
+        if (data.chatId === chatId && data.userId !== myUserId) {
+          dispatch(userTyping({ chatId: chatId as string, isTyping: data.isTyping, userName: data.userName }));
+        }
+      };
 
-    socket.on('chat:message', onNewMessage);
-    socket.on('chat:typing', onTyping);
+      socket.on('chat:message', onNewMessage);
+      socket.on('chat:typing', onTyping);
+
+      return () => {
+        socket.off('connect', joinRoom);
+        socket.emit('chat:leave', chatId);
+        socket.off('chat:message', onNewMessage);
+        socket.off('chat:typing', onTyping);
+      };
+    });
 
     return () => {
-      socket.off('connect', joinRoom);
-      socket.emit('chat:leave', chatId);
-      socket.off('chat:message', onNewMessage);
-      socket.off('chat:typing', onTyping);
+      unsubSocket();
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     };
   }, [chatId, isVerified, currentUser?._id, currentUser?.id, dispatch]);
@@ -429,10 +432,10 @@ export default function DirectChatWindowScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.bg }}
+      style={{ flex: 1, backgroundColor: ASTRA_APP.canvas }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <StatusBar barStyle={colors.statusBar} />
+      <StatusBar barStyle="light-content" />
       {/* Sleek Glass Nav Header matching mobile-preview.html */}
       <View
         style={{
@@ -442,9 +445,9 @@ export default function DirectChatWindowScreen() {
           paddingTop: Platform.OS === 'android' ? Math.max(StatusBar.currentHeight || 0, 36) + 12 : 48,
           paddingBottom: 14,
           paddingHorizontal: 16,
-          backgroundColor: colors.headerBg,
+          backgroundColor: ASTRA_APP.surface,
           borderBottomWidth: 1,
-          borderBottomColor: colors.headerBorder,
+          borderBottomColor: ASTRA_APP.border,
         }}
       >
         <TouchableOpacity
@@ -456,12 +459,12 @@ export default function DirectChatWindowScreen() {
             paddingVertical: 6,
             paddingHorizontal: 10,
             borderRadius: 12,
-            backgroundColor: colors.iconBg,
+            backgroundColor: ASTRA_APP.surfaceRaised,
             borderWidth: 1,
-            borderColor: colors.cardBorder,
+            borderColor: ASTRA_APP.border,
           }}
         >
-          <Text style={{ color: '#3b82f6', fontSize: 13, fontWeight: 'bold' }}>← Back</Text>
+          <Text style={{ color: ASTRA_APP.brandText, fontSize: 13, fontWeight: 'bold' }}>← Back</Text>
         </TouchableOpacity>
 
         {/* User Info Pill */}
@@ -505,7 +508,7 @@ export default function DirectChatWindowScreen() {
             )}
           </View>
           <View>
-            <Text style={{ color: colors.textPrimary, fontWeight: 'bold', fontSize: 15 }}>
+            <Text style={{ color: ASTRA_APP.textPrimary, fontWeight: 'bold', fontSize: 15 }}>
               {chatName}
             </Text>
             {isOnline && !currentChat?.isGroup && (
@@ -527,7 +530,7 @@ export default function DirectChatWindowScreen() {
             }}
             style={{ padding: 8 }}
           >
-            <MaterialIcons name="local-phone" size={24} color="#3b82f6" />
+            <MaterialIcons name="local-phone" size={24} color={ASTRA_APP.brandText} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => {
@@ -540,16 +543,16 @@ export default function DirectChatWindowScreen() {
             }}
             style={{ padding: 8 }}
           >
-            <MaterialIcons name="videocam" size={26} color="#3b82f6" />
+            <MaterialIcons name="videocam" size={26} color={ASTRA_APP.brandText} />
           </TouchableOpacity>
           <TouchableOpacity
             style={{
               width: 36, height: 36, borderRadius: 18,
-              backgroundColor: 'rgba(255, 255, 255, 0.08)', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)',
+              backgroundColor: ASTRA_APP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_APP.border,
               alignItems: 'center', justifyContent: 'center',
             }}
           >
-            <Text style={{ color: '#ffffff', fontSize: 16 }}>⋮</Text>
+            <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 16 }}>⋮</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -566,7 +569,7 @@ export default function DirectChatWindowScreen() {
 
       {/* Messages List or Verifying or Blocked State */}
       {isVerifying ? (
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: ASTRA_APP.canvas }}>
           <ActivityIndicator size="large" color="#3b82f6" />
         </View>
       ) : isBlocked ? (
@@ -718,7 +721,9 @@ export default function DirectChatWindowScreen() {
                   delayLongPress={200}
                   style={{
                     alignSelf: isMe ? 'flex-end' : 'flex-start',
-                    backgroundColor: isMe ? '#4f46e5' : '#1e293b',
+                    backgroundColor: isMe ? ASTRA_APP.brand : ASTRA_APP.surfaceRaised,
+                    borderWidth: 1,
+                    borderColor: isMe ? ASTRA_APP.borderStrong : ASTRA_APP.border,
                     paddingHorizontal: 16, paddingVertical: 12,
                     borderRadius: 20,
                     borderBottomRightRadius: isMe ? 4 : 20,
@@ -776,10 +781,10 @@ export default function DirectChatWindowScreen() {
                       />
                     );
                   })()}
-                  <Text style={{ color: '#f8fafc', fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
+                  <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
                   
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 4, gap: 4 }}>
-                    <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>
+                    <Text style={{ color: isMe ? 'rgba(255,255,255,0.75)' : ASTRA_APP.textMuted, fontSize: 11 }}>
                       {item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Now'}
                     </Text>
                     {isMe && renderMessageStatusIcon(item, handleRetryMessage)}
@@ -787,8 +792,8 @@ export default function DirectChatWindowScreen() {
                   {item.reactions && item.reactions.length > 0 && (
                     <View style={{
                         position: 'absolute', bottom: -12, right: isMe ? 12 : undefined, left: !isMe ? 12 : undefined,
-                        backgroundColor: '#1e293b', paddingHorizontal: 6, paddingVertical: 2,
-                        borderRadius: 12, borderWidth: 1, borderColor: '#334155',
+                        backgroundColor: ASTRA_APP.surfaceRaised, paddingHorizontal: 6, paddingVertical: 2,
+                        borderRadius: 12, borderWidth: 1, borderColor: ASTRA_APP.borderStrong,
                     }}>
                       <Text style={{ fontSize: 12 }}>{item.reactions[0].emoji}</Text>
                     </View>
@@ -801,8 +806,8 @@ export default function DirectChatWindowScreen() {
               <View>
                 {showDateBadge && (
                   <View style={{ alignItems: 'center', marginTop: 16, marginBottom: 8 }}>
-                    <View style={{ backgroundColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 }}>
-                      <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '600' }}>
+                    <View style={{ backgroundColor: ASTRA_APP.surfaceSolid, borderWidth: 1, borderColor: ASTRA_APP.border, paddingHorizontal: 12, paddingVertical: 4, borderRadius: ASTRA_APP.radiusPill }}>
+                      <Text style={{ color: ASTRA_APP.textMuted, fontSize: 12, fontWeight: '600' }}>
                         {formatDateBadge(item.createdAt)}
                       </Text>
                     </View>
@@ -827,22 +832,22 @@ export default function DirectChatWindowScreen() {
       {/* Reply Preview Bar */}
       {replyingToMessage && (
         <View style={{
-          backgroundColor: '#1e293b',
-          borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.1)',
+          backgroundColor: ASTRA_APP.surfaceSolid,
+          borderTopWidth: 1, borderTopColor: ASTRA_APP.border,
           padding: 12, paddingHorizontal: 16,
           flexDirection: 'row', alignItems: 'center',
           justifyContent: 'space-between'
         }}>
-          <View style={{ borderLeftWidth: 3, borderLeftColor: '#4f46e5', paddingLeft: 10 }}>
-            <Text style={{ color: '#4f46e5', fontSize: 12, fontWeight: 'bold', marginBottom: 2 }}>
+          <View style={{ borderLeftWidth: 3, borderLeftColor: ASTRA_APP.brand, paddingLeft: 10 }}>
+            <Text style={{ color: ASTRA_APP.brandText, fontSize: 12, fontWeight: 'bold', marginBottom: 2 }}>
               {replyingToMessage.sender === 'me' || replyingToMessage.sender === 'u1' ? 'You' : otherUser?.name || 'User'}
             </Text>
-            <Text style={{ color: '#94a3b8', fontSize: 13 }} numberOfLines={1}>
+            <Text style={{ color: ASTRA_APP.textSecondary, fontSize: 13 }} numberOfLines={1}>
               {replyingToMessage.content}
             </Text>
           </View>
           <TouchableOpacity onPress={() => setReplyingToMessage(null)} style={{ padding: 4 }}>
-            <MaterialIcons name="close" size={20} color="#94a3b8" />
+            <MaterialIcons name="close" size={20} color={ASTRA_APP.textMuted} />
           </TouchableOpacity>
         </View>
       )}
@@ -877,15 +882,15 @@ export default function DirectChatWindowScreen() {
             flexDirection: 'row',
             alignItems: 'center',
             padding: 14,
-            backgroundColor: colors.headerBg,
+            backgroundColor: ASTRA_APP.surface,
             borderTopWidth: 1,
-            borderTopColor: colors.headerBorder,
+            borderTopColor: ASTRA_APP.border,
             gap: 10,
           }}
         >
           {isUploading ? (
             <View style={{ padding: 8 }}>
-              <ActivityIndicator size="small" color="#0d59f2" />
+              <ActivityIndicator size="small" color={ASTRA_APP.brand} />
             </View>
           ) : (
             <TouchableOpacity 
@@ -902,17 +907,17 @@ export default function DirectChatWindowScreen() {
             value={inputContent}
             onChangeText={handleInputChange}
             placeholder={!isVerified ? "Verifying conversation..." : "Type a message..."}
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={ASTRA_APP.textMuted}
             editable={isVerified && !isBlocked}
             style={{
               flex: 1,
-              backgroundColor: colors.inputBg,
-              borderColor: colors.inputBorder,
+              backgroundColor: ASTRA_APP.surfaceRaised,
+              borderColor: ASTRA_APP.border,
               borderWidth: 1,
               borderRadius: 24,
               paddingHorizontal: 18,
               paddingVertical: 12,
-              color: colors.textPrimary,
+              color: ASTRA_APP.textPrimary,
               fontSize: 14,
               opacity: isVerified ? 1 : 0.5,
             }}
@@ -930,20 +935,22 @@ export default function DirectChatWindowScreen() {
             onPress={handleSendMessage}
             disabled={!isVerified || !inputContent.trim()}
             style={{
-              backgroundColor: (isVerified && inputContent.trim()) ? '#0d59f2' : 'rgba(13, 89, 242, 0.3)',
+              backgroundColor: (isVerified && inputContent.trim()) ? ASTRA_APP.brand : ASTRA_APP.brandGlow,
+              borderWidth: 1,
+              borderColor: ASTRA_APP.borderStrong,
               width: 44,
               height: 44,
               borderRadius: 22,
               alignItems: 'center',
               justifyContent: 'center',
-              shadowColor: '#0d59f2',
+              shadowColor: ASTRA_APP.brand,
               shadowOffset: { width: 0, height: 4 },
               shadowOpacity: 0.4,
               shadowRadius: 10,
               elevation: 6,
             }}
           >
-            <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 18 }}>↑</Text>
+            <Text style={{ color: ASTRA_APP.textOnBrand, fontWeight: 'bold', fontSize: 18 }}>↑</Text>
           </TouchableOpacity>
         </View>
 

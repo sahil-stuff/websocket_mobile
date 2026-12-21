@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import { SOCKET_SERVER_URL, getSocketServerUrl, rotateToNextCandidateUrl, probeAndSelectActiveEndpoint } from '../api/endpoints';
+import { SOCKET_SERVER_URL, getSocketServerUrl, rotateToNextCandidateUrl, probeAndSelectActiveEndpoint, isNgrokUrl } from '../api/endpoints';
 
 interface QueuedMessage {
   event: string;
@@ -14,6 +14,52 @@ class SocketClient {
   private messageQueue: QueuedMessage[] = [];
   private readonly QUEUE_TIMEOUT_MS = 5000;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private socketChangeListeners = new Set<(socket: Socket | null) => void | (() => void)>();
+  private socketChangeCleanups = new Map<(socket: Socket | null) => void | (() => void), () => void>();
+
+  private runCleanupForListener(listener: (socket: Socket | null) => void | (() => void)): void {
+    const cleanup = this.socketChangeCleanups.get(listener);
+    if (cleanup) {
+      this.socketChangeCleanups.delete(listener);
+      try {
+        cleanup();
+      } catch (err) {
+        console.warn('[SocketClient] onSocketChange cleanup error:', err);
+      }
+    }
+  }
+
+  private invokeSocketChangeListener(
+    listener: (socket: Socket | null) => void | (() => void),
+    socket: Socket | null
+  ): void {
+    this.runCleanupForListener(listener);
+    try {
+      const cleanup = listener(socket);
+      if (typeof cleanup === 'function') {
+        this.socketChangeCleanups.set(listener, cleanup);
+      }
+    } catch (err) {
+      console.warn('[SocketClient] onSocketChange listener error:', err);
+    }
+  }
+
+  public onSocketChange(listener: (socket: Socket | null) => void | (() => void)): () => void {
+    this.socketChangeListeners.add(listener);
+    if (this.socket) {
+      this.invokeSocketChangeListener(listener, this.socket);
+    }
+    return () => {
+      this.runCleanupForListener(listener);
+      this.socketChangeListeners.delete(listener);
+    };
+  }
+
+  private notifySocketChange(socket: Socket | null): void {
+    Array.from(this.socketChangeListeners).forEach((listener) => {
+      this.invokeSocketChangeListener(listener, socket);
+    });
+  }
 
   public connect(token: string): Socket {
     if (this.socket && this.token === token && this.socket.connected) {
@@ -35,6 +81,9 @@ class SocketClient {
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
       timeout: 4000,
+      ...(isNgrokUrl(socketUrl)
+        ? { extraHeaders: { 'ngrok-skip-browser-warning': 'true' } }
+        : {}),
     });
 
     this.socket.on('connect', () => {
@@ -73,6 +122,7 @@ class SocketClient {
       }
     });
 
+    this.notifySocketChange(this.socket);
     return this.socket;
   }
 
@@ -91,6 +141,7 @@ class SocketClient {
       this.socket = null;
       this.token = null;
       this.messageQueue = [];
+      this.notifySocketChange(null);
       console.log('[SocketClient] Socket disconnected and cleared.');
     }
   }

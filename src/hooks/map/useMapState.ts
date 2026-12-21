@@ -1,154 +1,191 @@
-import { useState, useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { locationApi } from '../../services/locationApi';
 import { socketClient } from '../../core/socket/socketClient';
-import { axiosClient } from '../../core/api/axiosClient';
-import { ENDPOINTS } from '../../core/api/endpoints';
+import { PRIVACY_STORAGE_KEY } from '../../components/map/GhostModeBanner';
 
-function calculateDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371e3;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
+export interface BroadcastPrivacyState {
+  loaded?: boolean;
+  ghostMode?: boolean;
+  visibility?: string;
+  shareLocation?: boolean;
+}
+
+export function shouldBroadcastLocation(privacy: BroadcastPrivacyState | null | undefined): boolean {
+  if (!privacy || privacy.loaded !== true) return false;
+  if (privacy.ghostMode === true) return false;
+  if (privacy.visibility === 'nobody') return false;
+  if (privacy.shareLocation === false) return false;
+  return true;
+}
+
+export function convertSpeedMsToKmh(speedMs: number | null | undefined): number {
+  if (typeof speedMs !== 'number' || !Number.isFinite(speedMs) || speedMs <= 0) return 0;
+  return Math.round(speedMs * 3.6);
+}
+
+function approxDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 export function useMapState() {
-  const isMounted = useRef(true);
-  const lastRestUpdateRef = useRef<number>(0);
-  const hasAcquiredAccurateGps = useRef<boolean>(false);
   const [region, setRegion] = useState({
     latitude: 28.6139,
-    longitude: 77.2090,
-    latitudeDelta: 0.0922,
-    longitudeDelta: 0.0421,
+    longitude: 77.209,
+    latitudeDelta: 0.04,
+    longitudeDelta: 0.04,
   });
-  const [currentLocation, setCurrentLocation] = useState<{latitude: number, longitude: number} | null>(null);
-  const [heading, setHeading] = useState<number>(0);
-  const [speed, setSpeed] = useState<number>(0);
-  const [centerTrigger, setCenterTrigger] = useState<number>(0);
+  const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [heading, setHeading] = useState(0);
+  const [speed, setSpeed] = useState(0);
+  const [centerTrigger, setCenterTrigger] = useState(0);
 
-  useEffect(() => {
-    isMounted.current = true;
-    let locationSubscription: Location.LocationSubscription | null = null;
-    let headingSubscription: Location.LocationSubscription | null = null;
+  const lastRestPushRef = useRef(0);
+  const lastRestCoordsRef = useRef<{ latitude: number; longitude: number } | null>(null);
+  // Fail-closed until hydrated from server/storage
+  const privacyRef = useRef<BroadcastPrivacyState>({
+    loaded: false,
+    ghostMode: true,
+    visibility: 'nobody',
+    shareLocation: false,
+  });
 
-    (async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted' || !isMounted.current) return;
-
-        // Fetch last known location first to initialize quickly without native lock
-        let initialLocation = await Location.getLastKnownPositionAsync().catch(() => null);
-        if (!initialLocation) {
-          initialLocation = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
-        }
-        
-        if (initialLocation && isMounted.current) {
-          const coords = { latitude: initialLocation.coords.latitude, longitude: initialLocation.coords.longitude };
-          setCurrentLocation(coords);
-          setRegion(r => ({ ...r, ...coords }));
-        }
-
-        // Continuous Location Watcher with High accuracy for real-time GPS road tracking
-        const watchAccuracy = Location.Accuracy.High;
-        
-        locationSubscription = await Location.watchPositionAsync(
-          { accuracy: watchAccuracy, timeInterval: 1000, distanceInterval: 1 },
-          (location) => {
-            if (!isMounted.current || !location || !location.coords) return;
-            const coords = { latitude: location.coords.latitude, longitude: location.coords.longitude };
-            
-            setCurrentLocation(prev => {
-              if (!prev || !hasAcquiredAccurateGps.current) {
-                hasAcquiredAccurateGps.current = true;
-                setRegion(r => ({ ...r, ...coords }));
-                return coords;
-              }
-              const dist = calculateDistanceMeters(prev.latitude, prev.longitude, coords.latitude, coords.longitude);
-              if (dist < 0.5) return prev;
-              return coords;
-            });
-
-            const currentSpeedMps = location.coords.speed || 0;
-            setSpeed(currentSpeedMps > 0 ? Math.round(currentSpeedMps * 3.6) : 0);
-
-            // Real-time socket broadcast (immediate non-blocking)
-            const payload = { location: { lat: coords.latitude, lng: coords.longitude }, accuracy: location.coords.accuracy, timestamp: new Date().toISOString() };
-            socketClient.getSocket()?.emit('location:update', payload);
-
-            // Throttled REST persistence (runs non-blocking every 5 seconds)
-            const now = Date.now();
-            if (now - lastRestUpdateRef.current > 5000) {
-              lastRestUpdateRef.current = now;
-              axiosClient.post(ENDPOINTS.LOCATION.UPDATE, {
-                coordinates: coords,
-                accuracy: location.coords.accuracy
-              }).catch(() => {});
-            }
-          }
-        ).catch((err) => {
-          console.warn('[useMapState] watchPositionAsync subscription error:', err);
-          return null;
-        });
-
-        // Compass Heading Watcher wrapped safely
-        try {
-          headingSubscription = await Location.watchHeadingAsync((headingData) => {
-            if (!isMounted.current || !headingData) return;
-            const angle = headingData.trueHeading >= 0 ? headingData.trueHeading : headingData.magHeading;
-            if (typeof angle === 'number' && !isNaN(angle)) {
-              setHeading(prev => {
-                const diff = Math.abs(angle - prev);
-                if (diff < 2) return prev;
-                return Math.round(prev * 0.6 + angle * 0.4);
-              });
-            }
-          }).catch(() => null);
-        } catch (e) {
-          console.log('[useMapState] Heading watch error:', e);
-        }
-      } catch (err) {
-        console.warn('[useMapState] General location setup error:', err);
+  const refreshPrivacy = useCallback(async () => {
+    let next: BroadcastPrivacyState = { ...privacyRef.current };
+    try {
+      const raw = await AsyncStorage.getItem(PRIVACY_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        next = {
+          loaded: true,
+          ghostMode: Boolean(parsed.ghostMode),
+          visibility: parsed.visibility || 'friends',
+          shareLocation: parsed.shareLocation !== false,
+        };
       }
-    })();
+    } catch {}
 
-    return () => { 
-      isMounted.current = false;
-      if (locationSubscription) {
-        try { locationSubscription.remove(); } catch(e){}
+    try {
+      const res = await locationApi.getSettings();
+      const s = res?.settings || res;
+      if (s && typeof s === 'object') {
+        next = {
+          loaded: true,
+          ghostMode: Boolean(s.ghostMode),
+          visibility: s.visibility || 'friends',
+          shareLocation: s.shareLocation !== false,
+        };
       }
-      if (headingSubscription) {
-        try { headingSubscription.remove(); } catch(e){}
-      }
+    } catch {}
+
+    privacyRef.current = next;
+    return next;
+  }, []);
+
+  const setGhostModeImmediate = useCallback((enabled: boolean) => {
+    privacyRef.current = {
+      ...privacyRef.current,
+      loaded: true,
+      ghostMode: enabled,
     };
   }, []);
 
-  const handleCenterLocation = async () => {
-    setCenterTrigger(Date.now());
-    if (currentLocation) {
-      setRegion(r => ({ ...r, latitude: currentLocation.latitude, longitude: currentLocation.longitude }));
-    }
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status === 'granted') {
-        let loc = await Location.getLastKnownPositionAsync().catch(() => null);
-        if (!loc) {
-          loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
-        }
-        if (loc && isMounted.current) {
-          const coords = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
-          setCurrentLocation(coords);
-          setRegion(r => ({ ...r, ...coords }));
-        }
-      }
-    } catch (e) {
-      console.log('Error getting current location on center click:', e);
-    }
-  };
+  useEffect(() => {
+    let posSub: Location.LocationSubscription | null = null;
+    let headingSub: Location.LocationSubscription | null = null;
+    let active = true;
 
-  return { region, setRegion, currentLocation, heading, speed, handleCenterLocation, centerTrigger };
+    (async () => {
+      await refreshPrivacy();
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted' || !active) return;
+
+      const initial = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
+      if (initial && active) {
+        const coords = { latitude: initial.coords.latitude, longitude: initial.coords.longitude };
+        setCurrentLocation(coords);
+        setRegion((prev) => ({ ...prev, ...coords }));
+      }
+
+      headingSub = await Location.watchHeadingAsync((h) => {
+        if (!active) return;
+        const deg = typeof h.trueHeading === 'number' && h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+        if (typeof deg === 'number' && Number.isFinite(deg) && deg >= 0) {
+          setHeading(deg);
+        }
+      }).catch(() => null);
+
+      posSub = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.Balanced, timeInterval: 2500, distanceInterval: 5 },
+        async (loc) => {
+          if (!active) return;
+          const { latitude, longitude, accuracy, heading: h, speed: sp } = loc.coords;
+          setCurrentLocation({ latitude, longitude });
+          if (typeof h === 'number' && Number.isFinite(h) && h >= 0) setHeading(h);
+          setSpeed(convertSpeedMsToKmh(sp));
+
+          if (!shouldBroadcastLocation(privacyRef.current)) return;
+
+          const sock = socketClient.getSocket();
+          const isSocketConnected = Boolean(sock?.connected);
+          if (isSocketConnected) {
+            sock!.emit('location:update', {
+              location: { latitude, longitude },
+              accuracy: accuracy ?? undefined,
+            });
+          }
+
+          // Single-channel preference: only use REST immediately when disconnected,
+          // or throttle REST persistence to >= 30s / >= 25m movement when connected.
+          const now = Date.now();
+          const elapsed = now - lastRestPushRef.current;
+          const moved = lastRestCoordsRef.current
+            ? approxDistanceMeters(lastRestCoordsRef.current.latitude, lastRestCoordsRef.current.longitude, latitude, longitude)
+            : Infinity;
+
+          if ((!isSocketConnected && elapsed >= 5000) || (elapsed >= 30000 && moved >= 25)) {
+            lastRestPushRef.current = now;
+            lastRestCoordsRef.current = { latitude, longitude };
+            locationApi.updateLocation(latitude, longitude, accuracy ?? undefined).catch(() => {});
+          }
+        }
+      );
+    })();
+
+    return () => {
+      active = false;
+      posSub?.remove();
+      headingSub?.remove();
+    };
+  }, [refreshPrivacy]);
+
+  const handleCenterLocation = useCallback(() => {
+    if (currentLocation) {
+      setRegion((prev) => ({
+        ...prev,
+        latitude: currentLocation.latitude,
+        longitude: currentLocation.longitude,
+      }));
+      setCenterTrigger((n) => n + 1);
+    }
+  }, [currentLocation]);
+
+  return {
+    region,
+    setRegion,
+    currentLocation,
+    heading,
+    speed,
+    handleCenterLocation,
+    centerTrigger,
+    refreshPrivacy,
+    setGhostModeImmediate,
+  };
 }

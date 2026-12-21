@@ -3,5 +3,6 @@
     "module": "esnext",
     "moduleResolution": "bundler"
   },
-  "extends": "expo/tsconfig.base"
+  "extends": "expo/tsconfig.base",
+  "exclude": ["node_modules", "docs/proposed_designs"]
 }

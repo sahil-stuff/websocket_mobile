@@ -19,6 +19,7 @@ import { useToast } from '../../../src/context/ToastContext';
 import { useAlert } from '../../../src/context/AlertContext';
 import { ModalWrapper } from '../../../src/components/ui/ModalWrapper';
 import { ChatSkeleton } from '../../../src/components/ui/ChatSkeleton';
+import { ASTRA_APP } from '../../../src/theme/astraAppTokens';
 
 const FILTERS = ['All Messages', 'Unread', 'Groups', 'Direct'];
 
@@ -104,9 +105,6 @@ export default function ChatListScreen() {
       }).catch(() => {});
     }
 
-    const socket = socketClient.getSocket();
-    if (!socket) return;
-
     const onNewMessage = (data: any) => {
       const msg = data.message ?? data;
       const chatId = data.chatId ?? msg.chat;
@@ -115,8 +113,14 @@ export default function ChatListScreen() {
         dispatch(fetchConversations()); // refresh last message preview
       }
     };
-    socket.on('chat:message', onNewMessage);
-    return () => { socket.off('chat:message', onNewMessage); };
+
+    return socketClient.onSocketChange((socket) => {
+      if (!socket) return;
+      socket.on('chat:message', onNewMessage);
+      return () => {
+        socket.off('chat:message', onNewMessage);
+      };
+    });
   }, [dispatch]);
 
   const handleCreateGroup = async () => {
@@ -245,11 +249,11 @@ export default function ChatListScreen() {
   const getInitials = (name: string) => name ? name.substring(0, 2).toUpperCase() : 'U';
 
   return (
-    <View style={[s.root, { backgroundColor: colors.bg }]}>
-      <StatusBar barStyle={colors.statusBar} />
-      <View style={[s.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder }]}>
-        <TouchableOpacity style={[s.headerIconBtn, { backgroundColor: colors.iconBg }]} onPress={() => router.back()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
-          <Feather name="arrow-left" size={24} color={colors.iconColor} />
+    <View style={[s.root, { backgroundColor: ASTRA_APP.canvas }]}>
+      <StatusBar barStyle="light-content" />
+      <View style={[s.header, { backgroundColor: ASTRA_APP.surface, borderBottomColor: ASTRA_APP.border }]}>
+        <TouchableOpacity style={[s.headerIconBtn, { backgroundColor: ASTRA_APP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_APP.border }]} onPress={() => router.back()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+          <Feather name="arrow-left" size={24} color={ASTRA_APP.textSecondary} />
         </TouchableOpacity>
         <View style={s.headerUserSection}>
           <View style={s.headerAvatarWrap}>
@@ -264,15 +268,15 @@ export default function ChatListScreen() {
                 <Text style={{ color: '#fff', fontWeight: 'bold' }}>{getInitials(currentUser?.name)}</Text>
               </View>
             )}
-            <View style={[s.headerOnlineDot, { borderColor: colors.headerBg }]} />
+            <View style={[s.headerOnlineDot, { borderColor: ASTRA_APP.surfaceSolid }]} />
           </View>
-          <Text style={[s.headerUserName, { color: colors.textPrimary }]}>{currentUser?.name || 'User'}</Text>
+          <Text style={[s.headerUserName, { color: ASTRA_APP.textPrimary }]}>{currentUser?.name || 'User'}</Text>
         </View>
-        <TouchableOpacity style={[s.headerIconBtn, { backgroundColor: colors.iconBg }]} onPress={() => router.push('/(tabs)' as any)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
-          <Feather name="home" size={24} color={colors.iconColor} />
+        <TouchableOpacity style={[s.headerIconBtn, { backgroundColor: ASTRA_APP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_APP.border }]} onPress={() => router.push('/(tabs)' as any)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+          <Feather name="home" size={24} color={ASTRA_APP.textSecondary} />
         </TouchableOpacity>
-        <TouchableOpacity style={[s.headerIconBtn, { backgroundColor: colors.iconBg }]} onPress={openNewChat} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
-          <Feather name="edit" size={22} color="#3b82f6" />
+        <TouchableOpacity style={[s.headerIconBtn, { backgroundColor: ASTRA_APP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_APP.border }]} onPress={openNewChat} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
+          <Feather name="edit" size={22} color={ASTRA_APP.brandText} />
         </TouchableOpacity>
       </View>
 
@@ -320,14 +324,14 @@ export default function ChatListScreen() {
 
       <View style={s.content}>
         {/* Search */}
-        <View style={[s.searchBar, { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.inputBorder }]}>
-          <MaterialIcons name="search" size={16} color={colors.textMuted} />
+        <View style={[s.searchBar, { backgroundColor: ASTRA_APP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_APP.border }]}>
+          <MaterialIcons name="search" size={16} color={ASTRA_APP.textMuted} />
           <TextInput
             value={searchInputText}
             onChangeText={handleSearchChange}
             placeholder="Search conversations & messages..."
-            placeholderTextColor={colors.textMuted}
-            style={[s.searchInput, { color: colors.textPrimary }]}
+            placeholderTextColor={ASTRA_APP.textMuted}
+            style={[s.searchInput, { color: ASTRA_APP.textPrimary }]}
           />
           {searchInputText.length > 0 && (
             <TouchableOpacity onPress={() => { setSearchInputText(''); setSearchQuery(''); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} activeOpacity={0.7}>
@@ -338,23 +342,23 @@ export default function ChatListScreen() {
 
         {/* Segmented Control & Create Group Button */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <View style={[s.segmentedControl, { backgroundColor: colors.iconBg, flex: 1, marginBottom: 0 }]}>
+          <View style={[s.segmentedControl, { backgroundColor: ASTRA_APP.surfaceSolid, borderWidth: 1, borderColor: ASTRA_APP.border, flex: 1, marginBottom: 0 }]}>
             <TouchableOpacity 
               style={[s.segmentBtn, activeTab === 'direct' && s.segmentBtnActive]} 
               onPress={() => setActiveTab('direct')}
             >
-              <Text style={[s.segmentText, { color: colors.textSecondary }, activeTab === 'direct' && s.segmentTextActive]}>Messages</Text>
+              <Text style={[s.segmentText, { color: ASTRA_APP.textSecondary }, activeTab === 'direct' && s.segmentTextActive]}>Messages</Text>
             </TouchableOpacity>
             <TouchableOpacity 
               style={[s.segmentBtn, activeTab === 'groups' && s.segmentBtnActive]} 
               onPress={() => setActiveTab('groups')}
             >
-              <Text style={[s.segmentText, { color: colors.textSecondary }, activeTab === 'groups' && s.segmentTextActive]}>Groups</Text>
+              <Text style={[s.segmentText, { color: ASTRA_APP.textSecondary }, activeTab === 'groups' && s.segmentTextActive]}>Groups</Text>
             </TouchableOpacity>
           </View>
           {activeTab === 'groups' && (
             <TouchableOpacity 
-              style={{ backgroundColor: '#3b82f6', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, marginLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}
+              style={{ backgroundColor: ASTRA_APP.brand, paddingHorizontal: 12, paddingVertical: 10, borderRadius: ASTRA_APP.radiusCard, marginLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}
               onPress={() => setShowCreateGroupModal(true)}
             >
               <Feather name="plus" size={16} color="#fff" />
@@ -501,7 +505,7 @@ export default function ChatListScreen() {
                       } as any);
                     }
                   }} 
-                  style={[s.convRow, { borderBottomWidth: 1, borderBottomColor: colors.rowBorder }]}
+                  style={[s.convRow, { backgroundColor: isDark ? ASTRA_APP.surfaceSolid : colors.cardBg, borderWidth: 1, borderColor: isDark ? ASTRA_APP.border : colors.rowBorder }]}
                 >
                   <View style={s.convAvatarWrap}>
                     {isGroup ? (
@@ -564,11 +568,18 @@ export default function ChatListScreen() {
                       })()}
                     </Text>
                   </View>
-                  <Text style={[s.convTime, { color: colors.textMuted }]}>
-                    {item.lastMessageAt
-                      ? new Date(item.lastMessageAt).toLocaleDateString([], { day: '2-digit', month: '2-digit', year: 'numeric' })
-                      : 'Just now'}
-                  </Text>
+                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                    <Text style={[s.convTime, { color: isDark ? ASTRA_APP.textMuted : colors.textMuted }]}>
+                      {item.lastMessageAt
+                        ? new Date(item.lastMessageAt).toLocaleDateString([], { day: '2-digit', month: '2-digit', year: 'numeric' })
+                        : 'Just now'}
+                    </Text>
+                    {Number(item.unreadCount || 0) > 0 && (
+                      <View style={s.unreadPill}>
+                        <Text style={s.unreadPillText}>{item.unreadCount > 99 ? '99+' : item.unreadCount}</Text>
+                      </View>
+                    )}
+                  </View>
                 </TouchableOpacity>
               );
             }}
@@ -580,75 +591,87 @@ export default function ChatListScreen() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0f1524' },
+  root: { flex: 1, backgroundColor: ASTRA_APP.canvas },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingBottom: 16,
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 12,
-    backgroundColor: '#161c2d',
+    backgroundColor: ASTRA_APP.surface,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: ASTRA_APP.border,
   },
   headerIconBtn: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.05)',
+    width: 44, height: 44, borderRadius: 22, backgroundColor: ASTRA_APP.surfaceRaised,
     justifyContent: 'center', alignItems: 'center',
   },
   headerUserSection: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerAvatarWrap: { position: 'relative' },
-  headerAvatar: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden' },
+  headerAvatar: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden', borderWidth: 1.5, borderColor: ASTRA_APP.borderStrong },
   headerOnlineDot: {
     position: 'absolute', bottom: 0, right: 0, width: 12, height: 12,
-    borderRadius: 6, backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#161c2d',
+    borderRadius: 6, backgroundColor: ASTRA_APP.emerald, borderWidth: 2, borderColor: ASTRA_APP.canvas,
   },
-  headerUserName: { color: '#f8fafc', fontSize: 18, fontWeight: 'bold' },
+  headerUserName: { color: ASTRA_APP.textPrimary, fontSize: 18, fontWeight: 'bold' },
   content: { flex: 1, paddingHorizontal: 16 },
   searchBar: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: 20, 
+    backgroundColor: ASTRA_APP.surfaceRaised, borderRadius: ASTRA_APP.radiusCard, 
     paddingHorizontal: 16, paddingVertical: 12,
-    marginVertical: 16,
+    marginVertical: 14,
   },
-  searchInput: { flex: 1, color: '#f8fafc', fontSize: 15 },
+  searchInput: { flex: 1, color: ASTRA_APP.textPrimary, fontSize: 15 },
   segmentedControl: {
-    flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 12, padding: 4, marginBottom: 16,
+    flexDirection: 'row', backgroundColor: ASTRA_APP.surfaceSolid,
+    borderRadius: ASTRA_APP.radiusCard, padding: 4, marginBottom: 16,
   },
-  segmentBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8 },
-  segmentBtnActive: { backgroundColor: '#3b82f6' },
-  segmentText: { color: '#94a3b8', fontSize: 14, fontWeight: 'bold' },
-  segmentTextActive: { color: '#ffffff' },
+  segmentBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: ASTRA_APP.radiusSm + 2 },
+  segmentBtnActive: { backgroundColor: ASTRA_APP.brand },
+  segmentText: { color: ASTRA_APP.textMuted, fontSize: 14, fontWeight: 'bold' },
+  segmentTextActive: { color: ASTRA_APP.textOnBrand },
   convRow: {
     flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 12, gap: 16,
+    paddingVertical: 12, paddingHorizontal: 14, gap: 14,
+    borderRadius: ASTRA_APP.radiusCard, marginBottom: 10,
   },
   convAvatarWrap: { position: 'relative' },
-  convAvatarImage: { width: 56, height: 56, borderRadius: 28, overflow: 'hidden' },
+  convAvatarImage: { width: 54, height: 54, borderRadius: 27, overflow: 'hidden', borderWidth: 1.5, borderColor: ASTRA_APP.border },
   convAvatar: {
-    width: 56, height: 56, borderRadius: 28,
+    width: 54, height: 54, borderRadius: 27,
     alignItems: 'center', justifyContent: 'center',
   },
-  convAvatarText: { color: '#ffffff', fontWeight: 'bold', fontSize: 18 },
+  convAvatarText: { color: ASTRA_APP.textOnBrand, fontWeight: 'bold', fontSize: 18 },
   onlineDot: {
     position: 'absolute', bottom: 2, right: 2,
     width: 14, height: 14, borderRadius: 7,
-    backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#0f1524',
+    backgroundColor: ASTRA_APP.emerald, borderWidth: 2, borderColor: ASTRA_APP.surfaceSolid,
   },
   groupIconWrap: {
-    width: 56, height: 56, borderRadius: 28,
-    backgroundColor: 'rgba(217, 70, 239, 0.15)',
+    width: 54, height: 54, borderRadius: 27,
+    backgroundColor: ASTRA_APP.violetBg,
+    borderWidth: 1, borderColor: ASTRA_APP.border,
     alignItems: 'center', justifyContent: 'center',
   },
   convBody: { flex: 1, justifyContent: 'center', gap: 4 },
-  convName: { color: '#f8fafc', fontWeight: 'bold', fontSize: 16 },
-  convTime: { color: '#64748b', fontSize: 12 },
-  convPreview: { color: '#94a3b8', fontSize: 14 },
+  convName: { color: ASTRA_APP.textPrimary, fontWeight: 'bold', fontSize: 16 },
+  convTime: { color: ASTRA_APP.textMuted, fontSize: 12 },
+  convPreview: { color: ASTRA_APP.textSecondary, fontSize: 14 },
+  unreadPill: {
+    backgroundColor: ASTRA_APP.brand,
+    borderRadius: ASTRA_APP.radiusPill,
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadPillText: { color: ASTRA_APP.textOnBrand, fontSize: 11, fontWeight: 'bold' },
   sectionHeader: {
-    color: '#64748b', fontSize: 12, fontWeight: 'bold', 
+    color: ASTRA_APP.textMuted, fontSize: 12, fontWeight: 'bold', 
     letterSpacing: 1, marginBottom: 12, marginTop: 10,
   },
-  errorText: { color: '#f43f5e', textAlign: 'center', marginTop: 20 },
+  errorText: { color: ASTRA_APP.danger, textAlign: 'center', marginTop: 20 },
   emptyState: { alignItems: 'center', marginTop: 60, gap: 8 },
-  emptyTitle: { color: '#475569', fontSize: 15, fontWeight: 'bold' },
-  emptySubtitle: { color: '#334155', fontSize: 12 },
+  emptyTitle: { color: ASTRA_APP.textSecondary, fontSize: 15, fontWeight: 'bold' },
+  emptySubtitle: { color: ASTRA_APP.textMuted, fontSize: 12 },
 });
 

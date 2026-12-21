@@ -363,19 +363,21 @@ export default function BusinessDiscoverScreen() {
       </View>
 
       {/* Category Filter */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catRow}>
-        {['All', ...CATEGORIES].map((cat) => (
-          <TouchableOpacity
-            key={cat}
-            style={[s.catPill, (cat === 'All' ? !activeCategory : activeCategory === cat) && s.catPillActive]}
-            onPress={() => setActiveCategory(cat === 'All' ? '' : cat)}
-          >
-            <Text style={[s.catPillText, (cat === 'All' ? !activeCategory : activeCategory === cat) && s.catPillTextActive]}>
-              {cat}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      <View style={{ height: 46, justifyContent: 'center', marginBottom: 4 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catRow}>
+          {['All', ...CATEGORIES].map((cat) => (
+            <TouchableOpacity
+              key={cat}
+              style={[s.catPill, (cat === 'All' ? !activeCategory : activeCategory === cat) && s.catPillActive]}
+              onPress={() => setActiveCategory(cat === 'All' ? '' : cat)}
+            >
+              <Text style={[s.catPillText, (cat === 'All' ? !activeCategory : activeCategory === cat) && s.catPillTextActive]}>
+                {cat}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
 
       {/* Business List */}
       {loading ? (
@@ -532,9 +534,10 @@ export default function BusinessDiscoverScreen() {
               markers={[
                 {
                   id: 'selected_pin',
-                  coordinate: pickedCoords,
+                  latitude: pickedCoords.latitude,
+                  longitude: pickedCoords.longitude,
                   title: 'Store Location',
-                  color: '#3b82f6'
+                  type: 'business',
                 }
               ]}
               onMarkerPress={() => {}}
@@ -582,7 +585,7 @@ const s = StyleSheet.create({
     ...GLASS, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10,
   },
   searchInput: { flex: 1, color: '#fff', fontSize: 14 },
-  catRow: { paddingHorizontal: 16, gap: 8, marginBottom: 8 },
+  catRow: { paddingHorizontal: 16, gap: 8, marginBottom: 8, alignItems: 'center' },
   catPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
   catPillActive: { backgroundColor: '#3b82f6', borderColor: '#3b82f6' },
   catPillText: { color: '#94a3b8', fontSize: 13, fontWeight: '600' },

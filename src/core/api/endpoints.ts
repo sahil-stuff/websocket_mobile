@@ -97,12 +97,53 @@ let activeCandidateIndex = 0;
 export let API_BASE_URL = CANDIDATE_API_URLS[0];
 export let SOCKET_SERVER_URL = CANDIDATE_SOCKET_URLS[0];
 
+const hasExplicitRemoteEndpoint = (): boolean => {
+  if (isProduction) return true;
+  const envApi = process.env.EXPO_PUBLIC_API_BASE_URL;
+  if (
+    envApi &&
+    !envApi.includes('10.0.2.2') &&
+    !envApi.includes('localhost') &&
+    !envApi.includes('127.0.0.1')
+  ) {
+    return true;
+  }
+  return isNgrokUrl(API_BASE_URL);
+};
+
 export const rotateToNextCandidateUrl = (): string => {
+  if (hasExplicitRemoteEndpoint()) {
+    return API_BASE_URL;
+  }
   activeCandidateIndex = (activeCandidateIndex + 1) % CANDIDATE_API_URLS.length;
   API_BASE_URL = CANDIDATE_API_URLS[activeCandidateIndex];
   SOCKET_SERVER_URL = CANDIDATE_SOCKET_URLS[activeCandidateIndex];
   console.log(`[NetworkFailover] Switched active API base URL to candidate ${activeCandidateIndex}: ${API_BASE_URL}`);
   return API_BASE_URL;
+};
+
+export const isNgrokUrl = (url?: string | null): boolean => {
+  if (!url) return false;
+
+  let hostname: string;
+  try {
+    // Use URL parser to extract hostname safely
+    const parsed = new URL(url);
+    hostname = parsed.hostname;
+  } catch {
+    // Fallback for React Native/Hermes edge cases where new URL() throws
+    // Extract hostname using regex (protocol://hostname[:port]/...)
+    const match = url.match(/^https?:\/\/([^/:?#]+)/i);
+    if (!match) return false;
+    hostname = match[1];
+  }
+
+  // Validate ONLY the hostname against known ngrok domains
+  // Must match: *.ngrok-free.app, *.ngrok-free.dev, *.ngrok.io, *.ngrok.app
+  // Allows multiple subdomain levels (e.g., sub.domain.ngrok-free.app)
+  const ngrokDomainRegex =
+    /^(?:[a-z0-9-]+\.)*(?:ngrok-free\.app|ngrok-free\.dev|ngrok\.io|ngrok\.app)$/i;
+  return ngrokDomainRegex.test(hostname);
 };
 
 export const getApiBaseUrl = (): string => {
@@ -175,6 +216,11 @@ export const probeAndSelectActiveEndpoint = async (): Promise<string> => {
         return API_BASE_URL;
       }
 
+      if (hasExplicitRemoteEndpoint()) {
+        console.log(`[FastEndpointProbe] Explicit remote endpoint active, skipping :4000 probe (${API_BASE_URL})`);
+        return API_BASE_URL;
+      }
+
       // In local dev mode, keep primary local candidate unless unreachable
       const primaryUrl = CANDIDATE_API_URLS[0];
       try {
@@ -224,10 +270,10 @@ export const probeAndSelectActiveEndpoint = async (): Promise<string> => {
         console.log(`[FastEndpointProbe] Locked onto local candidate ${working.index}: ${working.url}`);
       } else {
         // In local dev/testing, NEVER silently switch to Render!
-        console.warn(`[FastEndpointProbe] Local candidates unreachable (${CANDIDATE_API_URLS.join(', ')}). Retaining local dev target: ${CANDIDATE_API_URLS[0]}`);
+        console.log(`[FastEndpointProbe] Local candidates unreachable (${CANDIDATE_API_URLS.join(', ')}). Retaining local dev target: ${CANDIDATE_API_URLS[0]}`);
       }
     } catch (e) {
-      console.warn('[FastEndpointProbe] Error during probing:', e);
+      console.log('[FastEndpointProbe] Error during probing:', e);
     } finally {
       probePromise = null;
     }
@@ -237,8 +283,8 @@ export const probeAndSelectActiveEndpoint = async (): Promise<string> => {
   return probePromise;
 };
 
-// Trigger instant background probe on module load
-if (Platform.OS !== 'web') {
+// Trigger instant background probe on module load only when no explicit remote endpoint is configured
+if (Platform.OS !== 'web' && !hasExplicitRemoteEndpoint()) {
   probeAndSelectActiveEndpoint();
 }
 
@@ -326,7 +372,8 @@ export const ENDPOINTS = {
   },
   DATING: {
     DISCOVERY: '/dating/discovery/feed',
-    SWIPE: (id: string, action: string) => `/dating/swipe/${id}/${action}`,
+    LIKE: (profileId: string) => `/dating/discovery/like/${profileId}`,
+    PASS: (profileId: string) => `/dating/discovery/pass/${profileId}`,
     MATCHES: '/dating/matches',
     PROFILE: '/dating/profile',
     PAUSE: '/dating/profile/pause',
