@@ -325,7 +325,7 @@ export default function CallScreen() {
           <Text style={styles.chatNameText}>{chatName}</Text>
           {state.error ? <Text style={styles.errorText}>{state.error}</Text> : null}
         </View>
-        {type === 'video' && (
+        {!isVideoOff && hasLocalVideo && (
           <TouchableOpacity onPress={switchCamera} style={styles.topBtn}>
             <Feather name="rotate-cw" size={22} color="#fff" />
           </TouchableOpacity>

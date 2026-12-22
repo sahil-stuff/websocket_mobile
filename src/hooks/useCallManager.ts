@@ -998,6 +998,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         if (isVoiceChannel) {
           currentSocket.emit('voice:leave', { roomId: currentCallId, channelId: currentCallId });
           currentSocket.emit('voice-channel:leave-room', currentCallId);
+          axiosClient.post(ENDPOINTS.VOICE.LEAVE(currentCallId)).catch(() => {});
         } else {
           currentSocket.emit('call:leave', { callId: currentCallId });
         }
@@ -1036,6 +1037,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       if (!track) {
         // Voice call upgrading camera ON: acquire video track, attach to stream & renegotiate peer connections
         const videoStream = await getUserMedia('video');
+        videoStream?.getAudioTracks?.().forEach((t: any) => t.stop?.());
         const newTrack = videoStream?.getVideoTracks?.()[0];
         if (newTrack) {
           newTrack.enabled = true;

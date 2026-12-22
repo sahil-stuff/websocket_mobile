@@ -279,21 +279,8 @@ export default function GroupChatScreen() {
     }
 
     if (action === 'clear_chat') {
-      showConfirm({
-        title: 'Clear Chat',
-        message: 'This will clear the chat for you only.',
-        confirmText: 'Clear',
-        isDestructive: true,
-        onConfirm: async () => {
-          try {
-            await axiosClient.delete(`/groups/${id}/messages/clear`);
-            dispatch(fetchGroupMessages(id));
-            showSuccess('Chat cleared successfully.');
-          } catch {
-            showError('Failed to clear chat');
-          }
-        },
-      });
+      showInfo('Group chat history cannot be cleared in this version');
+      return;
     }
   };
 
@@ -579,7 +566,7 @@ export default function GroupChatScreen() {
         onClose={() => setShowGifPicker(false)}
         onSelect={(gifUrl) => {
           setShowGifPicker(false);
-          dispatch(sendGroupMessage({ groupId: id, content: 'Sent a GIF', mediaUrl: gifUrl, type: 'image' } as any));
+          dispatch(sendGroupMessage({ groupId: id, content: 'Sent a GIF', fileUrl: gifUrl, type: 'image' }));
         }}
       />
     </SafeAreaView>

@@ -117,6 +117,7 @@ export default function DirectChatWindowScreen() {
   const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
   const [showGifPicker, setShowGifPicker] = useState(false);
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
   const [showSearchBar, setShowSearchBar] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const flatListRef = useRef<FlatList>(null);
@@ -160,6 +161,16 @@ export default function DirectChatWindowScreen() {
   
   const currentChat = conversations.find((c: any) => c._id === chatId) || fetchedChat;
   const myId = currentUser?._id || currentUser?.id;
+
+  React.useEffect(() => {
+    if (currentChat) {
+      setIsMuted(Boolean(
+        currentChat.isMuted ||
+        currentChat.muted ||
+        (Array.isArray(currentChat.mutedBy) && myId && currentChat.mutedBy.includes(myId))
+      ));
+    }
+  }, [currentChat?._id, currentChat?.isMuted, currentChat?.muted, myId]);
   // @ts-ignore
   const otherUser = currentChat?.participants?.find((p: any) => {
     const pId = typeof p === 'string' ? p : (p?._id || p?.id);
@@ -1252,14 +1263,23 @@ export default function DirectChatWindowScreen() {
               onPress={async () => {
                 setShowOptionsMenu(false);
                 try {
-                  await axiosClient.post(`/chats/${chatId}/mute`);
-                  showSuccess('Notifications muted');
+                  if (isMuted) {
+                    await axiosClient.delete(`/chats/${chatId}/mute`);
+                    setIsMuted(false);
+                    showSuccess('Notifications unmuted');
+                  } else {
+                    await axiosClient.post(`/chats/${chatId}/mute`);
+                    setIsMuted(true);
+                    showSuccess('Notifications muted');
+                  }
                 } catch {
-                  showError('Failed to mute chat');
+                  showError(isMuted ? 'Failed to unmute chat' : 'Failed to mute chat');
                 }
               }}
             >
-              <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 14 }}>Mute Notifications</Text>
+              <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 14 }}>
+                {isMuted ? 'Unmute Notifications' : 'Mute Notifications'}
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={{ paddingHorizontal: 16, paddingVertical: 13 }}

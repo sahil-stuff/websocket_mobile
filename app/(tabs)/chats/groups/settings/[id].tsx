@@ -40,6 +40,7 @@ export default function GroupSettingsScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
   const [showAddMember, setShowAddMember] = useState(false);
   const [addEmail, setAddEmail] = useState('');
   const [adding, setAdding] = useState(false);
@@ -117,6 +118,11 @@ export default function GroupSettingsScreen() {
     if (group) {
       setName(group.name || '');
       setDescription(group.description || '');
+      setIsMuted(Boolean(
+        group.isMuted ||
+        group.muted ||
+        (Array.isArray(group.mutedBy) && currentUser?._id && group.mutedBy.includes(currentUser._id))
+      ));
     }
   }, [group?._id]);
 
@@ -316,15 +322,24 @@ export default function GroupSettingsScreen() {
               style={[s.leaveBtn, { marginTop: 14, borderColor: 'rgba(56,189,248,0.3)' }]}
               onPress={async () => {
                 try {
-                  await axiosClient.post(`/groups/${id}/mute`);
-                  showSuccess('Group notifications muted');
+                  if (isMuted) {
+                    await axiosClient.delete(`/groups/${id}/mute`);
+                    setIsMuted(false);
+                    showSuccess('Group notifications unmuted');
+                  } else {
+                    await axiosClient.post(`/groups/${id}/mute`);
+                    setIsMuted(true);
+                    showSuccess('Group notifications muted');
+                  }
                 } catch {
-                  showError('Failed to mute group');
+                  showError(isMuted ? 'Failed to unmute group' : 'Failed to mute group');
                 }
               }}
             >
-              <Feather name="bell-off" size={18} color="#38bdf8" />
-              <Text style={[s.leaveBtnText, { color: '#38bdf8' }]}>Mute Group Notifications</Text>
+              <Feather name={isMuted ? 'bell' : 'bell-off'} size={18} color="#38bdf8" />
+              <Text style={[s.leaveBtnText, { color: '#38bdf8' }]}>
+                {isMuted ? 'Unmute Group Notifications' : 'Mute Group Notifications'}
+              </Text>
             </TouchableOpacity>
 
             {/* Danger zone */}

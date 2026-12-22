@@ -7,7 +7,7 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
-import { fetchFeed, toggleLike, postRemoved } from '../../src/features/post/postSlice';
+import { fetchFeed, toggleLike, postRemoved, commentAdded } from '../../src/features/post/postSlice';
 import { logout } from '../../src/features/auth/authSlice';
 import { removeSecureItem } from '../../src/core/storage/secureStore';
 import { socketClient } from '../../src/core/socket/socketClient';
@@ -550,7 +550,7 @@ export default function HomeScreen() {
             onPressLightbox={setLightboxMedia}
             onPressOptions={setSelectedPostForOptions}
             onPressComments={setSelectedPostForComments}
-            onPressLike={(postId) => dispatch(toggleLike(postId))}
+            onPressLike={(postId) => dispatch(toggleLike({ postId, userId: authUser?._id || authUser?.id }))}
             onPressAvatar={(avatarPath) => setSelectedAvatarModalUrl(getMediaUrl(avatarPath))}
             onPressProfile={(userId) => router.push(`/(tabs)/profile/${userId}` as any)}
             colors={colors}
@@ -666,6 +666,7 @@ export default function HomeScreen() {
           visible={!!selectedPostForComments} 
           postId={selectedPostForComments.id || selectedPostForComments._id} 
           onClose={() => setSelectedPostForComments(null)} 
+          onCommentAdded={() => dispatch(commentAdded(selectedPostForComments.id || selectedPostForComments._id))}
         />
       )}
 
