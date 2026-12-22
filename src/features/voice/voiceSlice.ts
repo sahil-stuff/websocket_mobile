@@ -181,7 +181,9 @@ export const voiceSlice = createSlice({
       })
       // Remove bookmark
       .addCase(removeVoiceChannelBookmark.fulfilled, (state, action) => {
-        state.bookmarks = state.bookmarks.filter(b => b.channelId !== action.payload);
+        state.bookmarks = state.bookmarks.filter(
+          (b: any) => String(b.channelId || b.channel?._id || b._id || b.id) !== String(action.payload)
+        );
       })
       .addCase(removeVoiceChannelBookmark.rejected, (state, action) => {
         // Error handled in the thunk, but we can set state if needed

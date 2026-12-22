@@ -436,6 +436,10 @@ export function registerSocketEventBus(store: Store): void {
     store.dispatch({ type: 'notifications/markRead', payload: data });
   });
 
+  onBus('notification:deleted', (data) => {
+    store.dispatch({ type: 'notifications/deleted', payload: data });
+  });
+
   onBus('notification:count:result', (data) => {
     store.dispatch({ type: 'notifications/setUnreadCount', payload: data });
   });

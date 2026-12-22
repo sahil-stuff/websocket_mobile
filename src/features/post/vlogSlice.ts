@@ -7,7 +7,11 @@ export const fetchVlogs = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const response = await axiosClient.get(ENDPOINTS.VLOGS.FEED);
-      return response.data.data || response.data;
+      const raw = response.data?.data ?? response.data;
+      if (Array.isArray(raw)) return raw;
+      if (Array.isArray(raw?.vlogs)) return raw.vlogs;
+      if (Array.isArray(response.data?.vlogs)) return response.data.vlogs;
+      return [];
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch vlogs');
     }

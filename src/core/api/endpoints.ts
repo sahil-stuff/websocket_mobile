@@ -522,7 +522,7 @@ export const ENDPOINTS = {
     JOIN_BY_CODE: '/voice-channels/join-by-code',
     INVITE: (id: string) => `/voice-channels/${id}/invite`,
     BOOKMARK: (id: string) => `/voice-channels/${id}/bookmark`,
-    BOOKMARKS: '/voice-channels/bookmarks',
+    BOOKMARKS: '/voice-channels/bookmarks/list',
     FRIENDS_ONLINE: '/voice-channels/friends/online',
   }
 };

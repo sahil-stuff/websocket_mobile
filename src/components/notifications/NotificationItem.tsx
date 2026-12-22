@@ -23,7 +23,8 @@ export default function NotificationItem({ notification, onRead, onDelete, onAct
   const { _id, type, message, title, read, isRead, createdAt, relatedUser, sender, relatedPost, status } = notification;
   // Track friend request accept/decline status locally and from persisted status
   const [localStatus, setLocalStatus] = useState<'accepted' | 'declined' | null>(null);
-  const effectiveStatus = localStatus || (status === 'accepted' || status === 'declined' ? status : null);
+  const persistedStatus = status || (notification as any)?.actionData?.status;
+  const effectiveStatus = localStatus || (persistedStatus === 'accepted' || persistedStatus === 'declined' ? persistedStatus : null);
   const isUnread = isRead !== undefined ? !isRead : !read;
   const userObj = relatedUser || sender;
   const hasActor = Boolean(userObj && (userObj.handle || userObj._id || userObj.id || userObj.userId));
