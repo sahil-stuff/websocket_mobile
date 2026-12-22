@@ -1032,21 +1032,39 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     if (!localStream) return;
     try {
       let track = typeof localStream.getVideoTracks === 'function' ? localStream.getVideoTracks()[0] : null;
+      let addedNewTrack = false;
       if (!track) {
-        // Voice call upgrading camera ON: acquire video track and attach to stream & peer connections
+        // Voice call upgrading camera ON: acquire video track, attach to stream & renegotiate peer connections
         const videoStream = await getUserMedia('video');
         const newTrack = videoStream?.getVideoTracks?.()[0];
         if (newTrack) {
+          newTrack.enabled = true;
           localStream.addTrack?.(newTrack);
-          peerConnections.current.forEach((pc: any) => {
-            try { pc.addTrack?.(newTrack, localStream); } catch {}
-          });
+          addedNewTrack = true;
           track = newTrack;
+          const currentSocket = socketClient.getSocket();
+          for (const [participantId, pc] of peerConnections.current.entries()) {
+            try {
+              pc.addTrack?.(newTrack, localStream);
+              if (currentSocket && currentCallId) {
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                if (isVoiceChannel) {
+                  currentSocket.emit('voice:offer', { channelId: currentCallId, offer, targetUserId: participantId });
+                } else {
+                  currentSocket.emit('call:offer', { callId: currentCallId, offer, to: participantId });
+                }
+              }
+            } catch (err) {
+              console.warn('[CallManager] Video upgrade renegotiation error:', err);
+            }
+          }
         }
+      } else {
+        track.enabled = !track.enabled;
       }
       if (track) {
-        track.enabled = track.enabled === false ? true : (callState.isVideoOff ? true : !track.enabled);
-        const videoOff = !track.enabled;
+        const videoOff = addedNewTrack ? false : !track.enabled;
         setCallState(prev => ({ ...prev, isVideoOff: videoOff, localStream }));
         const currentSocket = socketClient.getSocket();
         if (currentSocket) {
@@ -1058,7 +1076,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         }
       }
     } catch {}
-  }, [callState.localStream, callState.callId, callState.isVideoOff, isVoiceChannel, getUserMedia]);
+  }, [callState.localStream, callState.callId, isVoiceChannel, getUserMedia]);
 
   const toggleSpeaker = useCallback(() => {
     setCallState(prev => {
