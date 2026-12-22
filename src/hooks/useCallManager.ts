@@ -31,11 +31,13 @@ export interface StrictCallMatchEvent {
   eventCallId?: string;
   fromUser?: string;
   channelId?: string;
+  roomId?: string;
+  channel?: { _id?: string; id?: string } | string;
 }
 
 /**
  * Pure helper to strictly match incoming socket events to the active call.
- * - Voice channels: match only if event has no channelId or channelId matches activeCallId.
+ * - Voice channels: match only if channelId (or channel._id / roomId) matches activeCallId.
  * - 1:1 calls: if eventCallId provided, it MUST match activeCallId OR initialCallId (never fall back to fromUser).
  * - 1:1 calls: if eventCallId absent, match only if fromUser matches recipientId.
  * - NEVER return true when both eventCallId and fromUser are missing.
@@ -45,7 +47,11 @@ export function isStrictCallMatch(
   event: StrictCallMatchEvent
 ): boolean {
   if (context.isVoiceChannel) {
-    return Boolean(event.channelId && context.activeCallId && event.channelId === context.activeCallId);
+    const resolvedChannelId =
+      event.channelId ||
+      (typeof event.channel === 'object' ? event.channel?._id : undefined) ||
+      event.roomId;
+    return Boolean(resolvedChannelId && context.activeCallId && resolvedChannelId === context.activeCallId);
   }
   if (event.eventCallId !== undefined) {
     return Boolean(
@@ -62,6 +68,7 @@ export function isStrictCallMatch(
 export interface CallParticipant {
   userId: string;
   userName: string;
+  avatar?: string;
   stream?: any;
   hasVideo: boolean;
   hasAudio: boolean;
@@ -233,6 +240,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       const uid = data.userId || data.user?._id || data.user?.id || (typeof data.user === 'string' ? data.user : null);
       if (!isCallMatch(data?.channelId || data?.callId, uid || undefined)) return;
       const uName = data.userName || data.user?.name || data.user?.displayName || data.user?.handle || 'Participant';
+      const uAvatar = data.avatar || data.avatarUrl || data.user?.avatar || data.user?.avatarUrl;
       const uRole = data.role || data.user?.role || 'speaker';
 
       if (!uid || uid === currentUser?._id) return;
@@ -243,6 +251,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
           p.set(uid, {
             userId: uid,
             userName: uName,
+            avatar: uAvatar,
             hasVideo: true,
             hasAudio: true,
             isMuted: false,
@@ -251,7 +260,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
           });
         } else {
           const existing = p.get(uid)!;
-          p.set(uid, { ...existing, userName: uName, role: uRole });
+          p.set(uid, { ...existing, userName: uName, avatar: uAvatar || existing.avatar, role: uRole });
         }
         return { ...prev, participants: p };
       });
@@ -441,13 +450,17 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         return;
       }
       if (!data?.callId) return;
-      if (callIdRef.current && callIdRef.current !== data.callId) return;
-      callIdRef.current = data.callId;
-      setCallState(prev => ({
-        ...prev,
-        callId: data.callId!,
-        status: data.status === 'ringing' ? 'ringing' : prev.status,
-      }));
+      setCallState(prev => {
+        if (callIdRef.current && callIdRef.current !== data.callId && prev.status !== 'connecting') {
+          return prev;
+        }
+        callIdRef.current = data.callId!;
+        return {
+          ...prev,
+          callId: data.callId!,
+          status: data.status === 'ringing' ? 'ringing' : prev.status,
+        };
+      });
     };
 
     const handleJoined = (data: any) => {
@@ -461,6 +474,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
           [...rawParticipants, ...connectedUsers].forEach((item: any) => {
             const uid = item.userId || item.user?._id || item.user?.id || (typeof item.user === 'string' ? item.user : null) || item._id;
             const uName = item.userName || item.user?.name || item.user?.displayName || item.user?.handle || 'Participant';
+            const uAvatar = item.avatar || item.avatarUrl || item.user?.avatar || item.user?.avatarUrl;
             const uRole = item.role || 'speaker';
 
             if (uid && uid !== currentUser?._id && uid !== 'me') {
@@ -468,6 +482,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
                 p.set(uid, {
                   userId: uid,
                   userName: uName,
+                  avatar: uAvatar,
                   hasVideo: true,
                   hasAudio: true,
                   isMuted: false,
@@ -476,7 +491,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
                 });
               } else {
                 const existing = p.get(uid)!;
-                p.set(uid, { ...existing, userName: uName, role: uRole });
+                p.set(uid, { ...existing, userName: uName, avatar: uAvatar || existing.avatar, role: uRole });
               }
             }
           });
@@ -990,7 +1005,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   }, [currentUser, getUserMedia, callState.callType, isVoiceChannel]);
 
   const leaveCall = useCallback(async () => {
-    const { callId: currentCallId } = callState;
+    const currentCallId = callIdRef.current || callState.callId;
     cleanup();
     if (currentCallId) {
       const currentSocket = socketClient.getSocket();
@@ -1106,10 +1121,11 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   }, []);
 
   const moveTo = useCallback((x: number, y: number) => {
-    if (!callState.callId) return;
+    const targetRoomId = callIdRef.current || callState.callId;
+    if (!targetRoomId) return;
     const currentSocket = socketClient.getSocket();
     if (!currentSocket) return;
-    currentSocket.emit('spatial:move', { callId: callState.callId, x, y });
+    currentSocket.emit('spatial:move', { roomId: targetRoomId, x, y });
   }, [callState.callId]);
 
   const changeRole = useCallback(async (newRole: CallRole) => {
@@ -1124,7 +1140,14 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         setCallState(prev => ({ ...prev, localStream: null, isMuted: true, isVideoOff: true }));
         const currentSocket = socketClient.getSocket();
         if (currentSocket) {
-          currentSocket.emit('call:toggle-audio', { callId: callState.callId, enabled: false });
+          if (isVoiceChannel) {
+            currentSocket.emit('voice:mute-status', {
+              channelId: callIdRef.current || callState.callId,
+              isMuted: true,
+            });
+          } else {
+            currentSocket.emit('call:toggle-audio', { callId: callState.callId, enabled: false });
+          }
           if (callState.callType === 'video') {
             currentSocket.emit('call:toggle-video', { callId: callState.callId, enabled: false });
           }
@@ -1166,11 +1189,17 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
           });
           const currentSocket = socketClient.getSocket();
           if (currentSocket) {
-            currentSocket.emit(isVoiceChannel ? 'voice:toggle-audio' : 'call:toggle-audio', {
-              callId: callState.callId,
-              channelId: callState.callId,
-              enabled: true
-            });
+            if (isVoiceChannel) {
+              currentSocket.emit('voice:mute-status', {
+                channelId: callIdRef.current || callState.callId,
+                isMuted: false,
+              });
+            } else {
+              currentSocket.emit('call:toggle-audio', {
+                callId: callIdRef.current || callState.callId,
+                enabled: true,
+              });
+            }
             if (callState.callType === 'video') {
               currentSocket.emit('call:toggle-video', { callId: callState.callId, enabled: true });
             }

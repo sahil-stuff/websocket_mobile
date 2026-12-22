@@ -62,8 +62,10 @@ export default function GroupCallScreen() {
   const peerConnections = useRef<Map<string, any>>(new Map());
   const iceCandidateQueue = useRef<Map<string, any[]>>(new Map());
   const localStreamRef = useRef<any>(null);
+  const isHost = mode !== 'accept' && !params.callId;
   const callIdRef = useRef<string | null>(params.callId || null);
   const isJoinedRef = useRef(false);
+  const hasLeftOrEndedRef = useRef(false);
 
   // ─── Avatar URL Helper ──────────────────────────────────────────────────────
   const resolveAvatar = (path?: string | null): string | undefined => {
@@ -341,6 +343,7 @@ export default function GroupCallScreen() {
 
     // 9. Call Ended Handler
     const onCallEnded = () => {
+      hasLeftOrEndedRef.current = true;
       cleanup();
       setStatus('ended');
       dispatch(callEnded({}));
@@ -400,6 +403,10 @@ export default function GroupCallScreen() {
 
     return () => {
       isMounted = false;
+      if (!hasLeftOrEndedRef.current) {
+        hasLeftOrEndedRef.current = true;
+        socket.emit('group:call:leave', { groupId: id, callId: callIdRef.current });
+      }
       cleanup();
       socket.off('group:call:initiated', onInitiated);
       socket.off('group:call:participants', onParticipants);
@@ -428,12 +435,13 @@ export default function GroupCallScreen() {
 
   // ─── Actions ───────────────────────────────────────────────────────────────
   const endCall = () => {
+    hasLeftOrEndedRef.current = true;
     const socket = socketClient.getSocket();
     if (socket) {
-      if (callIdRef.current) {
+      if (isHost && callIdRef.current) {
         socket.emit('group:call:end', { groupId: id, callId: callIdRef.current });
       } else {
-        socket.emit('group:call:leave', { groupId: id });
+        socket.emit('group:call:leave', { groupId: id, callId: callIdRef.current });
       }
     }
     cleanup();

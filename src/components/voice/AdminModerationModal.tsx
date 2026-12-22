@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, FlatList, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, FlatList, ActivityIndicator, Alert, Image } from 'react-native';
 import { MaterialIcons, Feather, FontAwesome5 } from '@expo/vector-icons';
 import { axiosClient } from '../../core/api/axiosClient';
 import { ENDPOINTS } from '../../core/api/endpoints';
+import { getMediaUrl } from '../../utils/mediaUtils';
 
 interface AdminModerationModalProps {
   visible: boolean;
@@ -124,8 +125,15 @@ export default function AdminModerationModal({
                 renderItem={({ item }) => (
                   <View style={styles.memberCard}>
                     <View style={styles.memberInfo}>
-                      <View style={styles.avatarMini}>
-                        <Text style={styles.avatarMiniText}>{(item.userName || 'U').substring(0, 2).toUpperCase()}</Text>
+                      <View style={[styles.avatarMini, { overflow: 'hidden' }]}>
+                        {getMediaUrl(item.avatar || item.avatarUrl) ? (
+                          <Image
+                            source={{ uri: getMediaUrl(item.avatar || item.avatarUrl) }}
+                            style={{ width: 36, height: 36, borderRadius: 18 }}
+                          />
+                        ) : (
+                          <Text style={styles.avatarMiniText}>{(item.userName || 'U').substring(0, 2).toUpperCase()}</Text>
+                        )}
                       </View>
                       <View>
                         <Text style={styles.memberName}>{item.userName}</Text>
@@ -134,29 +142,29 @@ export default function AdminModerationModal({
                     </View>
 
                     <View style={styles.memberControls}>
-                      <TouchableOpacity
-                        style={styles.iconBtn}
-                        onPress={() => onMuteUser(item.userId, !item.isMuted)}
-                      >
-                        <MaterialIcons
-                          name={item.isMuted ? "mic-off" : "mic"}
-                          size={20}
-                          color={item.isMuted ? "#ef4444" : "#22c55e"}
-                        />
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={styles.iconBtn}
-                        onPress={() => {
-                          const nextRole = item.role === 'speaker' ? 'listener' : 'speaker';
-                          onChangeRole(item.userId, nextRole);
-                        }}
-                      >
-                        <MaterialIcons name="record-voice-over" size={20} color="#3b82f6" />
-                      </TouchableOpacity>
-
                       {item.role !== 'host' && (
                         <>
+                          <TouchableOpacity
+                            style={styles.iconBtn}
+                            onPress={() => onMuteUser(item.userId, !item.isMuted)}
+                          >
+                            <MaterialIcons
+                              name={item.isMuted ? "mic-off" : "mic"}
+                              size={20}
+                              color={item.isMuted ? "#ef4444" : "#22c55e"}
+                            />
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            style={styles.iconBtn}
+                            onPress={() => {
+                              const nextRole = item.role === 'speaker' ? 'listener' : 'speaker';
+                              onChangeRole(item.userId, nextRole);
+                            }}
+                          >
+                            <MaterialIcons name="record-voice-over" size={20} color="#3b82f6" />
+                          </TouchableOpacity>
+
                           <TouchableOpacity
                             style={styles.iconBtnDanger}
                             onPress={() => onKickUser(item.userId)}
