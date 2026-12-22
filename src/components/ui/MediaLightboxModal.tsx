@@ -11,7 +11,10 @@ import {
   ScrollView,
   ActivityIndicator,
   Share,
+  Linking,
+  Alert,
 } from 'react-native';
+import * as FileSystem from 'expo-file-system';
 import { Image } from 'expo-image';
 import { Video, ResizeMode } from 'expo-av';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
@@ -66,6 +69,33 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
     }
   };
 
+  const handleOpenExternal = async () => {
+    try {
+      await Linking.openURL(currentItem.url);
+    } catch {
+      Alert.alert('Unable to open', 'Could not open this media URL externally.');
+    }
+  };
+
+  const handleDownload = async () => {
+    try {
+      if (Platform.OS === 'web') {
+        await Linking.openURL(currentItem.url);
+        return;
+      }
+      const ext = isVideo ? 'mp4' : 'jpg';
+      const dest = `${FileSystem.documentDirectory}astra_media_${Date.now()}.${ext}`;
+      const result = await FileSystem.downloadAsync(currentItem.url, dest);
+      if (result.status === 200) {
+        await Share.share({ url: result.uri, message: 'Downloaded media' });
+      } else {
+        Alert.alert('Download failed', `Server returned status ${result.status}`);
+      }
+    } catch (e: any) {
+      Alert.alert('Download failed', e?.message || 'Could not download file.');
+    }
+  };
+
   const handleNext = () => {
     if (currentIndex < items.length - 1) {
       setCurrentIndex(currentIndex + 1);
@@ -113,14 +143,32 @@ export const MediaLightboxModal: React.FC<MediaLightboxModalProps> = ({
             ) : null}
           </View>
 
-          <TouchableOpacity
-            style={styles.headerBtn}
-            onPress={handleShare}
-            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-            activeOpacity={0.7}
-          >
-            <Feather name="share-2" size={20} color="#ffffff" />
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity
+              style={styles.headerBtn}
+              onPress={handleOpenExternal}
+              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+              activeOpacity={0.7}
+            >
+              <Feather name="external-link" size={18} color="#ffffff" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.headerBtn}
+              onPress={handleDownload}
+              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+              activeOpacity={0.7}
+            >
+              <Feather name="download" size={18} color="#ffffff" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.headerBtn}
+              onPress={handleShare}
+              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+              activeOpacity={0.7}
+            >
+              <Feather name="share-2" size={18} color="#ffffff" />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Media Presentation Container */}

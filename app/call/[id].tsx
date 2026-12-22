@@ -182,7 +182,8 @@ export default function CallScreen() {
   ) => {
     const initials = (label || 'U').substring(0, 2).toUpperCase();
     const key = isLocal ? 'self' : 'remote';
-    const showVideo = RTCView && stream && !videoOff;
+    const hasVideoTrack = typeof stream?.getVideoTracks === 'function' ? stream.getVideoTracks().length > 0 : type === 'video';
+    const showVideo = Boolean(RTCView && stream && !videoOff && hasVideoTrack);
 
     return (
       <View style={{ flex: 1 }}>
@@ -237,19 +238,25 @@ export default function CallScreen() {
   const isConnected = callStatus === 'connected';
 
   // big view
+  const selfAvatarUri = getFullAvatarUrl(currentUser?.avatar);
+  const remoteAvatarUri = getFullAvatarUrl(avatarUrl);
   const bigStream    = swapped ? state.localStream              : remoteParticipant?.stream ?? null;
   const bigLabel     = swapped ? 'You'                          : remoteParticipant?.userName ?? chatName;
-  const bigAvatarUri = swapped ? null                           : getFullAvatarUrl(avatarUrl);
+  const bigAvatarUri = swapped ? selfAvatarUri                  : remoteAvatarUri;
   const bigIsLocal   = swapped;
   // Remote camera off = remoteParticipant.isVideoOff; self camera off = isVideoOff
-  const bigVideoOff  = swapped ? isVideoOff : (remoteParticipant?.isVideoOff ?? false);
+  const bigVideoOff  = swapped ? isVideoOff : (remoteParticipant?.isVideoOff ?? type !== 'video');
 
   // pip view
   const pipStream    = swapped ? remoteParticipant?.stream ?? null : state.localStream;
   const pipLabel     = swapped ? (remoteParticipant?.userName ?? chatName) : 'You';
-  const pipAvatarUri = swapped ? getFullAvatarUrl(avatarUrl)   : null;
+  const pipAvatarUri = swapped ? remoteAvatarUri                : selfAvatarUri;
   const pipIsLocal   = !swapped;
-  const pipVideoOff  = swapped ? (remoteParticipant?.isVideoOff ?? false) : isVideoOff;
+  const pipVideoOff  = swapped ? (remoteParticipant?.isVideoOff ?? type !== 'video') : isVideoOff;
+  const hasLocalVideo = typeof state.localStream?.getVideoTracks === 'function'
+    ? state.localStream.getVideoTracks().length > 0
+    : type === 'video';
+  const showPip = Boolean(state.localStream && !isVideoOff && hasLocalVideo);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -285,9 +292,8 @@ export default function CallScreen() {
         </View>
       )}
 
-      {/* ── PiP view (draggable, tap to swap, always zOrder=1) ── */}
-      {/* Show pip whenever we have a local stream — even during ringing so user sees self-preview */}
-      {state.localStream && (
+      {/* ── PiP view (only shown when camera video is actually active, never blank in voice calls) ── */}
+      {showPip && (
         <Animated.View
           style={[
             styles.pipContainer,
@@ -357,7 +363,7 @@ export default function CallScreen() {
           <Text style={[styles.controlLabel, { color: '#fff' }]}>End</Text>
         </TouchableOpacity>
 
-        {type === 'video' && (
+        {(!isVoiceChannel || type === 'video') && (
           <TouchableOpacity
             onPress={toggleVideo}
             style={[styles.controlBtn, isVideoOff && styles.controlBtnActive]}
@@ -367,7 +373,9 @@ export default function CallScreen() {
               size={26}
               color={isVideoOff ? '#000' : '#fff'}
             />
-            <Text style={[styles.controlLabel, isVideoOff && { color: '#000' }]}>Video</Text>
+            <Text style={[styles.controlLabel, isVideoOff && { color: '#000' }]}>
+              {isVideoOff ? 'Cam Off' : 'Video'}
+            </Text>
           </TouchableOpacity>
         )}
       </View>
@@ -376,7 +384,7 @@ export default function CallScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0f1524' },
+  container: { flex: 1, backgroundColor: '#09080f' },
 
   // Waiting state
   waitingContainer: {

@@ -38,8 +38,8 @@ export default function CommentsModal({ visible, onClose, postId, onCommentAdded
     }
   }, [visible, postId]);
 
-  const loadComments = async () => {
-    setLoading(true);
+  const loadComments = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await axiosClient.get(ENDPOINTS.POSTS.COMMENTS(postId!));
       if (res.data.success) {
@@ -48,7 +48,7 @@ export default function CommentsModal({ visible, onClose, postId, onCommentAdded
     } catch (error) {
       console.log('Failed to load comments:', error);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -57,14 +57,14 @@ export default function CommentsModal({ visible, onClose, postId, onCommentAdded
     setSubmitting(true);
     try {
       if (replyingTo) {
-        await axiosClient.post(ENDPOINTS.POSTS.COMMENT_REPLY(postId!, replyingTo._id), { content: text });
+        await axiosClient.post(ENDPOINTS.POSTS.COMMENT_REPLY(postId!, replyingTo._id), { content: text.trim() });
       } else {
-        await axiosClient.post(ENDPOINTS.POSTS.COMMENTS(postId!), { content: text });
+        await axiosClient.post(ENDPOINTS.POSTS.COMMENTS(postId!), { content: text.trim() });
       }
       setText('');
       setReplyingTo(null);
       Keyboard.dismiss();
-      await loadComments();
+      await loadComments(true);
       if (onCommentAdded) onCommentAdded();
     } catch (e) {
       console.log('Send comment error', e);
@@ -76,7 +76,7 @@ export default function CommentsModal({ visible, onClose, postId, onCommentAdded
   const toggleLike = async (commentId: string) => {
     try {
       await axiosClient.post(ENDPOINTS.POSTS.COMMENT_LIKE(postId!, commentId));
-      loadComments();
+      await loadComments(true);
     } catch (e) {
       console.log(e);
     }
@@ -103,15 +103,39 @@ export default function CommentsModal({ visible, onClose, postId, onCommentAdded
           </TouchableOpacity>
         </View>
         
-        {/* Replies */}
+        {/* Replies (Instagram 2-level flat nesting with avatar, profile link, reply & like) */}
         {item.replies && item.replies.map((reply: any) => (
           <View key={reply._id} style={s.replyRow}>
-            <View style={s.replyAvatar}>
-              <Text style={s.replyAvatarText}>{(reply.user?.name || 'U').substring(0, 1).toUpperCase()}</Text>
-            </View>
             <View style={s.commentContent}>
-              <Text style={s.authorName}>{reply.user?.name || reply.user?.handle}</Text>
-              <Text style={s.commentBody}>{reply.content}</Text>
+              <UserIdentity
+                user={reply.user}
+                avatarSize="xs"
+                showAvatar={true}
+                showHandle={true}
+                clickable={true}
+                onPress={() => handleAuthorPress(reply.user)}
+                nameStyle={s.authorName}
+                handleStyle={{ fontSize: 11, color: '#64748b', marginLeft: 4 }}
+              />
+              <Text style={[s.commentBody, { marginTop: 3 }]}>{reply.content}</Text>
+              <View style={s.commentActions}>
+                <Text style={s.timeText}>{new Date(reply.createdAt).toLocaleDateString()}</Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setReplyingTo(item);
+                    const handle = reply.user?.handle;
+                    if (handle) setText(`@${handle} `);
+                  }}
+                >
+                  <Text style={s.replyText}>Reply</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            <View style={s.likeCol}>
+              <TouchableOpacity onPress={() => toggleLike(reply._id)}>
+                <MaterialIcons name={reply.isLiked ? 'favorite' : 'favorite-border'} size={14} color={reply.isLiked ? '#ef4444' : '#64748b'} />
+              </TouchableOpacity>
+              <Text style={s.likeCount}>{reply.likeCount ?? reply.likes?.length ?? 0}</Text>
             </View>
           </View>
         ))}

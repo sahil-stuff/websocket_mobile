@@ -33,6 +33,8 @@ export default function SettingsScreen() {
   const [pushNotifications, setPushNotifications] = useState(user?.notificationSettings?.push ?? true);
   const [emailAlerts, setEmailAlerts] = useState(user?.notificationSettings?.email ?? false);
   const [privateAccount, setPrivateAccount] = useState(user?.privacySettings?.profileVisibility === 'private');
+  const [showOnlineStatus, setShowOnlineStatus] = useState(user?.privacySettings?.showOnlineStatus ?? true);
+  const [clickableLinks, setClickableLinks] = useState(user?.privacySettings?.clickableLinks ?? true);
   const [readReceipts, setReadReceipts] = useState(user?.privacySettings?.showMessagePreview ?? true);
   const [messageTypePreview, setMessageTypePreview] = useState(user?.privacySettings?.showMessageTypePreview ?? true);
   const [previewMode, setPreviewMode] = useState<'full' | 'generic' | 'type_only'>(
@@ -74,6 +76,8 @@ export default function SettingsScreen() {
         setPushNotifications(u.notificationSettings?.push ?? true);
         setEmailAlerts(u.notificationSettings?.email ?? false);
         setPrivateAccount(u.privacySettings?.profileVisibility === 'private');
+        setShowOnlineStatus(u.privacySettings?.showOnlineStatus ?? true);
+        setClickableLinks(u.privacySettings?.clickableLinks ?? true);
         setReadReceipts(u.privacySettings?.showMessagePreview ?? true);
         setMessageTypePreview(u.privacySettings?.showMessageTypePreview ?? true);
         
@@ -239,6 +243,8 @@ export default function SettingsScreen() {
 
           <SectionHeader title="Privacy & Safety" />
           <SettingRow icon="visibility-off" title="Private Account" subtitle="Only approved followers can see posts" value={privateAccount} onToggle={(v: boolean) => updateSetting('profileVisibility', 'privacy', v ? 'private' : 'public', setPrivateAccount)} />
+          <SettingRow icon="radio-button-checked" title="Show Online Status" subtitle="Appear in Active / Online Users list" value={showOnlineStatus} onToggle={(v: boolean) => updateSetting('showOnlineStatus', 'privacy', v, setShowOnlineStatus)} />
+          <SettingRow icon="link" title="Clickable Chat Links" subtitle="Allow opening URLs directly from chat messages" value={clickableLinks} onToggle={(v: boolean) => updateSetting('clickableLinks', 'privacy', v, setClickableLinks)} />
           <SettingRow 
             icon="preview" 
             title="Message Preview Mode" 

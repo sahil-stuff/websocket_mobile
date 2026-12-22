@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, ScrollView, ActivityIndicator, Image } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { theme } from '../../src/theme/tokens';
@@ -15,51 +15,39 @@ const GENDER_OPTIONS = ['Male', 'Female', 'Other'];
 const Q1_OPTIONS = ['Childhood nickname', "Mother's maiden name", "First pet's name", 'City of birth'];
 const Q2_OPTIONS = ['Favorite book', 'First car', 'Favorite food', 'Favorite movie'];
 
-// Gender-specific Avatar Preset Collections
-const MALE_AVATARS = [
-  'https://api.dicebear.com/7.x/avataaars/png?seed=Felix&gender=male',
-  'https://api.dicebear.com/7.x/avataaars/png?seed=Jack&gender=male',
-  'https://api.dicebear.com/7.x/avataaars/png?seed=Alexander&gender=male',
-  'https://api.dicebear.com/7.x/micah/png?seed=MaleHero',
-  'https://api.dicebear.com/7.x/personas/png?seed=MaleVibe',
-  'https://api.dicebear.com/7.x/bottts/png?seed=CyberMale',
-  'https://api.dicebear.com/7.x/adventurer/png?seed=WarriorMale',
-];
+const DICEBEAR_STYLES = ['avataaars', 'micah', 'personas', 'bottts', 'adventurer', 'lorelei'] as const;
+type DiceBearStyle = (typeof DICEBEAR_STYLES)[number];
 
-const FEMALE_AVATARS = [
-  'https://api.dicebear.com/7.x/avataaars/png?seed=Sophia&gender=female',
-  'https://api.dicebear.com/7.x/avataaars/png?seed=Emma&gender=female',
-  'https://api.dicebear.com/7.x/avataaars/png?seed=Mia&gender=female',
-  'https://api.dicebear.com/7.x/micah/png?seed=FemaleHero',
-  'https://api.dicebear.com/7.x/personas/png?seed=FemaleVibe',
-  'https://api.dicebear.com/7.x/bottts/png?seed=CyberFemale',
-  'https://api.dicebear.com/7.x/adventurer/png?seed=WarriorFemale',
-];
+export function generateDiceBearAvatar(style: DiceBearStyle = 'avataaars', seed?: string): string {
+  const s = seed || `${style}_${Math.random().toString(36).slice(2, 10)}`;
+  return `https://api.dicebear.com/9.x/${style}/png?seed=${encodeURIComponent(s)}`;
+}
 
-const OTHER_AVATARS = [
-  'https://api.dicebear.com/7.x/bottts/png?seed=NeonBot',
-  'https://api.dicebear.com/7.x/identicon/png?seed=Matrix',
-  'https://api.dicebear.com/7.x/shapes/png?seed=Aura',
-  'https://api.dicebear.com/7.x/miniavs/png?seed=Vibes',
-  'https://api.dicebear.com/7.x/avataaars/png?seed=Cosmic',
-];
+const AVATAR_PRESET_SEEDS = ['Felix', 'Sophia', 'Neon', 'Astra', 'Milo', 'Luna', 'Nova'];
 
 export function validateRegistrationForm(
-  form: { name: string; handle: string; email: string; password: string; confirmPassword: string },
+  form: { name: string; handle: string; email: string; password: string; confirmPassword: string; dob?: string },
   agreeTerms: boolean
 ): { valid: boolean; error?: string } {
   if (!form.name || form.name.trim().length < 2) {
     return { valid: false, error: 'Please enter your full name (at least 2 characters).' };
   }
-  if (!form.handle || form.handle.trim().length < 3) {
-    return { valid: false, error: 'Please choose a handle (at least 3 characters).' };
+  const normalizedHandle = (form.handle || '').trim().toLowerCase();
+  if (!/^[a-z0-9_-]{3,30}$/.test(normalizedHandle)) {
+    return { valid: false, error: 'Handle must be 3-30 chars (lowercase letters, numbers, _ or -).' };
   }
   const email = (form.email || '').trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { valid: false, error: 'Please enter a valid email address.' };
   }
-  if (!form.password || form.password.length < 6) {
-    return { valid: false, error: 'Password must be at least 6 characters.' };
+  if (form.dob !== undefined) {
+    const dob = (form.dob || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(new Date(dob).getTime())) {
+      return { valid: false, error: 'Please enter a valid Date of Birth (YYYY-MM-DD).' };
+    }
+  }
+  if (!form.password || form.password.length < 8) {
+    return { valid: false, error: 'Password must be at least 8 characters.' };
   }
   if (form.password !== form.confirmPassword) {
     return { valid: false, error: 'Passwords do not match.' };
@@ -83,7 +71,7 @@ export default function RegisterScreen() {
     confirmPassword: '',
     dob: '',
     gender: '',
-    avatar: MALE_AVATARS[0],
+    avatar: generateDiceBearAvatar('avataaars', 'Felix'),
     securityQuestion1: '',
     securityAnswer1: '',
     securityQuestion2: '',
@@ -122,28 +110,59 @@ export default function RegisterScreen() {
   const [showQ1, setShowQ1] = useState(false);
   const [showQ2, setShowQ2] = useState(false);
 
-  // Avatar Tray states
+  // Avatar Tray states (DiceBear style + seed)
   const [showAvatarTray, setShowAvatarTray] = useState(false);
-  const [avatarCategory, setAvatarCategory] = useState<'Male' | 'Female' | 'Other'>('Male');
+  const [avatarStyle, setAvatarStyle] = useState<DiceBearStyle>('avataaars');
+
+  // Real-time handle availability state
+  const [handleStatus, setHandleStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
+  const handleCheckAbortRef = useRef<AbortController | null>(null);
 
   const updateForm = (key: string, value: string) => setForm(prev => ({ ...prev, [key]: value }));
+
+  const rollAvatar = (styleOverride?: DiceBearStyle) => {
+    const style = styleOverride || avatarStyle;
+    updateForm('avatar', generateDiceBearAvatar(style));
+  };
+
+  useEffect(() => {
+    const raw = form.handle.trim().toLowerCase();
+    if (!raw) {
+      setHandleStatus('idle');
+      return;
+    }
+    if (!/^[a-z0-9_-]{3,30}$/.test(raw)) {
+      setHandleStatus('invalid');
+      return;
+    }
+    setHandleStatus('checking');
+    const timer = setTimeout(async () => {
+      handleCheckAbortRef.current?.abort();
+      const controller = new AbortController();
+      handleCheckAbortRef.current = controller;
+      try {
+        const res = await axiosClient.get(ENDPOINTS.AUTH.CHECK_HANDLE, {
+          params: { handle: raw },
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setHandleStatus(res.data?.available ? 'available' : 'taken');
+        }
+      } catch (err: any) {
+        if (!controller.signal.aborted && err?.name !== 'CanceledError') {
+          setHandleStatus('idle');
+        }
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      handleCheckAbortRef.current?.abort();
+    };
+  }, [form.handle]);
 
   const handleGenderSelect = (selectedGender: string) => {
     updateForm('gender', selectedGender);
     setShowGender(false);
-
-    // Automatically switch avatar presets and open tray according to gender selected!
-    if (selectedGender === 'Male') {
-      setAvatarCategory('Male');
-      updateForm('avatar', MALE_AVATARS[0]);
-    } else if (selectedGender === 'Female') {
-      setAvatarCategory('Female');
-      updateForm('avatar', FEMALE_AVATARS[0]);
-    } else {
-      setAvatarCategory('Other');
-      updateForm('avatar', OTHER_AVATARS[0]);
-    }
-    setShowAvatarTray(true); // Auto-open Avatar Tray!
   };
 
   const handleRegister = async () => {
@@ -155,18 +174,20 @@ export default function RegisterScreen() {
 
     try {
       setLoading(true);
+      const filteredSQ = [
+        { question: form.securityQuestion1.trim(), answer: form.securityAnswer1.trim() },
+        { question: form.securityQuestion2.trim(), answer: form.securityAnswer2.trim() },
+      ].filter((sq) => sq.question && sq.answer);
+
       const res = await authApi.register({
         name: form.name.trim(),
-        handle: form.handle.trim(),
+        handle: form.handle.trim().toLowerCase(),
         email: form.email.trim(),
         password: form.password,
-        dateOfBirth: form.dob,
-        gender: form.gender,
+        dateOfBirth: form.dob.trim(),
+        gender: form.gender || undefined,
         avatar: form.avatar,
-        securityQuestions: [
-          { question: form.securityQuestion1, answer: form.securityAnswer1 },
-          { question: form.securityQuestion2, answer: form.securityAnswer2 },
-        ]
+        ...(filteredSQ.length > 0 ? { securityQuestions: filteredSQ } : {}),
       } as any);
       
       const { user, token, refreshToken } = res.data?.data || res.data || res;
@@ -231,63 +252,57 @@ export default function RegisterScreen() {
         </View>
 
         <View style={styles.glassCard}>
-          {/* Avatar Preview & Selection Header */}
+          {/* DiceBear Avatar Preview, Roll & Style Tray */}
           <View style={styles.avatarPreviewContainer}>
-            <TouchableOpacity onPress={() => setShowAvatarTray(!showAvatarTray)} style={styles.avatarWrapper}>
+            <TouchableOpacity onPress={() => rollAvatar()} style={styles.avatarWrapper} accessibilityLabel="Roll new DiceBear avatar">
               <Image source={{ uri: form.avatar }} style={styles.avatarImage} />
               <View style={styles.editAvatarBadge}>
-                <MaterialIcons name="edit" size={14} color="#ffffff" />
+                <MaterialIcons name="casino" size={13} color="#ffffff" />
               </View>
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 14 }}>Profile Avatar</Text>
+              <Text style={{ color: '#ffffff', fontWeight: 'bold', fontSize: 14 }}>DiceBear Avatar</Text>
               <Text style={{ color: '#94a3b8', fontSize: 11 }}>
-                {form.gender ? `${form.gender} collection active` : 'Select gender below to expand tray'}
+                Tap avatar or Roll for a new look ({avatarStyle})
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={() => setShowAvatarTray(!showAvatarTray)}
-              style={styles.trayToggleBtn}
-            >
-              <Text style={styles.trayToggleText}>{showAvatarTray ? 'Hide Tray' : '🎨 Choose Avatar'}</Text>
+            <TouchableOpacity onPress={() => rollAvatar()} style={styles.trayToggleBtn}>
+              <Text style={styles.trayToggleText}>🎲 Roll</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowAvatarTray(!showAvatarTray)} style={styles.trayToggleBtn}>
+              <Text style={styles.trayToggleText}>{showAvatarTray ? 'Hide' : 'Styles'}</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Dynamic Gender-based Avatar Tray */}
           {showAvatarTray && (
             <View style={styles.avatarTrayCard}>
               <View style={styles.trayHeader}>
-                <Text style={styles.trayTitle}>Select Avatar ({avatarCategory} Collection)</Text>
-                {/* Category Switcher Tabs */}
-                <View style={styles.categoryTabRow}>
-                  <TouchableOpacity
-                    onPress={() => { setAvatarCategory('Male'); updateForm('avatar', MALE_AVATARS[0]); }}
-                    style={[styles.categoryTab, avatarCategory === 'Male' && styles.categoryTabActive]}
-                  >
-                    <Text style={[styles.categoryTabText, avatarCategory === 'Male' && styles.categoryTabTextActive]}>👨 Male</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => { setAvatarCategory('Female'); updateForm('avatar', FEMALE_AVATARS[0]); }}
-                    style={[styles.categoryTab, avatarCategory === 'Female' && styles.categoryTabActive]}
-                  >
-                    <Text style={[styles.categoryTabText, avatarCategory === 'Female' && styles.categoryTabTextActive]}>👩 Female</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => { setAvatarCategory('Other'); updateForm('avatar', OTHER_AVATARS[0]); }}
-                    style={[styles.categoryTab, avatarCategory === 'Other' && styles.categoryTabActive]}
-                  >
-                    <Text style={[styles.categoryTabText, avatarCategory === 'Other' && styles.categoryTabTextActive]}>🤖 Other</Text>
-                  </TouchableOpacity>
-                </View>
+                <Text style={styles.trayTitle}>DiceBear Styles</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryTabRow}>
+                  {DICEBEAR_STYLES.map((style) => (
+                    <TouchableOpacity
+                      key={style}
+                      onPress={() => {
+                        setAvatarStyle(style);
+                        rollAvatar(style);
+                      }}
+                      style={[styles.categoryTab, avatarStyle === style && styles.categoryTabActive]}
+                    >
+                      <Text style={[styles.categoryTabText, avatarStyle === style && styles.categoryTabTextActive]}>
+                        {style}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </View>
 
-              {/* Avatar Grid */}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.avatarGridScroll}>
-                {(avatarCategory === 'Male' ? MALE_AVATARS : avatarCategory === 'Female' ? FEMALE_AVATARS : OTHER_AVATARS).map((uri, index) => {
+                {AVATAR_PRESET_SEEDS.map((seed) => {
+                  const uri = generateDiceBearAvatar(avatarStyle, seed);
                   const isSelected = form.avatar === uri;
                   return (
                     <TouchableOpacity
-                      key={index}
+                      key={seed}
                       onPress={() => updateForm('avatar', uri)}
                       style={[styles.avatarOptionCard, isSelected && styles.avatarOptionSelected]}
                     >
@@ -311,8 +326,14 @@ export default function RegisterScreen() {
           </View>
           
           <View style={styles.fieldContainer}>
-            <Text style={styles.label}>USERNAME (HANDLE)</Text>
-            <TextInput value={form.handle} onChangeText={v => updateForm('handle', v)} placeholder="username" autoCapitalize="none" placeholderTextColor="#64748b" style={styles.glassInput} />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={styles.label}>USERNAME (HANDLE)</Text>
+              {handleStatus === 'checking' && <Text style={{ color: '#94a3b8', fontSize: 11 }}>Checking...</Text>}
+              {handleStatus === 'available' && <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '600' }}>✓ Available</Text>}
+              {handleStatus === 'taken' && <Text style={{ color: '#f43f5e', fontSize: 11, fontWeight: '600' }}>✕ Already taken</Text>}
+              {handleStatus === 'invalid' && <Text style={{ color: '#f59e0b', fontSize: 11 }}>3-30 lowercase a-z, 0-9, _ or -</Text>}
+            </View>
+            <TextInput value={form.handle} onChangeText={v => updateForm('handle', v.toLowerCase())} placeholder="username" autoCapitalize="none" placeholderTextColor="#64748b" style={styles.glassInput} />
           </View>
 
           <View style={styles.fieldContainer}>

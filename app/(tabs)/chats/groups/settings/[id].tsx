@@ -197,7 +197,7 @@ export default function GroupSettingsScreen() {
       isDestructive: true,
       onConfirm: async () => {
         try {
-          await axiosClient.post(ENDPOINTS.GROUPS.REMOVE_MEMBER(id, currentUser?._id || ''));
+          await axiosClient.delete(ENDPOINTS.GROUPS.REMOVE_MEMBER(id, currentUser?._id || ''));
           dispatch(clearCurrentGroup());
           router.replace('/(tabs)/chats/groups' as any);
         } catch (e: any) {
@@ -215,7 +215,7 @@ export default function GroupSettingsScreen() {
       isDestructive: true,
       onConfirm: async () => {
         try {
-          await axiosClient.delete(ENDPOINTS.GROUPS.DETAIL(id));
+          await axiosClient.post(`${ENDPOINTS.GROUPS.DETAIL(id)}/end`);
           dispatch(clearCurrentGroup());
           router.replace('/(tabs)/chats/groups' as any);
         } catch (e: any) {
@@ -304,6 +304,29 @@ export default function GroupSettingsScreen() {
               </TouchableOpacity>
             )}
 
+            {/* Invite Code & Mute */}
+            {Boolean(group.uniqueCode) && (
+              <View style={{ marginTop: 16, padding: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }}>
+                <Text style={s.label}>Group Invite Code</Text>
+                <Text style={{ color: '#38bdf8', fontWeight: '700', fontSize: 16, marginTop: 4 }}>{group.uniqueCode}</Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={[s.leaveBtn, { marginTop: 14, borderColor: 'rgba(56,189,248,0.3)' }]}
+              onPress={async () => {
+                try {
+                  await axiosClient.post(`/groups/${id}/mute`);
+                  showSuccess('Group notifications muted');
+                } catch {
+                  showError('Failed to mute group');
+                }
+              }}
+            >
+              <Feather name="bell-off" size={18} color="#38bdf8" />
+              <Text style={[s.leaveBtnText, { color: '#38bdf8' }]}>Mute Group Notifications</Text>
+            </TouchableOpacity>
+
             {/* Danger zone */}
             <View style={s.dangerSection}>
               <Text style={s.dangerTitle}>Danger Zone</Text>
@@ -370,15 +393,34 @@ export default function GroupSettingsScreen() {
                   </TouchableOpacity>
                   {isMe && <Text style={s.youTag}>You</Text>}
                   {!isMe && isAdmin && (
-                    <TouchableOpacity
-                      onPress={() => handleRemoveMember(item)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessible={true}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Remove ${memberName}`}
-                    >
-                      <Feather name="user-minus" size={18} color="#ef4444" />
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      {role !== 'owner' && (
+                        <TouchableOpacity
+                          onPress={async () => {
+                            const nextRole = role === 'admin' ? 'member' : 'admin';
+                            try {
+                              await axiosClient.patch(`/groups/${id}/members/${userId}/role`, { role: nextRole });
+                              dispatch(fetchGroupMembers(id));
+                              showSuccess(`Updated role to ${nextRole}`);
+                            } catch (e: any) {
+                              showError(e?.response?.data?.message || 'Failed to update role');
+                            }
+                          }}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Feather name="shield" size={17} color={role === 'admin' ? '#38bdf8' : '#94a3b8'} />
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        onPress={() => handleRemoveMember(item)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessible={true}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${memberName}`}
+                      >
+                        <Feather name="user-minus" size={18} color="#ef4444" />
+                      </TouchableOpacity>
+                    </View>
                   )}
                 </View>
               );

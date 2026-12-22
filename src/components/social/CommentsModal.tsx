@@ -32,21 +32,21 @@ export default function CommentsModal({ visible, onClose, postId, onCommentAdded
 
   useEffect(() => {
     if (visible && postId) {
-      fetchComments();
+      fetchComments(true);
     }
   }, [visible, postId]);
 
-  const fetchComments = async () => {
+  const fetchComments = async (silent = false) => {
     if (!postId) return;
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await axiosClient.get(ENDPOINTS.POSTS.COMMENTS(postId));
       const data = res.data.data || res.data;
       setComments(Array.isArray(data) ? data : (data.comments || []));
     } catch (err) {
       console.log('Error fetching comments', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -57,7 +57,7 @@ export default function CommentsModal({ visible, onClose, postId, onCommentAdded
       await axiosClient.post(ENDPOINTS.POSTS.COMMENTS(postId), { content: newComment.trim() });
       setNewComment('');
       showSuccess('Comment added!');
-      fetchComments();
+      fetchComments(true);
       if (onCommentAdded) onCommentAdded();
     } catch (err: any) {
       showError(err.response?.data?.message || 'Failed to add comment');

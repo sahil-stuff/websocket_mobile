@@ -144,8 +144,11 @@ export function registerSocketEventBus(store: Store): void {
     const chatId = data.chatId || msg.chat;
     const senderId = typeof msg.sender === 'object' ? (msg.sender._id || msg.sender.id) : msg.sender;
 
+    const myUserId = store.getState()?.auth?.user?._id || store.getState()?.auth?.user?.id;
+    const isFromMe = Boolean(myUserId && senderId && String(senderId) === String(myUserId));
+
     if (msgId && chatId) {
-      // 1. Persist message to local client SQLite database
+      // 1. Persist message to local client SQLite database without fabricating 'delivered' for own sent messages
       saveLocalMessage({
         id: msgId,
         chatId,
@@ -153,16 +156,18 @@ export function registerSocketEventBus(store: Store): void {
         content: msg.content || '',
         type: msg.type || 'text',
         mediaUrl: msg.mediaUrl || msg.fileUrl || '',
-        status: 'delivered',
+        status: isFromMe ? (msg.status || 'sent') : 'delivered',
         timestamp: Date.now(),
       }).catch((err) => console.warn('[SocketEventBus] SQLite save warning:', err));
 
-      // 2. Emit persistence ACK back to backend to trigger transient queue hard deletion
-      socket.emit('message:persisted', {
-        messageId: msgId,
-        clientMessageId: clientMsgId || null,
-        senderId,
-      });
+      // 2. Emit persistence ACK ONLY when this device is a recipient (never self-ACK sender's own message)
+      if (!isFromMe) {
+        socket.emit('message:persisted', {
+          messageId: msgId,
+          clientMessageId: clientMsgId || null,
+          senderId,
+        });
+      }
     }
 
     store.dispatch({ type: 'chat/messageReceived', payload: data });

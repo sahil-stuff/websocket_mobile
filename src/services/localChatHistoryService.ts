@@ -35,7 +35,7 @@ export function mapLocalToUiMessage(lm: LocalMessage): any {
     content: lm.content || '',
     type: lm.type || 'text',
     mediaUrl: lm.mediaUrl || '',
-    status: lm.status || 'delivered',
+    status: lm.status || 'sent',
     createdAt: new Date(lm.timestamp).toISOString(),
   };
 }

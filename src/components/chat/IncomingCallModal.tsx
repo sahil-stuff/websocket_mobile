@@ -56,9 +56,13 @@ export default function IncomingCallModal() {
     // 1-on-1 direct call incoming
     const handleDirectCallIncoming = (data: any) => {
       console.log('[IncomingCallModal] Incoming 1-on-1 call received:', data);
+      const incomingId = data.callId || data._id || data.id;
+      const callerId = data.callerId || data.caller?._id || data.from;
+      // Acknowledge real receipt to server so caller transitions connecting -> ringing
+      socketClient.getSocket()?.emit('call:ringing_ack', { callId: incomingId, callerId });
       setIncomingCall({
-        callId: data.callId || data._id || data.id,
-        callerId: data.callerId || data.caller?._id || data.from,
+        callId: incomingId,
+        callerId,
         callerName: data.callerName || data.caller?.name || data.fromName || 'Incoming Call',
         callerAvatar: data.callerAvatar || data.caller?.avatar,
         callType: data.callType || data.type || 'audio',
@@ -164,7 +168,7 @@ export default function IncomingCallModal() {
       router.push(`/(tabs)/chats/groups/call/${call.groupId}?mode=accept&callId=${call.callId}&type=${call.callType || 'audio'}` as any);
     } else {
       // Let CallScreen / useCallManager emit call:accept once RTCPeerConnection listeners are mounted
-      router.push(`/call/${call.callId}?mode=accept&type=${call.callType || 'audio'}` as any);
+      router.push(`/call/${call.callId}?mode=accept&type=${call.callType || 'audio'}&chatName=${encodeURIComponent(call.callerName || 'Call')}&avatarUrl=${encodeURIComponent(call.callerAvatar || '')}` as any);
     }
   };
 

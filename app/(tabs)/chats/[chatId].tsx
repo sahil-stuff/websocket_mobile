@@ -1,13 +1,16 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, Alert, StyleSheet, ActivityIndicator, ScrollView, StatusBar } from 'react-native';
+import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, Alert, StyleSheet, ActivityIndicator, ScrollView, StatusBar, Linking, Modal } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../../../src/store';
-import { fetchMessages, fetchConversations, sendMessage, retrySendMessage, messageDeleted, reactionUpdated, messageReceived, userTyping } from '../../../src/features/chat/chatSlice';
+import { fetchMessages, fetchConversations, sendMessage, retrySendMessage, messageDeleted, messageStarToggled, reactionUpdated, messageReceived, userTyping } from '../../../src/features/chat/chatSlice';
 import { sendGroupMessage } from '../../../src/features/groups/groupSlice';
 import MessageActionMenu from '../../../src/components/chat/MessageActionMenu';
 import ChatProfilePanel from '../../../src/components/chat/ChatProfilePanel';
+import { MediaLightboxModal, LightboxMediaItem } from '../../../src/components/ui/MediaLightboxModal';
+import GIFPickerModal from '../../../src/components/stories/GIFPickerModal';
+import { Video, ResizeMode } from 'expo-av';
 import { SOCKET_SERVER_URL, ENDPOINTS } from '../../../src/core/api/endpoints';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { socketClient } from '../../../src/core/socket/socketClient';
@@ -110,6 +113,12 @@ export default function DirectChatWindowScreen() {
   const [isVerifying, setIsVerifying] = useState(true);
   const [avatarLoadError, setAvatarLoadError] = useState(false);
   const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>({});
+  const [pendingAttachment, setPendingAttachment] = useState<{ uri: string; type: 'image' | 'video'; caption: string } | null>(null);
+  const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
+  const [showGifPicker, setShowGifPicker] = useState(false);
+  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const [showSearchBar, setShowSearchBar] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const flatListRef = useRef<FlatList>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isSocketConnected, setIsSocketConnected] = useState(socketClient.isConnected());
@@ -403,27 +412,37 @@ export default function DirectChatWindowScreen() {
 
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ImagePicker.MediaTypeOptions.All,
         quality: 0.8,
       });
-      
+
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        setIsUploading(true);
-        const uri = result.assets[0].uri;
-        const response = await uploadMedia(uri);
-        
-        // Handle varying backend response structures
-        const fileUrl = response?.data?.url || response?.fileUrl || response?.url || response?.filePath || (typeof response === 'string' ? response : ''); 
-        
-        dispatch(sendMessage({ 
-          chatId: chatId as string, 
-          content: 'Sent an image',
-          fileUrl: fileUrl,
-          type: 'image'
-        }));
+        const asset = result.assets[0];
+        const mediaType = asset.type === 'video' ? 'video' : 'image';
+        setPendingAttachment({ uri: asset.uri, type: mediaType, caption: '' });
       }
     } catch (error) {
-      showError('There was an error uploading your image.');
+      showError('There was an error picking your media.');
+      console.error(error);
+    }
+  };
+
+  const handleConfirmSendAttachment = async () => {
+    if (!pendingAttachment) return;
+    const { uri, type, caption } = pendingAttachment;
+    setPendingAttachment(null);
+    setIsUploading(true);
+    try {
+      const response = await uploadMedia(uri);
+      const fileUrl = response?.data?.url || response?.fileUrl || response?.url || response?.filePath || (typeof response === 'string' ? response : '');
+      dispatch(sendMessage({
+        chatId: chatId as string,
+        content: caption.trim() || (type === 'video' ? 'Sent a video' : 'Sent an image'),
+        fileUrl,
+        type,
+      }));
+    } catch (error) {
+      showError('There was an error uploading your attachment.');
       console.error(error);
     } finally {
       setIsUploading(false);
@@ -526,7 +545,7 @@ export default function DirectChatWindowScreen() {
                 showError('Could not resolve recipient user ID.');
                 return;
               }
-              router.push(`/call/${chatId}?type=audio&mode=initiate&recipientId=${targetId}&chatName=${encodeURIComponent(chatName)}` as any);
+              router.push(`/call/${chatId}?type=audio&mode=initiate&recipientId=${targetId}&chatName=${encodeURIComponent(chatName)}&avatarUrl=${encodeURIComponent(otherUser?.avatar || '')}` as any);
             }}
             style={{ padding: 8 }}
           >
@@ -539,13 +558,14 @@ export default function DirectChatWindowScreen() {
                 showError('Could not resolve recipient user ID.');
                 return;
               }
-              router.push(`/call/${chatId}?type=video&mode=initiate&recipientId=${targetId}&chatName=${encodeURIComponent(chatName)}` as any);
+              router.push(`/call/${chatId}?type=video&mode=initiate&recipientId=${targetId}&chatName=${encodeURIComponent(chatName)}&avatarUrl=${encodeURIComponent(otherUser?.avatar || '')}` as any);
             }}
             style={{ padding: 8 }}
           >
             <MaterialIcons name="videocam" size={26} color={ASTRA_APP.brandText} />
           </TouchableOpacity>
           <TouchableOpacity
+            onPress={() => setShowOptionsMenu(true)}
             style={{
               width: 36, height: 36, borderRadius: 18,
               backgroundColor: ASTRA_APP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_APP.border,
@@ -556,6 +576,22 @@ export default function DirectChatWindowScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {showSearchBar && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, backgroundColor: ASTRA_APP.surface, borderBottomWidth: 1, borderBottomColor: ASTRA_APP.border, gap: 8 }}>
+          <MaterialIcons name="search" size={18} color={ASTRA_APP.textMuted} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search in conversation..."
+            placeholderTextColor={ASTRA_APP.textMuted}
+            style={{ flex: 1, color: ASTRA_APP.textPrimary, fontSize: 14 }}
+          />
+          <TouchableOpacity onPress={() => { setShowSearchBar(false); setSearchQuery(''); }}>
+            <MaterialIcons name="close" size={18} color={ASTRA_APP.textMuted} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Real-time Connection Status Banner */}
       {!isSocketConnected && (
@@ -602,8 +638,14 @@ export default function DirectChatWindowScreen() {
         </View>
       ) : (
         <FlatList
+          ref={flatListRef}
           inverted
-          data={reversedMessages}
+          data={searchQuery.trim() ? reversedMessages.filter((m: any) => String(m?.content || '').toLowerCase().includes(searchQuery.trim().toLowerCase())) : reversedMessages}
+          onScrollToIndexFailed={(info) => {
+            setTimeout(() => {
+              flatListRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+            }, 100);
+          }}
           keyExtractor={(item, index) => item._id || (item as any).id || `msg-${index}-${item.createdAt || Date.now()}`}
           initialNumToRender={15}
           maxToRenderPerBatch={10}
@@ -773,17 +815,49 @@ export default function DirectChatWindowScreen() {
                       );
                     }
                     return (
-                      <Image
-                        source={{ uri: getMediaUrl(rawMedia) }}
-                        style={{ width: 220, height: 160, borderRadius: 12, marginBottom: 6, backgroundColor: isMe ? 'rgba(0,0,0,0.15)' : '#1e293b' }}
-                        resizeMode="cover"
-                        onError={() => setFailedMediaIds(prev => ({ ...prev, [msgId]: true }))}
-                      />
+                      <TouchableOpacity
+                        activeOpacity={0.9}
+                        onPress={() => setLightboxMedia({ url: getMediaUrl(rawMedia), type: item.type === 'video' ? 'video' : 'image', authorName: isMe ? 'You' : chatName })}
+                      >
+                        <Image
+                          source={{ uri: getMediaUrl(rawMedia) }}
+                          style={{ width: 220, height: 160, borderRadius: 12, marginBottom: 6, backgroundColor: isMe ? 'rgba(0,0,0,0.15)' : '#1e293b' }}
+                          resizeMode="cover"
+                          onError={() => setFailedMediaIds(prev => ({ ...prev, [msgId]: true }))}
+                        />
+                      </TouchableOpacity>
                     );
                   })()}
-                  <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
+                  {(() => {
+                    const text = String(item.content || '');
+                    const clickableEnabled = currentUser?.privacySettings?.clickableLinks !== false;
+                    if (!clickableEnabled || !/https?:\/\/[^\s]+/i.test(text)) {
+                      return <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 15, lineHeight: 22 }}>{text}</Text>;
+                    }
+                    const parts = text.split(/(https?:\/\/[^\s]+)/gi);
+                    return (
+                      <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 15, lineHeight: 22 }}>
+                        {parts.map((part, pIdx) =>
+                          /^https?:\/\/[^\s]+$/i.test(part) ? (
+                            <Text
+                              key={pIdx}
+                              style={{ color: isMe ? '#dbeafe' : '#38bdf8', textDecorationLine: 'underline' }}
+                              onPress={() => Linking.openURL(part).catch(() => showError('Could not open link'))}
+                            >
+                              {part}
+                            </Text>
+                          ) : (
+                            <Text key={pIdx}>{part}</Text>
+                          )
+                        )}
+                      </Text>
+                    );
+                  })()}
                   
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 4, gap: 4 }}>
+                    {Boolean((item as any).isStarred) && (
+                      <MaterialIcons name="star" size={12} color="#facc15" />
+                    )}
                     <Text style={{ color: isMe ? 'rgba(255,255,255,0.75)' : ASTRA_APP.textMuted, fontSize: 11 }}>
                       {item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Now'}
                     </Text>
@@ -924,6 +998,14 @@ export default function DirectChatWindowScreen() {
           />
 
           <TouchableOpacity 
+            style={{ padding: 6, opacity: isVerified ? 1 : 0.4 }} 
+            onPress={() => isVerified && setShowGifPicker(true)}
+            disabled={!isVerified}
+          >
+            <Text style={{ color: ASTRA_APP.brandText, fontWeight: '800', fontSize: 12 }}>GIF</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity 
             style={{ padding: 8, opacity: isVerified ? 1 : 0.4 }} 
             onPress={() => isVerified && setShowEmojiPicker(!showEmojiPicker)}
             disabled={!isVerified}
@@ -978,6 +1060,7 @@ export default function DirectChatWindowScreen() {
       <MessageActionMenu
         visible={!!selectedMessage}
         onClose={() => setSelectedMessage(null)}
+        isStarred={Boolean(selectedMessage?.isStarred)}
         isMyMessage={
           selectedMessage?.sender === 'me' || 
           (typeof selectedMessage?.sender === 'object' ? selectedMessage?.sender?._id : selectedMessage?.sender) === currentUser?._id
@@ -996,8 +1079,10 @@ export default function DirectChatWindowScreen() {
             showSuccess('Message copied to clipboard');
           } else if (action === 'star') {
             try {
+              const nextStarred = !Boolean(msg?.isStarred);
               await axiosClient.post(`/messages/${msg._id}/star`);
-              showSuccess('Message starred successfully.');
+              dispatch(messageStarToggled({ messageId: msg._id, chatId: chatId as string, isStarred: nextStarred }));
+              showSuccess(nextStarred ? 'Message starred.' : 'Message unstarred.');
             } catch (error) {
               console.error('Failed to star message:', error);
             }
@@ -1082,6 +1167,118 @@ export default function DirectChatWindowScreen() {
         user={otherUser}
         chatId={chatId as string}
       />
+
+      {/* Pre-send Media Preview Modal */}
+      <Modal visible={!!pendingAttachment} transparent animationType="slide" onRequestClose={() => setPendingAttachment(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', padding: 20 }}>
+          {pendingAttachment?.type === 'video' ? (
+            <Video
+              source={{ uri: pendingAttachment.uri }}
+              style={{ width: '100%', height: 320, borderRadius: 16, backgroundColor: '#0f172a' }}
+              useNativeControls
+              resizeMode={ResizeMode.CONTAIN}
+            />
+          ) : (
+            <Image
+              source={{ uri: pendingAttachment?.uri }}
+              style={{ width: '100%', height: 320, borderRadius: 16, backgroundColor: '#0f172a' }}
+              resizeMode="contain"
+            />
+          )}
+          <TextInput
+            value={pendingAttachment?.caption || ''}
+            onChangeText={(caption) => setPendingAttachment((p) => (p ? { ...p, caption } : null))}
+            placeholder="Add a caption..."
+            placeholderTextColor="#94a3b8"
+            style={{
+              marginTop: 14, backgroundColor: '#1e293b', color: '#fff',
+              borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12, fontSize: 14,
+            }}
+          />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 14 }}>
+            <TouchableOpacity
+              onPress={() => setPendingAttachment(null)}
+              style={{ paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, backgroundColor: '#334155' }}
+            >
+              <Text style={{ color: '#e2e8f0', fontWeight: '600' }}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleConfirmSendAttachment}
+              style={{ paddingHorizontal: 22, paddingVertical: 10, borderRadius: 12, backgroundColor: ASTRA_APP.brand }}
+            >
+              <Text style={{ color: '#fff', fontWeight: '700' }}>Send</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <MediaLightboxModal
+        visible={!!lightboxMedia}
+        media={lightboxMedia}
+        onClose={() => setLightboxMedia(null)}
+      />
+
+      <GIFPickerModal
+        visible={showGifPicker}
+        onClose={() => setShowGifPicker(false)}
+        onSelect={(gifUrl) => {
+          setShowGifPicker(false);
+          dispatch(sendMessage({ chatId: chatId as string, content: 'Sent a GIF', fileUrl: gifUrl, type: 'image' }));
+        }}
+      />
+
+      {/* Top-Right 3-Dots Chat Options Menu */}
+      <Modal visible={showOptionsMenu} transparent animationType="fade" onRequestClose={() => setShowOptionsMenu(false)}>
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setShowOptionsMenu(false)}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-start', alignItems: 'flex-end', paddingTop: 76, paddingRight: 16 }}
+        >
+          <View style={{ backgroundColor: ASTRA_APP.surfaceSolid, borderWidth: 1, borderColor: ASTRA_APP.border, borderRadius: 14, width: 210, overflow: 'hidden' }}>
+            <TouchableOpacity
+              style={{ paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: ASTRA_APP.border }}
+              onPress={() => { setShowOptionsMenu(false); setProfilePanelVisible(true); }}
+            >
+              <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 14 }}>View Contact Info</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: ASTRA_APP.border }}
+              onPress={() => { setShowOptionsMenu(false); setShowSearchBar(true); }}
+            >
+              <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 14 }}>Search Messages</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: ASTRA_APP.border }}
+              onPress={async () => {
+                setShowOptionsMenu(false);
+                try {
+                  await axiosClient.post(`/chats/${chatId}/mute`);
+                  showSuccess('Notifications muted');
+                } catch {
+                  showError('Failed to mute chat');
+                }
+              }}
+            >
+              <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 14 }}>Mute Notifications</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ paddingHorizontal: 16, paddingVertical: 13 }}
+              onPress={async () => {
+                setShowOptionsMenu(false);
+                try {
+                  await axiosClient.delete(`/chats/${chatId}/clear`);
+                  dispatch(fetchMessages(chatId as string));
+                  showSuccess('Chat cleared');
+                } catch {
+                  showError('Failed to clear chat');
+                }
+              }}
+            >
+              <Text style={{ color: '#ef4444', fontSize: 14 }}>Clear Chat</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }

@@ -296,6 +296,7 @@ export const ENDPOINTS = {
   AUTH: {
     LOGIN: '/auth/login',
     REGISTER: '/auth/register',
+    CHECK_HANDLE: '/auth/check-handle',
     REFRESH: '/auth/refresh-token',
     ME: '/auth/me',
     LOGOUT: '/auth/logout',

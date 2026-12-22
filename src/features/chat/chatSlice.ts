@@ -84,7 +84,7 @@ export const fetchMessages = createAsyncThunk(
             content: m.content || '',
             type: m.type || 'text',
             mediaUrl: m.mediaUrl || m.fileUrl || '',
-            status: 'delivered',
+            status: m.status || 'sent',
             timestamp: new Date(m.createdAt || Date.now()).getTime(),
           }).catch(() => {});
         }
@@ -199,6 +199,7 @@ export const sendMessage = createAsyncThunk(
         mediaUrl: file || payload.mediaUrl,
         localMediaUri: isLocalFile ? file : undefined,
         mediaId: messageData.mediaId,
+        replyTo: (messageData as any).replyTo,
         status: 'LOCAL_PENDING',
         createdAt: new Date(now).toISOString()
       };
@@ -345,6 +346,19 @@ export const chatSlice = createSlice({
         }
       }
     },
+    messageStarToggled: (
+      state,
+      action: PayloadAction<{ messageId: string; chatId: string; isStarred: boolean }>
+    ) => {
+      const { messageId, chatId, isStarred } = action.payload;
+      const chatMessages = state.messagesByChat[chatId];
+      if (chatMessages) {
+        const msg = chatMessages.find((m: any) => m._id === messageId || m.id === messageId);
+        if (msg) {
+          (msg as any).isStarred = isStarred;
+        }
+      }
+    },
     messageEdited: (
       state,
       action: PayloadAction<{ messageId: string; chatId: string; content: string }>
@@ -456,6 +470,7 @@ export const {
   setActiveChat,
   messageReceived,
   reactionUpdated,
+  messageStarToggled,
   messageEdited,
   messageDeleted,
   userTyping,

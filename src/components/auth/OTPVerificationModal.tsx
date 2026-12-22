@@ -151,7 +151,7 @@ export const OTPVerificationModal: React.FC<OTPVerificationModalProps> = ({
         <Text style={styles.targetText}>{target}</Text>
 
         <Text style={{ color: '#64748b', fontSize: 11, textAlign: 'center', marginBottom: 14, fontStyle: 'italic' }}>
-          (Dev Sandbox: Enter test code <Text style={{ color: '#60a5fa', fontWeight: 'bold' }}>123456</Text> or check server console)
+          Enter the 6-digit code sent to your email{__DEV__ ? ' (or dev console)' : ''}
         </Text>
 
         {/* 6-Digit PIN Inputs */}

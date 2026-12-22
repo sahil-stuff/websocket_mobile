@@ -28,6 +28,7 @@ import { getMediaUrl } from '../../src/utils/mediaUtils';
 import { PostSkeleton } from '../../src/components/ui/PostSkeleton';
 import GlobalSearchModal from '../../src/components/search/GlobalSearchModal';
 import { FeedVideoPlayer } from '../../src/components/post/FeedVideoPlayer';
+import { UserIdentity } from '../../src/components/common/UserIdentity';
 import { MediaLightboxModal, LightboxMediaItem } from '../../src/components/ui/MediaLightboxModal';
 import { PostCard } from '../../src/components/post/PostCard';
 import { ASTRA_APP } from '../../src/theme/astraAppTokens';
@@ -164,9 +165,14 @@ export default function HomeScreen() {
 
   const onlineUsersMap = useSelector((state: any) => state.presence?.onlineUsers || {});
 
+  // Fetch feed only on mount / account change (never re-fetch on presence updates)
   useEffect(() => {
-    dispatch(fetchFeed());
-    
+    if (authUser?._id) {
+      dispatch(fetchFeed());
+    }
+  }, [dispatch, authUser?._id]);
+
+  useEffect(() => {
     // Build active users list including all online platform users & self
     const loadActiveUsers = async () => {
       const userMap = new Map<string, any>();
@@ -174,6 +180,8 @@ export default function HomeScreen() {
       if (authUser) {
         userMap.set(authUser._id, {
           id: authUser._id,
+          _id: authUser._id,
+          handle: authUser.handle,
           name: `${authUser.name || 'You'} (You)`,
           avatar: authUser.avatar,
           status: 'online',
@@ -181,15 +189,18 @@ export default function HomeScreen() {
         });
       }
 
-      // 1. Fetch global online users on the server
+      // 1. Fetch global online users on the server (PublicUserDTO uses `id` or `_id`)
       try {
         const res = await axiosClient.get('/online-users');
         const users = res.data?.users || res.data?.data?.users || [];
         if (Array.isArray(users)) {
           users.forEach((u: any) => {
-            if (u._id && u._id !== authUser?._id) {
-              userMap.set(u._id, {
-                id: u._id,
+            const uid = u._id || u.id;
+            if (uid && String(uid) !== String(authUser?._id)) {
+              userMap.set(String(uid), {
+                id: String(uid),
+                _id: String(uid),
+                handle: u.handle,
                 name: u.name || u.handle || u.email?.split('@')[0] || 'User',
                 avatar: u.avatar,
                 status: 'online'
@@ -208,11 +219,14 @@ export default function HomeScreen() {
         if (Array.isArray(friends)) {
           friends.forEach((f: any) => {
             const friendUser = f.friend || f;
-            if (friendUser?._id && friendUser._id !== authUser?._id) {
-              const isFriendOnline = onlineUsersMap[friendUser._id] === 'online' || friendUser.isOnline;
-              if (isFriendOnline && !userMap.has(friendUser._id)) {
-                userMap.set(friendUser._id, {
-                  id: friendUser._id,
+            const fid = friendUser?._id || friendUser?.id;
+            if (fid && String(fid) !== String(authUser?._id)) {
+              const isFriendOnline = onlineUsersMap[fid] === 'online' || friendUser.isOnline;
+              if (isFriendOnline && !userMap.has(String(fid))) {
+                userMap.set(String(fid), {
+                  id: String(fid),
+                  _id: String(fid),
+                  handle: friendUser.handle,
                   name: friendUser.name || friendUser.username || 'Friend',
                   avatar: friendUser.avatar,
                   status: 'online'
@@ -310,7 +324,7 @@ export default function HomeScreen() {
       </View>
 
       <FlatList
-        data={feedLoading ? [] : feed}
+        data={feed}
         keyExtractor={(item) => item.id || item._id}
         contentContainerStyle={s.scroll}
         showsVerticalScrollIndicator={false}
@@ -437,16 +451,13 @@ export default function HomeScreen() {
           ) : (
             activeUsers.slice(0, 3).map((u: any, i: number) => (
               <View key={u.id || i} style={[s.userListRow, { backgroundColor: ASTRA_APP.surfaceRaised }]}>
-                <View style={s.userListLeft}>
-                  <View style={[s.smallAvatar, { backgroundColor: '#0d9488', overflow: 'hidden' }]}>
-                    {u.avatar ? (
-                      <Image source={{ uri: getMediaUrl(u.avatar.url || u.avatar) }} style={{ width: '100%', height: '100%' }} />
-                    ) : (
-                      <Text style={s.smallAvatarText}>{initials(u.name || 'U')}</Text>
-                    )}
-                  </View>
-                  <Text style={[s.userListName, { color: ASTRA_APP.textPrimary }]}>{u.name}</Text>
-                </View>
+                <UserIdentity
+                  user={u}
+                  avatarSize="xs"
+                  showAvatar={true}
+                  clickable={true}
+                  nameStyle={[s.userListName, { color: ASTRA_APP.textPrimary }]}
+                />
                 <Text style={s.onlineText}>Online</Text>
               </View>
             ))
@@ -522,7 +533,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-            {feedLoading && (
+            {feedLoading && feed.length === 0 && (
               <View style={{ marginTop: 12 }}>
                 <PostSkeleton />
                 <PostSkeleton />
@@ -629,19 +640,19 @@ export default function HomeScreen() {
               const isAvatarImage = Boolean(avatarRaw && (avatarRaw.startsWith('http') || avatarRaw.startsWith('/') || avatarRaw.includes('avatar') || avatarRaw.includes('.png') || avatarRaw.includes('.jpg') || avatarRaw.includes('.jpeg')));
               return (
                 <View style={[s.userListRow, { marginBottom: 10 }]}>
-                  <View style={s.userListLeft}>
-                    <View style={[s.smallAvatar, { backgroundColor: '#0d9488', overflow: 'hidden' }]}>
-                      {isAvatarImage ? (
-                        <Image source={{ uri: getMediaUrl(avatarRaw) }} style={{ width: '100%', height: '100%', borderRadius: 16 }} resizeMode="cover" />
-                      ) : (
-                        <Text style={s.smallAvatarText}>{initials(item.name || 'U')}</Text>
-                      )}
-                    </View>
-                    <View>
-                      <Text style={s.userListName}>{item.name}</Text>
-                      <Text style={s.postTime}>{item.handle ? (item.handle.startsWith('@') ? item.handle : `@${item.handle}`) : (item.email || '')}</Text>
-                    </View>
-                  </View>
+                  <UserIdentity
+                    user={item}
+                    avatarSize="sm"
+                    showAvatar={true}
+                    showHandle={true}
+                    clickable={true}
+                    onPress={() => {
+                      setShowActiveUsersModal(false);
+                      router.push(`/(tabs)/profile/${item.id}` as any);
+                    }}
+                    nameStyle={s.userListName}
+                    handleStyle={s.postTime}
+                  />
                   <View style={s.onlinePill}><Text style={s.onlinePillText}>● Online</Text></View>
                 </View>
               );
