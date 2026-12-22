@@ -1,3 +1,5 @@
+import { AppState, Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { socketClient } from './socketClient';
 import { Store } from '@reduxjs/toolkit';
 import { saveLocalMessage, deleteLocalChatAtomic } from '../storage/database';
@@ -12,6 +14,40 @@ let callEndedListener: (() => void) | null = null;
 // Track ONLY listeners owned by the event bus so re-binding never wipes useCallManager, useRealTime, or Dating listeners
 const callBusHandlersBySocket = new WeakMap<object, Array<[string, (...args: any[]) => void]>>();
 const mainBusHandlersBySocket = new WeakMap<object, Array<[string, (...args: any[]) => void]>>();
+
+// Schedule local OS notification when app is backgrounded/inactive
+function scheduleBackgroundOSNotification(opts: {
+  title: string;
+  body: string;
+  channelId: 'calls' | 'messages' | 'social' | 'reminders';
+  data?: Record<string, any>;
+}): void {
+  if (AppState.currentState === 'active') return;
+  try {
+    Notifications.scheduleNotificationAsync({
+      content: {
+        title: opts.title,
+        body: opts.body,
+        sound: true,
+        data: opts.data || {},
+        ...(Platform.OS === 'android'
+          ? {
+              channelId: opts.channelId,
+              priority:
+                opts.channelId === 'calls'
+                  ? Notifications.AndroidNotificationPriority.MAX
+                  : Notifications.AndroidNotificationPriority.HIGH,
+            }
+          : {}),
+      } as any,
+      trigger: null,
+    }).catch((err) => {
+      console.warn('[SocketEventBus] Local OS notification schedule error:', err);
+    });
+  } catch (err) {
+    console.warn('[SocketEventBus] Local OS notification error:', err);
+  }
+}
 
 export function detachTrackedBusHandlers(
   socket: any,
@@ -61,12 +97,24 @@ export function bindSocketListeners(socket: any, store?: Store): void {
     console.log('[SocketEventBus] call:incoming received:', data);
     if (incomingCallListener) incomingCallListener(data);
     if (store) store.dispatch({ type: 'calls/incomingCall', payload: data });
+    scheduleBackgroundOSNotification({
+      title: 'Incoming Call',
+      body: `${data?.callerName || 'Someone'} is calling you`,
+      channelId: 'calls',
+      data: { type: 'call', ...data },
+    });
   });
 
   bindTrackedBusHandler(socket, callBusHandlersBySocket, 'call:ring', (data: any) => {
     console.log('[SocketEventBus] call:ring received:', data);
     if (incomingCallListener) incomingCallListener(data);
     if (store) store.dispatch({ type: 'calls/callRing', payload: data });
+    scheduleBackgroundOSNotification({
+      title: 'Incoming Call',
+      body: `${data?.callerName || 'Someone'} is calling you`,
+      channelId: 'calls',
+      data: { type: 'call', ...data },
+    });
   });
 
   bindTrackedBusHandler(socket, callBusHandlersBySocket, 'call:rejected', (data: any) => {
@@ -94,6 +142,12 @@ export function bindSocketListeners(socket: any, store?: Store): void {
       });
     }
     if (store) store.dispatch({ type: 'groups/callIncoming', payload: data });
+    scheduleBackgroundOSNotification({
+      title: data?.groupName || 'Group Call',
+      body: `${data?.callerName || 'Someone'} started a group call`,
+      channelId: 'calls',
+      data: { type: 'group_call', ...data },
+    });
   });
 }
 
@@ -171,6 +225,20 @@ export function registerSocketEventBus(store: Store): void {
     }
 
     store.dispatch({ type: 'chat/messageReceived', payload: data });
+
+    // OS notification for backgrounded incoming message
+    if (!isFromMe) {
+      const senderName =
+        (typeof msg.sender === 'object' ? msg.sender?.name || msg.sender?.handle : null) ||
+        data.senderName ||
+        'New Message';
+      scheduleBackgroundOSNotification({
+        title: senderName,
+        body: msg.content || 'Sent an attachment',
+        channelId: 'messages',
+        data: { type: 'message', chatId, messageId: msgId },
+      });
+    }
   });
 
   // Chat Deleted Event
@@ -261,6 +329,13 @@ export function registerSocketEventBus(store: Store): void {
     console.log('[SocketEventBus] friend:request-received:', data);
     // Could dispatch to a notifications slice or friends slice
     store.dispatch({ type: 'friends/requestReceived', payload: data });
+    const requesterName = data?.from?.name || data?.sender?.name || data?.name || 'Someone';
+    scheduleBackgroundOSNotification({
+      title: 'Friend Request',
+      body: `${requesterName} sent you a friend request`,
+      channelId: 'social',
+      data: { type: 'friend_request', ...data },
+    });
   });
 
   onBus('friend:request-accepted', (data) => {
@@ -278,12 +353,24 @@ export function registerSocketEventBus(store: Store): void {
     console.log('[SocketEventBus] call:incoming received:', data);
     if (incomingCallListener) incomingCallListener(data);
     store.dispatch({ type: 'calls/incomingCall', payload: data });
+    scheduleBackgroundOSNotification({
+      title: 'Incoming Call',
+      body: `${data?.callerName || 'Someone'} is calling you`,
+      channelId: 'calls',
+      data: { type: 'call', ...data },
+    });
   });
 
   onBus('call:ring', (data) => {
     console.log('[SocketEventBus] call:ring received:', data);
     if (incomingCallListener) incomingCallListener(data);
     store.dispatch({ type: 'calls/callRing', payload: data });
+    scheduleBackgroundOSNotification({
+      title: 'Incoming Call',
+      body: `${data?.callerName || 'Someone'} is calling you`,
+      channelId: 'calls',
+      data: { type: 'call', ...data },
+    });
   });
 
   onBus('call:accepted', (data) => {
@@ -320,6 +407,29 @@ export function registerSocketEventBus(store: Store): void {
   // 8. Notification Events
   onBus('notification:new', (data) => {
     store.dispatch({ type: 'notifications/push', payload: data });
+    // Schedule local OS notification when backgrounded for posts, stories, reminders, social
+    const notifType = data?.type || data?.category || 'social';
+    const channelId = notifType === 'reminder' || notifType === 'reminders' ? 'reminders' : 'social';
+    const defaultTitle =
+      notifType === 'post'
+        ? 'New Post'
+        : notifType === 'story'
+        ? 'New Story'
+        : notifType === 'reminder' || notifType === 'reminders'
+        ? 'Reminder'
+        : notifType === 'friend_request'
+        ? 'Friend Request'
+        : 'New Notification';
+    scheduleBackgroundOSNotification({
+      title: data?.title || defaultTitle,
+      body: data?.message || data?.text || 'You have a new update',
+      channelId,
+      data: { type: notifType, ...data },
+    });
+  });
+
+  onBus('notification:updated', (data) => {
+    store.dispatch({ type: 'notifications/updated', payload: data });
   });
 
   onBus('notification:read', (data) => {
@@ -399,16 +509,49 @@ export function registerSocketEventBus(store: Store): void {
   });
 
   onBus('group:message', (data) => {
-    store.dispatch({ type: 'groups/messageReceived', payload: normalizeGroupMessage(data) });
+    const normalized = normalizeGroupMessage(data);
+    store.dispatch({ type: 'groups/messageReceived', payload: normalized });
+    const myId = store.getState()?.auth?.user?._id || store.getState()?.auth?.user?.id;
+    const senderId = typeof normalized.message?.sender === 'object' ? (normalized.message.sender._id || normalized.message.sender.id) : normalized.message?.sender;
+    if (!myId || !senderId || String(senderId) !== String(myId)) {
+      scheduleBackgroundOSNotification({
+        title: normalized.message?.sender?.name || 'Group Message',
+        body: normalized.message?.content || 'New group message',
+        channelId: 'messages',
+        data: { type: 'group_message', groupId: normalized.groupId },
+      });
+    }
   });
 
   onBus('group:message:new', (data) => {
-    store.dispatch({ type: 'groups/messageReceived', payload: normalizeGroupMessage(data) });
+    const normalized = normalizeGroupMessage(data);
+    store.dispatch({ type: 'groups/messageReceived', payload: normalized });
+    const myId = store.getState()?.auth?.user?._id || store.getState()?.auth?.user?.id;
+    const senderId = typeof normalized.message?.sender === 'object' ? (normalized.message.sender._id || normalized.message.sender.id) : normalized.message?.sender;
+    if (!myId || !senderId || String(senderId) !== String(myId)) {
+      scheduleBackgroundOSNotification({
+        title: normalized.message?.sender?.name || 'Group Message',
+        body: normalized.message?.content || 'New group message',
+        channelId: 'messages',
+        data: { type: 'group_message', groupId: normalized.groupId },
+      });
+    }
   });
 
   // Some backends emit just 'newGroupMessage'
   onBus('newGroupMessage', (data) => {
-    store.dispatch({ type: 'groups/messageReceived', payload: normalizeGroupMessage(data) });
+    const normalized = normalizeGroupMessage(data);
+    store.dispatch({ type: 'groups/messageReceived', payload: normalized });
+    const myId = store.getState()?.auth?.user?._id || store.getState()?.auth?.user?.id;
+    const senderId = typeof normalized.message?.sender === 'object' ? (normalized.message.sender._id || normalized.message.sender.id) : normalized.message?.sender;
+    if (!myId || !senderId || String(senderId) !== String(myId)) {
+      scheduleBackgroundOSNotification({
+        title: normalized.message?.sender?.name || 'Group Message',
+        body: normalized.message?.content || 'New group message',
+        channelId: 'messages',
+        data: { type: 'group_message', groupId: normalized.groupId },
+      });
+    }
   });
 
   onBus('group:message:edited', (data) => {
@@ -463,6 +606,12 @@ export function registerSocketEventBus(store: Store): void {
       });
     }
     store.dispatch({ type: 'groups/callIncoming', payload: data });
+    scheduleBackgroundOSNotification({
+      title: data?.groupName || 'Group Call',
+      body: `${data?.callerName || 'Someone'} started a group call`,
+      channelId: 'calls',
+      data: { type: 'group_call', ...data },
+    });
   });
 
   onBus('group:call:started', (data) => {

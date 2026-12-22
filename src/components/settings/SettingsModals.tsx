@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, FlatList, Image } from 'react-native';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
+import { useRouter } from 'expo-router';
 import { RootState } from '../../store';
+import { logout } from '../../features/auth/authSlice';
 import { useTheme } from '../../hooks/useTheme';
-import { axiosClient } from '../../../src/core/api/axiosClient';
+import { axiosClient, performCoordinatedLogout } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { MaterialIcons } from '@expo/vector-icons';
 import ModalWrapper from '../ui/ModalWrapper';
@@ -371,6 +373,8 @@ export const ChangePasswordModal = ({ visible, onClose }: any) => {
 
 export const DeleteAccountModal = ({ visible, onClose }: any) => {
   const { isDark, colors } = useTheme();
+  const dispatch = useDispatch();
+  const router = useRouter();
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [loading, setLoading] = useState(false);
@@ -385,8 +389,10 @@ export const DeleteAccountModal = ({ visible, onClose }: any) => {
     setMessage('');
     try {
       await axiosClient.delete('/users/account', { data: { password, confirmation } });
-      setMessage('Account deleted successfully.');
-      setTimeout(onClose, 1500);
+      // Clear tokens, socket, and Redux state and route to login
+      await performCoordinatedLogout(() => dispatch(logout()));
+      onClose?.();
+      router.replace('/(auth)/login' as any);
     } catch (error: any) {
       setMessage(error.response?.data?.message || 'Error deleting account.');
     } finally {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons, Feather, MaterialIcons } from '@expo/vector-icons';
 import { useUserProfileNavigation } from '../../hooks/useUserProfileNavigation';
@@ -20,7 +20,10 @@ interface NotificationItemProps {
 }
 
 export default function NotificationItem({ notification, onRead, onDelete, onAction }: NotificationItemProps) {
-  const { _id, type, message, title, read, isRead, createdAt, relatedUser, sender, relatedPost } = notification;
+  const { _id, type, message, title, read, isRead, createdAt, relatedUser, sender, relatedPost, status } = notification;
+  // Track friend request accept/decline status locally and from persisted status
+  const [localStatus, setLocalStatus] = useState<'accepted' | 'declined' | null>(null);
+  const effectiveStatus = localStatus || (status === 'accepted' || status === 'declined' ? status : null);
   const isUnread = isRead !== undefined ? !isRead : !read;
   const userObj = relatedUser || sender;
   const hasActor = Boolean(userObj && (userObj.handle || userObj._id || userObj.id || userObj.userId));
@@ -114,29 +117,44 @@ export default function NotificationItem({ notification, onRead, onDelete, onAct
           <Text style={styles.time}>{getTime(createdAt)}</Text>
         </TouchableOpacity>
 
+        {/* Replace Accept/Decline buttons with status text once accepted or declined */}
         {(type === 'friend_request' || type === 'friend') && (
-          <View style={styles.actionsRow}>
-            <TouchableOpacity
-              style={styles.actionBtnPrimary}
-              activeOpacity={0.7}
-              onPress={() => onAction && onAction('accept', _id, userObj?.handle)}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Accept friend request"
-            >
-              <Text style={styles.actionBtnPrimaryText}>Accept</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.actionBtnSecondary}
-              activeOpacity={0.7}
-              onPress={() => onAction && onAction('decline', _id, userObj?.handle)}
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="Decline friend request"
-            >
-              <Text style={styles.actionBtnSecondaryText}>Decline</Text>
-            </TouchableOpacity>
-          </View>
+          effectiveStatus === 'accepted' ? (
+            <Text style={styles.statusTextAccepted}>
+              You accepted {userObj?.name || (userObj?.handle ? `@${userObj.handle}` : 'this')}&#39;s friend request
+            </Text>
+          ) : effectiveStatus === 'declined' ? (
+            <Text style={styles.statusTextDeclined}>Declined</Text>
+          ) : (
+            <View style={styles.actionsRow}>
+              <TouchableOpacity
+                style={styles.actionBtnPrimary}
+                activeOpacity={0.7}
+                onPress={() => {
+                  setLocalStatus('accepted');
+                  onAction && onAction('accept', _id, userObj?.handle);
+                }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Accept friend request"
+              >
+                <Text style={styles.actionBtnPrimaryText}>Accept</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.actionBtnSecondary}
+                activeOpacity={0.7}
+                onPress={() => {
+                  setLocalStatus('declined');
+                  onAction && onAction('decline', _id, userObj?.handle);
+                }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Decline friend request"
+              >
+                <Text style={styles.actionBtnSecondaryText}>Decline</Text>
+              </TouchableOpacity>
+            </View>
+          )
         )}
       </View>
 
@@ -242,5 +260,17 @@ const styles = StyleSheet.create({
     color: '#cbd5e1',
     fontWeight: 'bold',
     fontSize: 13,
+  },
+  statusTextAccepted: {
+    color: '#10b981',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  statusTextDeclined: {
+    color: '#94a3b8',
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 8,
   }
 });

@@ -216,10 +216,22 @@ const savedOriginalLoad = originalLoad;
     };
   }
   if (request.endsWith('/auth/sessionLifecycle') && parent?.filename?.includes('axiosClient')) {
-    return originalLoad.call(this, request, parent, isMain);
+    if (request === 'expo-notifications') {
+    return {
+      scheduleNotificationAsync: async () => 'notif-id',
+      AndroidNotificationPriority: { MAX: 'max', HIGH: 'high' },
+    };
+  }
+  return originalLoad.call(this, request, parent, isMain);
   }
   if (request === '../../store' || request.endsWith('/store')) {
     return { store: mockStore };
+  }
+  if (request === 'expo-notifications') {
+    return {
+      scheduleNotificationAsync: async () => 'notif-id',
+      AndroidNotificationPriority: { MAX: 'max', HIGH: 'high' },
+    };
   }
   return originalLoad.call(this, request, parent, isMain);
 };
@@ -442,7 +454,13 @@ async function runTests() {
         const mod = originalLoad.call(this, request, parent, isMain);
         return { ...mod, getApiBaseUrl: () => 'https://test123.ngrok-free.app/api' };
       }
-      return originalLoad.call(this, request, parent, isMain);
+      if (request === 'expo-notifications') {
+    return {
+      scheduleNotificationAsync: async () => 'notif-id',
+      AndroidNotificationPriority: { MAX: 'max', HIGH: 'high' },
+    };
+  }
+  return originalLoad.call(this, request, parent, isMain);
     };
     
     // Clear require cache so modules pick up mocked getApiBaseUrl
@@ -480,7 +498,13 @@ async function runTests() {
         const mod = originalLoad.call(this, request, parent, isMain);
         return { ...mod, getApiBaseUrl: () => 'https://websocket-chat-app-docker.onrender.com/api' };
       }
-      return originalLoad.call(this, request, parent, isMain);
+      if (request === 'expo-notifications') {
+    return {
+      scheduleNotificationAsync: async () => 'notif-id',
+      AndroidNotificationPriority: { MAX: 'max', HIGH: 'high' },
+    };
+  }
+  return originalLoad.call(this, request, parent, isMain);
     };
     
     Object.keys(require.cache).forEach(key => {

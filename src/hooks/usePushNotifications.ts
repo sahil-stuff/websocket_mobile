@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Platform, PermissionsAndroid } from 'react-native';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { axiosClient } from '../core/api/axiosClient';
 import { ENDPOINTS } from '../core/api/endpoints';
 
@@ -24,7 +25,8 @@ export function usePushNotifications() {
     try {
       registerForPushNotificationsAsync().then((token) => {
         if (token) {
-          axiosClient.post(ENDPOINTS.USERS.PUSH_TOKEN, { token })
+          // Send pushToken field to backend
+          axiosClient.post(ENDPOINTS.USERS.PUSH_TOKEN, { pushToken: token })
             .catch((error) => console.error('Failed to register push token:', error));
         }
       }).catch((err) => console.log('Push notification error:', err));
@@ -36,34 +38,87 @@ export function usePushNotifications() {
 
 export default usePushNotifications;
 
-async function registerForPushNotificationsAsync() {
-  let token;
+// Configure Android notification channels, Android 13+ permissions, and EAS projectId
+async function configureAndroidNotificationChannels() {
+  if (Platform.OS !== 'android') return;
 
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'default',
+  await Promise.all([
+    Notifications.setNotificationChannelAsync('calls', {
+      name: 'Incoming Calls',
       importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 500, 250, 500],
+      lightColor: '#10b981',
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      sound: 'default',
+    }),
+    Notifications.setNotificationChannelAsync('messages', {
+      name: 'Messages',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#3b82f6',
+      sound: 'default',
+    }),
+    Notifications.setNotificationChannelAsync('social', {
+      name: 'Social & Friend Requests',
+      importance: Notifications.AndroidImportance.DEFAULT,
+      vibrationPattern: [0, 200],
+      lightColor: '#8b5cf6',
+    }),
+    Notifications.setNotificationChannelAsync('reminders', {
+      name: 'Reminders & Alerts',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#f59e0b',
+      sound: 'default',
+    }),
+    Notifications.setNotificationChannelAsync('default', {
+      name: 'General',
+      importance: Notifications.AndroidImportance.DEFAULT,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#FF231F7C',
-    });
+    }),
+  ]);
+}
+
+async function requestNotificationPermissionCleanly(): Promise<boolean> {
+  if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+    try {
+      const granted = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
+      );
+      if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+        return false;
+      }
+    } catch (err) {
+      console.warn('[usePushNotifications] Android 13+ POST_NOTIFICATIONS request error:', err);
+    }
+  }
+
+  const { status: existingStatus } = await Notifications.getPermissionsAsync();
+  let finalStatus = existingStatus;
+  if (existingStatus !== 'granted') {
+    const { status } = await Notifications.requestPermissionsAsync();
+    finalStatus = status;
+  }
+  return finalStatus === 'granted';
+}
+
+async function registerForPushNotificationsAsync() {
+  let token: string | null = null;
+
+  await configureAndroidNotificationChannels();
+
+  const permissionGranted = await requestNotificationPermissionCleanly();
+  if (!permissionGranted) {
+    console.log('Failed to get push token for push notification!');
+    return null;
   }
 
   if (Device.isDevice) {
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-    if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
-    }
-    if (finalStatus !== 'granted') {
-      console.log('Failed to get push token for push notification!');
-      return null;
-    }
-    
-    // Learn more about projectId:
-    // https://docs.expo.dev/push-notifications/push-notifications-setup/#configure-projectid
+    const projectId =
+      Constants.expoConfig?.extra?.eas?.projectId || 'cf8f4065-35c0-409e-b2c1-4f4afb54c5cb';
     try {
-      token = (await Notifications.getExpoPushTokenAsync()).data;
+      token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
       console.log('Expo Push Token:', token);
     } catch (e: any) {
       console.warn('[usePushNotifications] Push token unavailable on emulator/dev build:', e?.message || e);

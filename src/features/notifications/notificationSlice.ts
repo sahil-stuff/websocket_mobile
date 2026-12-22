@@ -83,13 +83,49 @@ const notificationSlice = createSlice({
       state.items.unshift(action.payload);
       state.unreadCount += 1;
     },
-    markRead: (state, action: PayloadAction<{ id: string }>) => {
-      const item = state.items.find(n => n._id === action.payload.id || n.id === action.payload.id);
+    // Support id || notificationId and handle notification:updated in place
+    markRead: (state, action: PayloadAction<{ id?: string; notificationId?: string } | string>) => {
+      const targetId = typeof action.payload === 'string'
+        ? action.payload
+        : (action.payload?.id || action.payload?.notificationId);
+      if (!targetId) return;
+      const item = state.items.find(n => n._id === targetId || n.id === targetId);
       if (item && !(item.isRead || item.read)) {
         item.isRead = true;
         item.read = true;
         state.unreadCount = Math.max(0, state.unreadCount - 1);
       }
+    },
+    updated: (state, action: PayloadAction<any>) => {
+      const payload = action.payload || {};
+      const targetId = payload.id || payload.notificationId || payload._id;
+      if (!targetId) return;
+      const item = state.items.find(n => n._id === targetId || n.id === targetId);
+      if (item) {
+        if (payload.message !== undefined) item.message = payload.message;
+        if (payload.text !== undefined) item.text = payload.text;
+        if (payload.status !== undefined) item.status = payload.status;
+        if (payload.isRead !== undefined || payload.read !== undefined) {
+          const wasRead = Boolean(item.isRead || item.read);
+          const nowRead = Boolean(payload.isRead ?? payload.read);
+          item.isRead = nowRead;
+          item.read = nowRead;
+          if (!wasRead && nowRead) {
+            state.unreadCount = Math.max(0, state.unreadCount - 1);
+          }
+        }
+      }
+    },
+    deleted: (state, action: PayloadAction<{ id?: string; notificationId?: string } | string>) => {
+      const targetId = typeof action.payload === 'string'
+        ? action.payload
+        : (action.payload?.id || action.payload?.notificationId);
+      if (!targetId) return;
+      const removed = state.items.find(n => n._id === targetId || n.id === targetId);
+      if (removed && !(removed.isRead || removed.read)) {
+        state.unreadCount = Math.max(0, state.unreadCount - 1);
+      }
+      state.items = state.items.filter(n => n._id !== targetId && n.id !== targetId);
     },
     setUnreadCount: (state, action: PayloadAction<{ count: number }>) => {
       state.unreadCount = action.payload.count ?? 0;
@@ -135,5 +171,5 @@ const notificationSlice = createSlice({
   },
 });
 
-export const { push, markRead, setUnreadCount } = notificationSlice.actions;
+export const { push, markRead, updated, deleted, setUnreadCount } = notificationSlice.actions;
 export default notificationSlice.reducer;
