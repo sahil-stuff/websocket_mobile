@@ -80,7 +80,9 @@ const dispatch = useDispatch<any>();
    };
 
   const handleCreateRoom = async () => {
-    if (!createForm.name.trim()) { showError('Room name is required'); return; }
+    const trimmed = createForm.name.trim();
+    if (!trimmed) { showError('Room name is required'); return; }
+    if (trimmed.length < 3) { showError('Room name must be at least 3 characters'); return; }
     setCreating(true);
     try {
       const res = await axiosClient.post(ENDPOINTS.VOICE.CREATE, {
@@ -99,7 +101,7 @@ const dispatch = useDispatch<any>();
         router.push(`/voice-room/${newRoom._id}?roomName=${encodeURIComponent(newRoom.name)}` as any);
       }
     } catch (err: any) {
-      showError(err.response?.data?.message || 'Could not create room');
+      showError(err.response?.data?.error?.message || err.response?.data?.message || 'Could not create room');
     } finally {
       setCreating(false);
     }

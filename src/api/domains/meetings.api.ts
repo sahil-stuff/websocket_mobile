@@ -23,17 +23,17 @@ export interface JoinBreakoutRoomDto {
 
 export const meetingsApi = {
   createBreakoutRoom: (data: CreateBreakoutRoomDto) => 
-    axiosClient.post<BreakoutRoom>(`/meetings/${data.meetingId}/breakout`, data).then(r => r.data),
+    axiosClient.post<BreakoutRoom>(`/meetings/${data.meetingId}/breakout-rooms`, data).then(r => r.data),
   
   joinBreakoutRoom: (data: JoinBreakoutRoomDto) => 
-    axiosClient.post(`/breakout/${data.breakoutRoomId}/join`, { userId: data.userId }).then(r => r.data),
+    axiosClient.post(`/meetings/${data.meetingId}/breakout-rooms/${data.breakoutRoomId}/join`, { userId: data.userId }).then(r => r.data),
   
-  leaveBreakoutRoom: (data: { breakoutRoomId: string; userId?: string }) => 
-    axiosClient.post(`/breakout/${data.breakoutRoomId}/leave`, { userId: data.userId }).then(r => r.data),
+  leaveBreakoutRoom: (data: { meetingId?: string; breakoutRoomId: string; userId?: string }) => 
+    axiosClient.post(`/meetings/${data.meetingId || 'current'}/breakout-rooms/${data.breakoutRoomId}/leave`, { userId: data.userId }).then(r => r.data),
   
   fetchBreakoutRooms: (meetingId: string) => 
-    axiosClient.get<BreakoutRoom[]>(`/meetings/${meetingId}/breakout`).then(r => r.data || []),
+    axiosClient.get<BreakoutRoom[]>(`/meetings/${meetingId}/breakout-rooms`).then(r => r.data || []),
   
   endBreakoutRoom: (meetingId: string, breakoutRoomId: string) => 
-    axiosClient.delete(`/meetings/${meetingId}/breakout/${breakoutRoomId}`).then(r => r.data)
+    axiosClient.delete(`/meetings/${meetingId}/breakout-rooms/${breakoutRoomId}`).then(r => r.data)
 };

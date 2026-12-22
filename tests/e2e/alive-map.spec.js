@@ -12,8 +12,8 @@
 const { test, expect } = require('@playwright/test');
 const { io } = require('socket.io-client');
 
-const API_BASE = 'http://localhost:4000/api';
-const SOCKET_URL = 'http://localhost:4000';
+const API_BASE = process.env.E2E_API_BASE || process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:4000/api';
+const SOCKET_URL = process.env.E2E_SOCKET_URL || process.env.EXPO_PUBLIC_SOCKET_SERVER_URL || 'http://localhost:4000';
 
 test.describe('ASTRA P5 Alive Map Live E2E Suite', () => {
   test('1. unauthenticated /location redirects to Login (P0-SEC)', async ({ page }) => {
@@ -56,12 +56,12 @@ test.describe('ASTRA P5 Alive Map Live E2E Suite', () => {
     await page.getByPlaceholder('name@domain.com').fill(email);
     await page.getByPlaceholder('••••••••').fill(password);
     await page.getByText('Log In', { exact: true }).click();
+    await expect(page).not.toHaveURL(/\/login/, { timeout: 15000 });
 
-    // Navigate to /location and verify Search map input + layer filter tabs render
-    await page.waitForTimeout(2000);
+    // Navigate to /location and verify Search map input + layer filter chips render
     await page.goto('/location');
-    await expect(page.getByLabel('Search map')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('tab', { name: /All map filter/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByLabel('Search map places')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Hotspots filter/i })).toBeVisible({ timeout: 10000 });
   });
 
   test('3. live Socket.IO JWT auth, unauthorized cancellation rejection, and reconnect', async ({ request }) => {

@@ -133,7 +133,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     error: null,
     duration: 0,
     isMuted: false,
-    isVideoOff: false,
+    isVideoOff: (callType || 'video') !== 'video',
     isSpeakerOn: false,
     role: initialRole,
     localPosition: { x: 0, y: 0 },
@@ -431,11 +431,23 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       setCallState(prev => ({ ...prev, status: 'ended', error: data?.message || 'Call cancelled' }));
     };
 
-    const handleCallInitiated = (data: { callId?: string; status?: string }) => {
+    const handleCallInitiated = (data: { callId?: string; status?: string; message?: string }) => {
+      if (data?.status === 'busy' || data?.status === 'offline') {
+        setCallState(prev => ({
+          ...prev,
+          status: 'failed',
+          error: data.message || (data.status === 'offline' ? 'User is offline' : 'User is busy'),
+        }));
+        return;
+      }
       if (!data?.callId) return;
       if (callIdRef.current && callIdRef.current !== data.callId) return;
       callIdRef.current = data.callId;
-      setCallState(prev => ({ ...prev, callId: data.callId! }));
+      setCallState(prev => ({
+        ...prev,
+        callId: data.callId!,
+        status: data.status === 'ringing' ? 'ringing' : prev.status,
+      }));
     };
 
     const handleJoined = (data: any) => {
@@ -924,7 +936,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       if (!newCallId) throw new Error('No call ID returned');
 
       callIdRef.current = newCallId;
-      setCallState(prev => ({ ...prev, callId: newCallId, status: 'ringing' }));
+      setCallState(prev => ({ ...prev, callId: newCallId, status: 'connecting' }));
       const currentSocket = socketClient.getSocket();
       if (currentSocket) {
         currentSocket.emit('call:initiate', { recipientId, callType: type, chatId, callId: newCallId });
@@ -986,6 +998,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         if (isVoiceChannel) {
           currentSocket.emit('voice:leave', { roomId: currentCallId, channelId: currentCallId });
           currentSocket.emit('voice-channel:leave-room', currentCallId);
+          axiosClient.post(ENDPOINTS.VOICE.LEAVE(currentCallId)).catch(() => {});
         } else {
           currentSocket.emit('call:leave', { callId: currentCallId });
         }
@@ -1015,15 +1028,46 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     } catch {}
   }, [callState.localStream, callState.callId, isVoiceChannel]);
 
-  const toggleVideo = useCallback(() => {
+  const toggleVideo = useCallback(async () => {
     const { localStream, callId: currentCallId } = callState;
     if (!localStream) return;
     try {
-      const track = localStream.getVideoTracks()[0];
-      if (track) {
+      let track = typeof localStream.getVideoTracks === 'function' ? localStream.getVideoTracks()[0] : null;
+      let addedNewTrack = false;
+      if (!track) {
+        // Voice call upgrading camera ON: acquire video track, attach to stream & renegotiate peer connections
+        const videoStream = await getUserMedia('video');
+        videoStream?.getAudioTracks?.().forEach((t: any) => t.stop?.());
+        const newTrack = videoStream?.getVideoTracks?.()[0];
+        if (newTrack) {
+          newTrack.enabled = true;
+          localStream.addTrack?.(newTrack);
+          addedNewTrack = true;
+          track = newTrack;
+          const currentSocket = socketClient.getSocket();
+          for (const [participantId, pc] of peerConnections.current.entries()) {
+            try {
+              pc.addTrack?.(newTrack, localStream);
+              if (currentSocket && currentCallId) {
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                if (isVoiceChannel) {
+                  currentSocket.emit('voice:offer', { channelId: currentCallId, offer, targetUserId: participantId });
+                } else {
+                  currentSocket.emit('call:offer', { callId: currentCallId, offer, to: participantId });
+                }
+              }
+            } catch (err) {
+              console.warn('[CallManager] Video upgrade renegotiation error:', err);
+            }
+          }
+        }
+      } else {
         track.enabled = !track.enabled;
-        const videoOff = !track.enabled;
-        setCallState(prev => ({ ...prev, isVideoOff: videoOff }));
+      }
+      if (track) {
+        const videoOff = addedNewTrack ? false : !track.enabled;
+        setCallState(prev => ({ ...prev, isVideoOff: videoOff, localStream }));
         const currentSocket = socketClient.getSocket();
         if (currentSocket) {
           if (isVoiceChannel) {
@@ -1034,7 +1078,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
         }
       }
     } catch {}
-  }, [callState.localStream, callState.callId, isVoiceChannel]);
+  }, [callState.localStream, callState.callId, isVoiceChannel, getUserMedia]);
 
   const toggleSpeaker = useCallback(() => {
     setCallState(prev => {

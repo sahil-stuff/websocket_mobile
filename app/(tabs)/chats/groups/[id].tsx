@@ -27,6 +27,7 @@ import { retrySendMessage } from '../../../../src/features/chat/chatSlice';
 import { axiosClient } from '../../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../../src/core/api/endpoints';
 import MessageActionMenu from '../../../../src/components/chat/MessageActionMenu';
+import GIFPickerModal from '../../../../src/components/stories/GIFPickerModal';
 import { useToast } from '../../../../src/context/ToastContext';
 import { useAlert } from '../../../../src/context/AlertContext';
 import { useUserProfileNavigation } from '../../../../src/hooks/useUserProfileNavigation';
@@ -91,13 +92,11 @@ export default function GroupChatScreen() {
   }, []);
 
   const handleRetryMessage = useCallback((item: any) => {
-    const msgId = item.clientMessageId || item._id || item.id;
-    if (msgId) {
-      item.createdAt = new Date().toISOString();
-      dispatch(retrySendMessage(msgId));
-      showInfo('Retrying message delivery...');
+    if (item?.content) {
+      dispatch(sendGroupMessage({ groupId: id, content: item.content }));
+      showInfo('Retrying group message...');
     }
-  }, [dispatch, showInfo]);
+  }, [dispatch, id, showInfo]);
 
   const currentUser = useSelector((s: RootState) => s.auth.user);
   const group = useSelector((s: RootState) => s.groups.currentGroup);
@@ -111,6 +110,7 @@ export default function GroupChatScreen() {
   const [replyingTo, setReplyingTo] = useState<any>(null);
   const [selectedMessage, setSelectedMessage] = useState<any>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showGifPicker, setShowGifPicker] = useState(false);
 
   // Reverse messages for inverted FlatList
   const reversedMessages = [...messages].reverse();
@@ -279,21 +279,8 @@ export default function GroupChatScreen() {
     }
 
     if (action === 'clear_chat') {
-      showConfirm({
-        title: 'Clear Chat',
-        message: 'This will clear the chat for you only.',
-        confirmText: 'Clear',
-        isDestructive: true,
-        onConfirm: async () => {
-          try {
-            await axiosClient.delete(`/groups/${id}/messages/clear`);
-            dispatch(fetchGroupMessages(id));
-            showSuccess('Chat cleared successfully.');
-          } catch {
-            showError('Failed to clear chat');
-          }
-        },
-      });
+      showInfo('Group chat history cannot be cleared in this version');
+      return;
     }
   };
 
@@ -532,6 +519,9 @@ export default function GroupChatScreen() {
 
         {/* ── Input row ── */}
         <View style={s.inputRow}>
+          <TouchableOpacity onPress={() => setShowGifPicker(true)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} style={{ marginRight: 6 }}>
+            <Text style={{ color: '#60a5fa', fontWeight: '800', fontSize: 12 }}>GIF</Text>
+          </TouchableOpacity>
           <TouchableOpacity onPress={() => setShowEmojiPicker(v => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={{ fontSize: 20 }}>😊</Text>
           </TouchableOpacity>
@@ -569,6 +559,15 @@ export default function GroupChatScreen() {
           (selectedMessage?.sender?._id ?? selectedMessage?.senderId) === currentUser?._id
         }
         onAction={handleMessageAction}
+      />
+
+      <GIFPickerModal
+        visible={showGifPicker}
+        onClose={() => setShowGifPicker(false)}
+        onSelect={(gifUrl) => {
+          setShowGifPicker(false);
+          dispatch(sendGroupMessage({ groupId: id, content: 'Sent a GIF', fileUrl: gifUrl, type: 'image' }));
+        }}
       />
     </SafeAreaView>
   );

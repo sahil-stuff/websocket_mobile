@@ -117,10 +117,12 @@ const PostCard = React.memo(function PostCard({
 
   // Memoize like/comment state
   const liked = useMemo(() => {
-    return post?.isLiked || (Array.isArray(post?.likes) && authUser?._id 
-      ? post.likes.some((id: any) => id === authUser._id || id?._id === authUser._id || String(id) === String(authUser._id)) 
-      : false);
-  }, [post.isLiked, post.likes, authUser?._id]);
+    if (typeof post?.isLiked === 'boolean') return post.isLiked;
+    if (typeof post?.liked === 'boolean') return post.liked;
+    return Array.isArray(post?.likes) && authUser?._id
+      ? post.likes.some((id: any) => id === authUser._id || id?._id === authUser._id || String(id) === String(authUser._id))
+      : false;
+  }, [post.isLiked, post.liked, post.likes, authUser?._id]);
 
   const likeCount = useMemo(() => {
     if (typeof post?.likesCount === 'number') return post.likesCount;

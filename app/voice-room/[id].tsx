@@ -802,9 +802,7 @@ export default function VoiceRoomScreen() {
                   const targetId = selectedUserForRbac.userId;
                   const nextRole = selectedUserForRbac.role === 'speaker' ? 'listener' : 'speaker';
                   updateParticipantRole(targetId, nextRole);
-                  socket?.emit('voice-room:approve-speak', { roomId: id, targetUserId: targetId });
-                  socket?.emit('voice:approve-access', { channelId: id, targetUserId: targetId, approvedRole: nextRole });
-                  socket?.emit('voice:role-updated', { channelId: id, userId: targetId, newRole: nextRole });
+                  socket?.emit('voice:update-role', { channelId: id, targetUserId: targetId, newRole: nextRole });
                   setSelectedUserForRbac(null);
                 }}
               >
@@ -866,9 +864,14 @@ export default function VoiceRoomScreen() {
         }}
         onChangeRole={(userId, newRole) => {
           updateParticipantRole(userId, newRole as any);
-          socket?.emit('voice-room:approve-speak', { roomId: id, targetUserId: userId });
-          socket?.emit('voice:approve-access', { channelId: id, targetUserId: userId, approvedRole: newRole });
-          socket?.emit('voice:role-updated', { channelId: id, userId, newRole });
+          socket?.emit('voice:update-role', { channelId: id, targetUserId: userId, newRole });
+        }}
+        onBanUser={async (userId) => {
+          kickParticipant(userId);
+          socket?.emit('voice-room:kick-user', { roomId: id, targetUserId: userId });
+          try {
+            await axiosClient.post(`/voice-channels/${id}/moderate`, { action: 'ban', targetUserId: userId });
+          } catch {}
         }}
       />
     </SafeAreaView>

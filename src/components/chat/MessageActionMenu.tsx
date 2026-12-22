@@ -7,9 +7,10 @@ interface MessageActionMenuProps {
   onClose: () => void;
   onAction: (action: string) => void;
   isMyMessage: boolean;
+  isStarred?: boolean;
 }
 
-export default function MessageActionMenu({ visible, onClose, onAction, isMyMessage }: MessageActionMenuProps) {
+export default function MessageActionMenu({ visible, onClose, onAction, isMyMessage, isStarred = false }: MessageActionMenuProps) {
   const reactions = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 
   return (
@@ -48,8 +49,8 @@ export default function MessageActionMenu({ visible, onClose, onAction, isMyMess
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.menuItem} onPress={() => onAction('star')}>
-                  <MaterialIcons name="star-outline" size={20} color="#eab308" style={styles.menuIconScale} />
-                  <Text style={styles.menuText}>Star Message</Text>
+                  <MaterialIcons name={isStarred ? 'star' : 'star-outline'} size={20} color="#eab308" style={styles.menuIconScale} />
+                  <Text style={styles.menuText}>{isStarred ? 'Unstar Message' : 'Star Message'}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.menuItem} onPress={() => onAction('delete_me')}>

@@ -45,7 +45,8 @@ export const createPost = createAsyncThunk(
 
 export const toggleLike = createAsyncThunk(
   'post/toggleLike',
-  async (postId: string, { rejectWithValue }) => {
+  async (arg: string | { postId: string; userId?: string }, { rejectWithValue }) => {
+    const postId = typeof arg === 'string' ? arg : arg.postId;
     try {
       const response = await axiosClient.post(ENDPOINTS.POSTS.LIKE(postId));
       // Return both the postId and updated post so the reducer can patch in-place
@@ -95,6 +96,20 @@ export const postSlice = createSlice({
       const postId = action.payload;
       state.feed = state.feed.filter((p: any) => (p._id || p.id) !== postId);
     },
+    commentAdded: (state, action: PayloadAction<string>) => {
+      const postId = action.payload;
+      const post = state.feed.find((p: any) => (p._id || p.id) === postId);
+      if (post) {
+        const currentCount = typeof post.commentsCount === 'number'
+          ? post.commentsCount
+          : (typeof post.commentCount === 'number'
+            ? post.commentCount
+            : (Array.isArray(post.comments) ? post.comments.length : 0));
+        const nextCount = currentCount + 1;
+        post.commentsCount = nextCount;
+        post.commentCount = nextCount;
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -118,10 +133,23 @@ export const postSlice = createSlice({
       })
       // Optimistic in-place update when user taps like/dislike
       .addCase(toggleLike.pending, (state, action) => {
-        const postId = action.meta.arg;
+        const arg = action.meta.arg;
+        const postId = typeof arg === 'string' ? arg : arg.postId;
+        const userId = typeof arg === 'string' ? undefined : arg.userId;
         const post = state.feed.find((p: any) => (p._id || p.id) === postId);
         if (post) {
-          const currentlyLiked = Boolean(post.isLiked || post.liked);
+          const hasExplicitLikeFlag = typeof post.isLiked === 'boolean' || typeof post.liked === 'boolean';
+          const likedByArray = Boolean(
+            userId &&
+            Array.isArray(post.likes) &&
+            post.likes.some((l: any) => {
+              const id = typeof l === 'string' ? l : (l?._id || l?.id || l?.userId);
+              return id === userId;
+            })
+          );
+          const currentlyLiked = hasExplicitLikeFlag
+            ? Boolean(post.isLiked || post.liked)
+            : likedByArray;
           const nextLiked = !currentlyLiked;
           post.isLiked = nextLiked;
           post.liked = nextLiked;
@@ -158,7 +186,8 @@ export const postSlice = createSlice({
         }
       })
       .addCase(toggleLike.rejected, (state, action) => {
-        const postId = action.meta.arg;
+        const arg = action.meta.arg;
+        const postId = typeof arg === 'string' ? arg : arg.postId;
         const post = state.feed.find((p: any) => (p._id || p.id) === postId);
         if (post) {
           // Revert optimistic update on failure
@@ -175,6 +204,6 @@ export const postSlice = createSlice({
   },
 });
 
-export const { postLiked, postRemoved } = postSlice.actions;
+export const { postLiked, postRemoved, commentAdded } = postSlice.actions;
 
 export default postSlice.reducer;

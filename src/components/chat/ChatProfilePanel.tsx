@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Image, TouchableWithoutFeedback, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, Image, TouchableWithoutFeedback, Dimensions, ScrollView, Linking } from 'react-native';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSelector } from 'react-redux';
-import { SOCKET_SERVER_URL } from '../../core/api/endpoints';
+import { ENDPOINTS, SOCKET_SERVER_URL } from '../../core/api/endpoints';
+import { axiosClient } from '../../core/api/axiosClient';
 import { getMediaUrl } from '../../utils/mediaUtils';
 import { RootState } from '../../store';
 import { useUserProfileNavigation } from '../../hooks/useUserProfileNavigation';
+import { useToast } from '../../context/ToastContext';
+import { MediaLightboxModal, LightboxMediaItem } from '../ui/MediaLightboxModal';
 
 interface ChatProfilePanelProps {
   visible: boolean;
@@ -22,7 +25,12 @@ const EMPTY_ARRAY: any[] = [];
 export default function ChatProfilePanel({ visible, onClose, user, chatId }: ChatProfilePanelProps) {
   const router = useRouter();
   const { navigateToProfile } = useUserProfileNavigation();
+  const { showSuccess, showError } = useToast();
   const [activeTab, setActiveTab] = useState('Media');
+  const [isMuted, setIsMuted] = useState(false);
+  const [showStarredModal, setShowStarredModal] = useState(false);
+  const [starredList, setStarredList] = useState<any[]>([]);
+  const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
   
   const messages = useSelector((state: RootState) => (state.chat as any).messagesByChat?.[chatId] || EMPTY_ARRAY);
   const mediaMessages = messages.filter((m: any) => {
@@ -33,6 +41,42 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
       Boolean(m.fileUrl || m.mediaUrl || m.local_media_uri || m.attachments?.[0]?.url)
     );
   });
+  const docMessages = messages.filter((m: any) => m && (m.type === 'file' || m.type === 'document' || m.type === 'audio' || m.type === 'video'));
+  const linkItems = messages.flatMap((m: any) => {
+    const content = typeof m?.content === 'string' ? m.content : '';
+    const matches = content.match(/https?:\/\/[^\s]+/gi) || [];
+    return matches.map((url: string, idx: number) => ({ id: `${m._id || m.id || idx}-${idx}`, url, createdAt: m.createdAt }));
+  });
+
+  const handleToggleMute = async () => {
+    try {
+      if (isMuted) {
+        await axiosClient.delete(`/chats/${chatId}/mute`);
+        setIsMuted(false);
+        showSuccess('Notifications unmuted');
+      } else {
+        await axiosClient.post(`/chats/${chatId}/mute`);
+        setIsMuted(true);
+        showSuccess('Notifications muted');
+      }
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Failed to update mute setting');
+    }
+  };
+
+  const handleOpenStarred = async () => {
+    try {
+      const res = await axiosClient.get('/messages/starred');
+      const allStarred = res.data?.data?.messages || res.data?.messages || res.data?.data || [];
+      const filtered = Array.isArray(allStarred)
+        ? allStarred.filter((m: any) => !chatId || String(m.chat?._id || m.chat) === String(chatId))
+        : [];
+      setStarredList(filtered.length > 0 ? filtered : messages.filter((m: any) => m?.isStarred));
+    } catch {
+      setStarredList(messages.filter((m: any) => m?.isStarred));
+    }
+    setShowStarredModal(true);
+  };
 
   if (!user) return null;
 
@@ -112,7 +156,12 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
                     const rawUrl = msg.fileUrl || msg.mediaUrl || msg.local_media_uri || msg.attachments?.[0]?.url || (typeof msg.content === 'string' && msg.content.startsWith('http') ? msg.content : '');
                     const resolvedUri = getMediaUrl(rawUrl);
                     return (
-                      <Image key={idx} source={{ uri: resolvedUri }} style={styles.mediaItem} resizeMode="cover" />
+                      <TouchableOpacity
+                        key={idx}
+                        onPress={() => setLightboxMedia({ url: resolvedUri, type: msg.type === 'video' ? 'video' : 'image', authorName: user.name })}
+                      >
+                        <Image source={{ uri: resolvedUri }} style={styles.mediaItem} resizeMode="cover" />
+                      </TouchableOpacity>
                     );
                   })
                 ) : (
@@ -120,20 +169,90 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
                 )}
               </View>
             )}
+            {activeTab === 'Links' && (
+              <ScrollView style={{ maxHeight: 160 }}>
+                {linkItems.length > 0 ? (
+                  linkItems.map((item: any) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      onPress={() => Linking.openURL(item.url).catch(() => {})}
+                      style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)' }}
+                    >
+                      <Text style={{ color: '#38bdf8', fontSize: 13 }} numberOfLines={1}>{item.url}</Text>
+                    </TouchableOpacity>
+                  ))
+                ) : (
+                  <Text style={{ color: '#64748b', fontStyle: 'italic', padding: 20 }}>No links shared yet.</Text>
+                )}
+              </ScrollView>
+            )}
+            {activeTab === 'Docs' && (
+              <ScrollView style={{ maxHeight: 160 }}>
+                {docMessages.length > 0 ? (
+                  docMessages.map((msg: any, idx: number) => {
+                    const rawUrl = msg.fileUrl || msg.mediaUrl || msg.attachments?.[0]?.url || '';
+                    return (
+                      <TouchableOpacity
+                        key={msg._id || idx}
+                        onPress={() => setLightboxMedia({ url: getMediaUrl(rawUrl), type: msg.type === 'video' ? 'video' : 'image', authorName: user.name })}
+                        style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)' }}
+                      >
+                        <Text style={{ color: '#e2e8f0', fontSize: 13 }} numberOfLines={1}>{msg.content || rawUrl || 'Attachment'}</Text>
+                      </TouchableOpacity>
+                    );
+                  })
+                ) : (
+                  <Text style={{ color: '#64748b', fontStyle: 'italic', padding: 20 }}>No documents shared yet.</Text>
+                )}
+              </ScrollView>
+            )}
           </View>
 
           <View style={styles.settingsList}>
-            <TouchableOpacity style={styles.settingItem}>
-              <Feather name="bell-off" size={20} color="#cbd5e1" />
-              <Text style={styles.settingText}>Mute notifications</Text>
+            <TouchableOpacity style={styles.settingItem} onPress={handleToggleMute}>
+              <Feather name={isMuted ? 'bell' : 'bell-off'} size={20} color={isMuted ? '#38bdf8' : '#cbd5e1'} />
+              <Text style={styles.settingText}>{isMuted ? 'Unmute notifications' : 'Mute notifications'}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.settingItem}>
-              <Feather name="star" size={20} color="#cbd5e1" />
+            <TouchableOpacity style={styles.settingItem} onPress={handleOpenStarred}>
+              <Feather name="star" size={20} color="#eab308" />
               <Text style={styles.settingText}>Starred messages</Text>
             </TouchableOpacity>
           </View>
         </View>
       </View>
+
+      <MediaLightboxModal
+        visible={!!lightboxMedia}
+        media={lightboxMedia}
+        onClose={() => setLightboxMedia(null)}
+      />
+
+      <Modal visible={showStarredModal} transparent animationType="slide" onRequestClose={() => setShowStarredModal(false)}>
+        <View style={[styles.overlay, { justifyContent: 'center', padding: 20 }]}>
+          <View style={[styles.modalContent, { borderRadius: 20, maxHeight: '70%' }]}>
+            <View style={styles.header}>
+              <Text style={styles.title}>Starred Messages</Text>
+              <TouchableOpacity onPress={() => setShowStarredModal(false)} style={styles.closeBtn}>
+                <Feather name="x" size={22} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ marginTop: 12 }}>
+              {starredList.length === 0 ? (
+                <Text style={{ color: '#64748b', textAlign: 'center', paddingVertical: 24 }}>No starred messages in this chat.</Text>
+              ) : (
+                starredList.map((m: any, idx: number) => (
+                  <View key={m._id || idx} style={{ padding: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', marginBottom: 8 }}>
+                    <Text style={{ color: '#f8fafc', fontSize: 14 }}>{m.content || '[Media]'}</Text>
+                    <Text style={{ color: '#64748b', fontSize: 11, marginTop: 4 }}>
+                      {m.createdAt ? new Date(m.createdAt).toLocaleString() : ''}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </Modal>
   );
 }

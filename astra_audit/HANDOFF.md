@@ -593,3 +593,25 @@ npx --yes tsx tests/test_auth_socket_call_lifecycle.ts
   - **Chats:** Obsidian canvas, `#1b1926` search bar, crisp indigo `Messages` / `Groups` segmented control.
   - **Profile:** Indigo-ringed `QA` avatar with green online dot, boxed stats bar, `Edit Profile` CTA, sticky tabs.
   - **Alive Map & Dating Radar:** Seamless Astra Dark consistency across Location & Dating tabs.
+
+---
+
+## P5: 100% Test Suite Green Sweep, Playwright E2E Closure & Audit Sync (`fix/p5-100pct-tests-and-audit-closure`)
+
+### Track A — Mobile `M` 20/20 Unit Test Sweep & Mock Alignment
+- **`tests/test_p0_call_isolation.ts`:** Updated `socketClient` mock (`onSocketChange`) to match `src/core/socket/socketClient.ts` (immediate invoke + cleanup return).
+- **`tests/test_mobile_alive_map_parity.ts`:** Aligned v2 entity assertion (`bucket?.entities`) with `useMapData.ts` and `accessibilityRole="summary"` check with `DiscoverySheet.tsx`.
+- **`tests/test_phase7b4_media_cache_policy.ts` & `tests/test_phase7b5_media_cache_eviction.ts`:** Switched `database` and `mediaCacheService` imports to `require()` after `Module.prototype.require` mocks so `npx tsx` runs cleanly without loading `node_modules/react-native/index.js`.
+- **Verification (`npx tsc --noEmit` + 20/20 unit suites via `npx tsx`):**
+  - `npx tsc --noEmit` → **0 errors**
+  - All 20 Mobile `M` unit test suites (`scripts/test_location_core_privacy_nav.ts`, `scripts/test_phase3_subservices_dating.ts`, `scripts/test_phase4_core_app_webrtc.ts`, `tests/test_auth_socket_call_lifecycle.ts`, `tests/test_webrtc_ice_config.ts`, `tests/test_map_realtime_lifecycle.ts`, `tests/test_leaflet_bridge.ts`, `tests/test_p0_call_isolation.ts`, `tests/test_p0_sec_auth_security.ts`, `tests/test_p0_msg_outbox_reliability.ts`, `tests/test_p0_msg_crash_recovery.ts`, `tests/test_p0_msg_followup_sqlite.ts`, `tests/test_p1_data_account_isolation.ts`, `tests/test_chat_navigation_validation.ts`, `tests/test_mobile_alive_map_parity.ts` (5/5), `tests/test_phase3_controlled_read.ts`, `tests/test_phase4_coordinator.ts`, `tests/test_phase5b_mobile_outbox.ts`, `tests/test_phase7b4_media_cache_policy.ts` (43/43), `tests/test_phase7b5_media_cache_eviction.ts` (28/28)) → **20/20 PASS**.
+
+### Track B — Playwright E2E Closure & Backend `W` Tests
+- **`tests/e2e/alive-map.spec.js`:** Updated `API_BASE`/`SOCKET_URL` to honor `E2E_API_BASE`/`E2E_SOCKET_URL`, added `await expect(page).not.toHaveURL(/\/login/)` after Web login, and updated `FloatingMapHeader` selectors (`Search map places`, `Hotspots filter`) to match Slice 2 UI.
+- **Playwright E2E (`npx playwright test tests/e2e/alive-map.spec.js` vs Expo Web + live `ngrok`/Docker backend):** **3/3 PASSED**.
+- **Backend `W` (`fix/p4-backend-discovery-pagination-and-hygiene`, `279e87dc`):**
+  - `npx jest src/tests/migrations/aliveMapV2.replset.test.js` → **2/2 PASSED**
+  - `BASE_URL=http://localhost:4001 node scripts/e2e-full-app-audit.mjs` → **12/12 PASSED**
+
+### Track C — Audit Sync & Hygiene
+- Updated `astra_audit/ASTRA_TEST_COVERAGE_REPORT.md`, `astra_audit/ASTRA_COMPLETION_MASTER.md`, `astra_audit/ASTRA_DEFECT_REGISTER.md`, and `astra_audit/HANDOFF.md`, keeping only external hardware/infrastructure/macOS items (`BLK-01`, `BLK-02`, `BLK-03` staging, `VIS-02`, `IOS-01`) marked `BLOCKED_EXTERNAL`.
