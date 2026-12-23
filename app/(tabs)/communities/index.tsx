@@ -91,7 +91,7 @@ export default function CommunitiesScreen() {
 
     try {
       if (isJoined) {
-        await axiosClient.delete(ENDPOINTS.COMMUNITIES.LEAVE(id));
+        await axiosClient.post(ENDPOINTS.COMMUNITIES.LEAVE(id));
       } else {
         await axiosClient.post(ENDPOINTS.COMMUNITIES.JOIN(id));
       }

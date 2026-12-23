@@ -32,6 +32,14 @@ function AppInitializer() {
     // Auto-restore session from SecureStore on refresh
     async function restoreSession() {
       try {
+        // Respect rememberSession preference on cold start
+        const rememberSession = await getSecureItem('rememberSession');
+        if (rememberSession === 'false') {
+          console.log('[AppInitializer] rememberSession is false; clearing session and routing to login');
+          await performCoordinatedLogout(() => store.dispatch(logout()));
+          router.replace('/(auth)/login' as any);
+          return;
+        }
         const token = await getSecureItem('accessToken');
         if (token) {
           let user: any = null;

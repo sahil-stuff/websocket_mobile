@@ -40,7 +40,8 @@ export default function HomeScreen() {
   const { showSuccess, showError, showInfo } = useToast();
   const authUser = useSelector((state: any) => state.auth.user);
   const { feed, isLoading: feedLoading } = useSelector((state: any) => state.post);
-  const unreadCount = useSelector((state: any) => state.notification?.unreadCount || 0);
+  // Read plural state.notifications slice matching store/index.ts
+  const unreadCount = useSelector((state: any) => state.notifications?.unreadCount || 0);
 
   const [refreshing, setRefreshing] = useState(false);
   const [activeUsers, setActiveUsers] = useState<any[]>([]);

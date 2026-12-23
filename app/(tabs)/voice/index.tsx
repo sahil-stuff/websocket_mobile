@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, FlatList,
   StyleSheet, Platform, StatusBar, ActivityIndicator, TextInput, Switch,
-  Dimensions
+  Dimensions, Image
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialIcons, Ionicons } from '@expo/vector-icons';
@@ -21,6 +21,7 @@ import { useTheme } from '../../../src/hooks/useTheme';
 import { useToast } from '../../../src/context/ToastContext';
 import { ModalWrapper } from '../../../src/components/ui/ModalWrapper';
 import { VoiceSkeleton } from '../../../src/components/ui/VoiceSkeleton';
+import { getMediaUrl } from '../../../src/utils/mediaUtils';
 
 const { width } = Dimensions.get('window');
 
@@ -98,7 +99,7 @@ const dispatch = useDispatch<any>();
         fetchRooms();
         axiosClient.post(ENDPOINTS.VOICE.JOIN(newRoom._id)).catch(() => {});
         socketClient.getSocket()?.emit('voice-channel:join-room', newRoom._id);
-        router.push(`/voice-room/${newRoom._id}?roomName=${encodeURIComponent(newRoom.name)}` as any);
+        router.push(`/voice-room/${newRoom._id}?roomName=${encodeURIComponent(newRoom.name)}&initialRole=host` as any);
       }
     } catch (err: any) {
       showError(err.response?.data?.error?.message || err.response?.data?.message || 'Could not create room');
@@ -184,14 +185,30 @@ const dispatch = useDispatch<any>();
 
                 <View style={s.speakerRow}>
                   <View style={s.avatars}>
-                    <View style={[s.avatar, s.avatarHost, { zIndex: 3, borderColor: colors.cardBg }]}>
-                      <Text style={s.avatarText}>{(room.host?.username || 'H').charAt(0).toUpperCase()}</Text>
+                    <View style={[s.avatar, s.avatarHost, { zIndex: 3, borderColor: colors.cardBg, overflow: 'hidden' }]}>
+                      {getMediaUrl(room.host?.avatar || room.host?.avatarUrl) ? (
+                        <Image
+                          source={{ uri: getMediaUrl(room.host?.avatar || room.host?.avatarUrl) }}
+                          style={{ width: '100%', height: '100%' }}
+                        />
+                      ) : (
+                        <Text style={s.avatarText}>{(room.host?.username || room.host?.name || 'H').charAt(0).toUpperCase()}</Text>
+                      )}
                     </View>
-                    {(room.participants || []).slice(0, 3).map((p: any, idx: number) => (
-                      <View key={idx} style={[s.avatar, s.avatarParticipant, { zIndex: 2 - idx, marginLeft: -12, borderColor: colors.cardBg }]}>
-                        <Text style={s.avatarText}>U</Text>
-                      </View>
-                    ))}
+                    {(room.participants || []).slice(0, 3).map((p: any, idx: number) => {
+                      const pUser = p?.user || p;
+                      const pAvatarUri = getMediaUrl(pUser?.avatar || pUser?.avatarUrl);
+                      const pInitial = (pUser?.username || pUser?.name || pUser?.userName || 'U').charAt(0).toUpperCase();
+                      return (
+                        <View key={idx} style={[s.avatar, s.avatarParticipant, { zIndex: 2 - idx, marginLeft: -12, borderColor: colors.cardBg, overflow: 'hidden' }]}>
+                          {pAvatarUri ? (
+                            <Image source={{ uri: pAvatarUri }} style={{ width: '100%', height: '100%' }} />
+                          ) : (
+                            <Text style={s.avatarText}>{pInitial}</Text>
+                          )}
+                        </View>
+                      );
+                    })}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[s.speakerText, { color: colors.textSecondary }]} numberOfLines={1}>

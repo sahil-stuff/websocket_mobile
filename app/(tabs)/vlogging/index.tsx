@@ -8,9 +8,12 @@ import { uploadMedia } from '../../../src/core/api/uploadMedia';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { useToast } from '../../../src/context/ToastContext';
+import { useDispatch } from 'react-redux';
+import { fetchVlogs } from '../../../src/features/post/vlogSlice';
 
 export default function VloggingScreen() {
   const router = useRouter();
+  const dispatch = useDispatch();
   const { showSuccess, showError } = useToast();
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [type, setType] = useState<'front' | 'back'>('front');
@@ -45,11 +48,17 @@ export default function VloggingScreen() {
     });
 
     if (!result.canceled) {
-      // Proceed to preview/upload screen (mock for now)
-      console.log('Selected image:', result.assets[0].uri);
+      console.log('Selected media:', result.assets[0].uri);
       try {
-        await uploadMedia(result.assets[0].uri);
-        showSuccess('Media uploaded successfully!');
+        const uploadRes = await uploadMedia(result.assets[0].uri);
+        const videoUrl = uploadRes?.data?.url || uploadRes?.fileUrl || uploadRes?.url || uploadRes?.filePath || String(uploadRes);
+        await axiosClient.post(ENDPOINTS.VLOGS.CREATE, {
+          title: 'My New Vlog',
+          videoUrl,
+          description: 'My new vlog!',
+        });
+        dispatch(fetchVlogs() as any);
+        showSuccess('Vlog uploaded successfully!');
       } catch (e: any) {
         showError(e.message || 'Upload failed');
       }
@@ -75,6 +84,7 @@ export default function VloggingScreen() {
               videoUrl,
               description: 'My new vlog!'
             });
+            dispatch(fetchVlogs() as any);
             showSuccess('Vlog uploaded successfully!');
           }
         } catch (e: any) {

@@ -249,10 +249,19 @@ export default function ProfileScreen() {
   const handleEditProfile = async () => {
     try {
       setLoading(true);
-      const payload = { 
+      // Send location as backend-safe object (never a raw string)
+      const trimmedLocation = editLocation.trim();
+      let formattedLocation: { city: string; country?: string } | undefined = undefined;
+      if (trimmedLocation) {
+        const parts = trimmedLocation.split(',').map((p) => p.trim()).filter(Boolean);
+        formattedLocation = parts.length > 1
+          ? { city: parts[0], country: parts.slice(1).join(', ') }
+          : { city: trimmedLocation };
+      }
+      const payload: any = { 
         name: editName, 
         bio: editBio,
-        location: editLocation,
+        ...(formattedLocation ? { location: formattedLocation } : { location: { city: '' } }),
         avatar: editAvatarUrl || profile?.avatar?.url || profile?.avatar
       };
       
@@ -300,7 +309,14 @@ export default function ProfileScreen() {
     setEditName(profileData?.name || '');
     setEditBio(profileData?.bio || '');
     setEditHandle(profileData?.handle || '');
-    setEditLocation(profileData?.location || '');
+    // Safely hydrate editLocation from object or string
+    const loc = profileData?.location;
+    const hydratedLocation = typeof loc === 'string'
+      ? loc
+      : loc?.city
+      ? (loc?.country ? `${loc.city}, ${loc.country}` : loc.city)
+      : '';
+    setEditLocation(hydratedLocation);
     setEditAvatarUrl(profileData?.avatar?.url || profileData?.avatar || '');
     setEditModalVisible(true);
   };
@@ -906,64 +922,92 @@ export default function ProfileScreen() {
               )}
 
               {activeTab === 'connections' && (
-                friends.length === 0 ? (
-                  <View style={s.emptyState}>
-                    <MaterialIcons name="people-outline" size={48} color={colors.textMuted} />
-                    <Text style={[s.emptyStateTitle, { color: colors.textPrimary }]}>No Connections</Text>
-                    <Text style={[s.emptyStateSub, { color: colors.textMuted }]}>{isOwn ? "You haven't added any friends yet." : "This user has no connections."}</Text>
-                  </View>
-                ) : (
-                  <View style={{ padding: 16, gap: 12 }}>
-                    {friends.map((friend, index) => (
-                      <TouchableOpacity 
-                        key={`${friend._id || friend.handle}-${index}`} 
-                        style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardBg, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder }} 
-                        onPress={() => router.push(`/(tabs)/profile/${friend._id || friend.handle}` as any)}
-                        activeOpacity={0.7}
+                <View>
+                  {/* Manage Connections button navigating to /(tabs)/friends */}
+                  {isOwn && (
+                    <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 }}>
+                      <TouchableOpacity
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          backgroundColor: 'rgba(59,130,246,0.14)',
+                          borderColor: 'rgba(59,130,246,0.35)',
+                          borderWidth: 1,
+                          borderRadius: 12,
+                          paddingVertical: 10,
+                          paddingHorizontal: 16,
+                        }}
+                        onPress={() => router.push('/(tabs)/friends' as any)}
+                        activeOpacity={0.75}
                       >
-                        <Image source={{ uri: getAvatarUri(friend.avatar) }} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.subCardBg }} />
-                        <View style={{ marginLeft: 12, flex: 1 }}>
-                          <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: 'bold' }}>{friend.name}</Text>
-                          <Text style={{ color: colors.textMuted, fontSize: 14 }}>@{friend.handle}</Text>
-                        </View>
-                        <TouchableOpacity 
-                          style={{ padding: 8, marginRight: 4, backgroundColor: 'rgba(59,130,246,0.15)', borderRadius: 20 }}
-                          onPress={async (e) => {
-                            e.stopPropagation();
-                            try {
-                              const targetUserId = friend._id || friend.id;
-                              const targetName = friend.name || friend.displayName || friend.username || (friend.handle ? `@${friend.handle.replace(/^@+/, '')}` : 'User');
-                              const targetAvatar = friend.avatar?.url || friend.avatar || '';
-                              const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { 
-                                userId: targetUserId,
-                                participantHandle: friend.handle 
-                              });
-                              const chatId = res.data?.data?.chat?._id || res.data?.data?.chat?.id || res.data?.chatId || res.data?.data?._id || res.data?._id;
-                              if (chatId && /^[0-9a-fA-F]{24}$/.test(chatId)) {
-                                router.push({
-                                  pathname: `/(tabs)/chats/${chatId}`,
-                                  params: {
-                                    recipientId: targetUserId,
-                                    recipientName: targetName,
-                                    recipientAvatar: targetAvatar,
-                                    handle: friend.handle
-                                  }
-                                } as any);
-                              } else {
-                                showError('Could not open chat conversation');
-                              }
-                            } catch (err: any) {
-                              showError(err?.response?.data?.message || 'Could not open chat');
-                            }
-                          }}
-                        >
-                          <MaterialIcons name="chat" size={20} color="#3b82f6" />
-                        </TouchableOpacity>
-                        <MaterialIcons name="chevron-right" size={24} color={colors.textMuted} />
+                        <MaterialIcons name="people" size={18} color="#3b82f6" />
+                        <Text style={{ color: '#3b82f6', fontWeight: '700', fontSize: 14 }}>
+                          Manage Connections
+                        </Text>
                       </TouchableOpacity>
-                    ))}
-                  </View>
-                )
+                    </View>
+                  )}
+                  {friends.length === 0 ? (
+                    <View style={s.emptyState}>
+                      <MaterialIcons name="people-outline" size={48} color={colors.textMuted} />
+                      <Text style={[s.emptyStateTitle, { color: colors.textPrimary }]}>No Connections</Text>
+                      <Text style={[s.emptyStateSub, { color: colors.textMuted }]}>{isOwn ? "You haven't added any friends yet." : "This user has no connections."}</Text>
+                    </View>
+                  ) : (
+                    <View style={{ padding: 16, gap: 12 }}>
+                      {friends.map((friend, index) => (
+                        <TouchableOpacity 
+                          key={`${friend._id || friend.handle}-${index}`} 
+                          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardBg, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder }} 
+                          onPress={() => router.push(`/(tabs)/profile/${friend._id || friend.handle}` as any)}
+                          activeOpacity={0.7}
+                        >
+                          <Image source={{ uri: getAvatarUri(friend.avatar) }} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.subCardBg }} />
+                          <View style={{ marginLeft: 12, flex: 1 }}>
+                            <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: 'bold' }}>{friend.name}</Text>
+                            <Text style={{ color: colors.textMuted, fontSize: 14 }}>@{friend.handle}</Text>
+                          </View>
+                          <TouchableOpacity 
+                            style={{ padding: 8, marginRight: 4, backgroundColor: 'rgba(59,130,246,0.15)', borderRadius: 20 }}
+                            onPress={async (e) => {
+                              e.stopPropagation();
+                              try {
+                                const targetUserId = friend._id || friend.id;
+                                const targetName = friend.name || friend.displayName || friend.username || (friend.handle ? `@${friend.handle.replace(/^@+/, '')}` : 'User');
+                                const targetAvatar = friend.avatar?.url || friend.avatar || '';
+                                const res = await axiosClient.post(ENDPOINTS.CHAT.INDIVIDUAL, { 
+                                  userId: targetUserId,
+                                  participantHandle: friend.handle 
+                                });
+                                const chatId = res.data?.data?.chat?._id || res.data?.data?.chat?.id || res.data?.chatId || res.data?.data?._id || res.data?._id;
+                                if (chatId && /^[0-9a-fA-F]{24}$/.test(chatId)) {
+                                  router.push({
+                                    pathname: `/(tabs)/chats/${chatId}`,
+                                    params: {
+                                      recipientId: targetUserId,
+                                      recipientName: targetName,
+                                      recipientAvatar: targetAvatar,
+                                      handle: friend.handle
+                                    }
+                                  } as any);
+                                } else {
+                                  showError('Could not open chat conversation');
+                                }
+                              } catch (err: any) {
+                                showError(err?.response?.data?.message || 'Could not open chat');
+                              }
+                            }}
+                          >
+                            <MaterialIcons name="chat" size={20} color="#3b82f6" />
+                          </TouchableOpacity>
+                          <MaterialIcons name="chevron-right" size={24} color={colors.textMuted} />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+                </View>
               )}
 
               {activeTab === 'activity' && (

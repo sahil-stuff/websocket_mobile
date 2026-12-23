@@ -38,15 +38,68 @@ export const getFabricWhiteboardHtml = () => `
       });
 
       // --- EVENTS TO REACT NATIVE ---
-      
+      let allStrokes = [];
+      let tictactoeTimeout = null;
+      let winCooldownTimeout = null;
+      let announcedWin = false;
+      let lastWinKey = null;
+
+      function getStrokeBounds(pts) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (let p of pts) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+        return { minX, minY, maxX, maxY };
+      }
+
+      function removeErasedStrokes(eraserPts) {
+        if (!eraserPts || eraserPts.length === 0) return;
+        const eb = getStrokeBounds(eraserPts);
+        const pad = 18;
+        allStrokes = allStrokes.filter(s => {
+          const sb = getStrokeBounds(s);
+          const overlaps = !(
+            sb.maxX < eb.minX - pad ||
+            sb.minX > eb.maxX + pad ||
+            sb.maxY < eb.minY - pad ||
+            sb.minY > eb.maxY + pad
+          );
+          return !overlaps;
+        });
+      }
+
       canvas.on('path:created', function(opt) {
         if (opt.path) {
-          opt.path.id = 'path_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+          if (!opt.path.id) {
+            opt.path.id = 'path_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+          }
           sendToNative({
             type: 'FABRIC_EVENT',
             event: 'draw',
             data: opt.path.toJSON(['id'])
           });
+
+          if (opt.path.path) {
+            let pts = opt.path.path.map(p => ({ x: p[1] || 0, y: p[2] || 0 }));
+            if (currentTool === 'eraser' || opt.path.stroke === '#ffffff') {
+              removeErasedStrokes(pts);
+            } else {
+              pts.id = opt.path.id;
+              pts.color = opt.path.stroke;
+              allStrokes.push(pts);
+              clearTimeout(tictactoeTimeout);
+              tictactoeTimeout = setTimeout(analyzeStrokes, 500);
+            }
+          }
+        }
+      });
+
+      canvas.on('object:removed', function(opt) {
+        if (opt.target && opt.target.id) {
+          allStrokes = allStrokes.filter(s => s.id !== opt.target.id);
         }
       });
 
@@ -74,9 +127,6 @@ export const getFabricWhiteboardHtml = () => `
       });
 
       // --- TIC TAC TOE PATTERN & WIN RECOGNITION ALGORITHM ---
-      let allStrokes = [];
-      let tictactoeTimeout = null;
-      let announcedWin = false;
       
       function distance(p1, p2) { return Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2)); }
       
@@ -218,7 +268,14 @@ export const getFabricWhiteboardHtml = () => `
           let s3 = grid[line[2][0]][line[2][1]];
 
           if (s1 && s2 && s3 && s1.type === s2.type && s2.type === s3.type) {
+            const winKey = s1.type + ':' + line.map(c => c[0] + ',' + c[1]).join('|');
+            if (winKey === lastWinKey) continue;
+            lastWinKey = winKey;
             announcedWin = true;
+            clearTimeout(winCooldownTimeout);
+            winCooldownTimeout = setTimeout(() => {
+              announcedWin = false;
+            }, 5000);
             
             // Draw visual winning strikethrough line over the winning 3 symbols
             let strikeLine = new fabric.Line([s1.cx, s1.cy, s3.cx, s3.cy], {
@@ -241,16 +298,6 @@ export const getFabricWhiteboardHtml = () => `
           }
         }
       }
-
-      canvas.on('path:created', function(opt) {
-        if(opt.path && opt.path.path) {
-           let pts = opt.path.path.map(p => ({x: p[1]||0, y: p[2]||0}));
-           pts.color = opt.path.stroke;
-           allStrokes.push(pts);
-           clearTimeout(tictactoeTimeout);
-           tictactoeTimeout = setTimeout(analyzeStrokes, 500);
-        }
-      });
     }
 
     // --- MESSAGING ---
@@ -327,11 +374,14 @@ export const getFabricWhiteboardHtml = () => `
           });
         }
         else if (data.type === 'CLEAR' || data.type === 'REMOTE_CLEAR') {
+          clearTimeout(tictactoeTimeout);
+          clearTimeout(winCooldownTimeout);
           canvas.clear();
           canvas.backgroundColor = '#ffffff';
           canvas.requestRenderAll();
           allStrokes = [];
           announcedWin = false;
+          lastWinKey = null;
         }
         else if (data.type === 'REMOTE_DRAW') {
           if (data.data) {
@@ -341,10 +391,15 @@ export const getFabricWhiteboardHtml = () => `
                 canvas.add(obj);
                 if (obj.type === 'path' && obj.path) {
                   let pts = obj.path.map(p => ({ x: p[1] || 0, y: p[2] || 0 }));
-                  pts.color = obj.stroke || '#000000';
-                  allStrokes.push(pts);
-                  clearTimeout(tictactoeTimeout);
-                  tictactoeTimeout = setTimeout(analyzeStrokes, 500);
+                  if (obj.stroke === '#ffffff') {
+                    removeErasedStrokes(pts);
+                  } else {
+                    pts.id = obj.id;
+                    pts.color = obj.stroke || '#000000';
+                    allStrokes.push(pts);
+                    clearTimeout(tictactoeTimeout);
+                    tictactoeTimeout = setTimeout(analyzeStrokes, 500);
+                  }
                 }
               });
               canvas.requestRenderAll();
@@ -363,6 +418,7 @@ export const getFabricWhiteboardHtml = () => `
           let obj = canvas.getObjects().find(o => o.id === data.objectId);
           if (obj) {
             canvas.remove(obj);
+            allStrokes = allStrokes.filter(s => s.id !== data.objectId);
             canvas.renderAll();
           }
         }

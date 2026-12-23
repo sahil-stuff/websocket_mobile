@@ -18,6 +18,8 @@ import AdminModerationModal from '../../src/components/voice/AdminModerationModa
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
 import { useUserProfileNavigation } from '../../src/hooks/useUserProfileNavigation';
+import { RTCView } from '../../src/utils/webrtcHelper';
+import { getMediaUrl } from '../../src/utils/mediaUtils';
 
 const { height: windowHeight, width: windowWidth } = Dimensions.get('window');
 
@@ -149,7 +151,8 @@ export default function VoiceRoomScreen() {
   useEffect(() => {
     if (!socket) return;
 
-    const handleReaction = (data: { emoji: string; from: string }) => {
+    const handleReaction = (data: { emoji: string; from?: string }) => {
+      if (data.from && data.from === currentUser?._id) return;
       triggerReaction(data.emoji);
     };
 
@@ -185,11 +188,12 @@ export default function VoiceRoomScreen() {
       }
     };
 
-    const handleRoleUpdated = (data: { userId: string; newRole: CallRole }) => {
-      if (data.userId) {
-        updateParticipantRole(data.userId, data.newRole);
+    const handleRoleUpdated = (data: { targetUserId?: string; userId?: string; newRole: CallRole }) => {
+      const targetId = data.targetUserId || data.userId;
+      if (targetId) {
+        updateParticipantRole(targetId, data.newRole);
       }
-      if (data.userId === currentUser?._id) {
+      if (targetId === currentUser?._id) {
         changeRole(data.newRole);
         showToast(`🎭 Your stage role updated to ${data.newRole.toUpperCase()}`);
       }
@@ -206,6 +210,7 @@ export default function VoiceRoomScreen() {
       }
     };
 
+    socket.on('voice-room:reaction', handleReaction);
     socket.on('voice-room:reaction-received', handleReaction);
     socket.on('voice-room:sound-played', handleSoundPlayed);
     socket.on('voice-room:gift-received', handleGiftReceived);
@@ -219,6 +224,7 @@ export default function VoiceRoomScreen() {
     socket.on('voice-room:user-muted', handleUserMuted);
 
     return () => {
+      socket.off('voice-room:reaction', handleReaction);
       socket.off('voice-room:reaction-received', handleReaction);
       socket.off('voice-room:sound-played', handleSoundPlayed);
       socket.off('voice-room:gift-received', handleGiftReceived);
@@ -263,7 +269,7 @@ export default function VoiceRoomScreen() {
     if (socket) {
       const emoji = '❤️';
       // Emit to server so it broadcasts to all room participants
-      socket.emit('voice-room:send-reaction', { emoji, from: currentUser?._id, roomId: id });
+      socket.emit('voice-room:reaction', { emoji, from: currentUser?._id, roomId: id });
       triggerReaction(emoji); // show locally immediately (optimistic)
     }
   };
@@ -284,7 +290,8 @@ export default function VoiceRoomScreen() {
         giftId, 
         roomId: id, 
         from: currentUser?._id, 
-        to: selectedReceiver 
+        to: selectedReceiver,
+        receiverId: selectedReceiver,
       });
       // Close sheet
       setIsGiftSheetOpen(false);
@@ -304,6 +311,7 @@ export default function VoiceRoomScreen() {
   const selfParticipant = {
     userId: currentUser?._id || 'me',
     userName: (currentUser?.name || 'You') + ' (You)',
+    avatar: (currentUser as any)?.avatar || (currentUser as any)?.avatarUrl,
     hasVideo: false,
     hasAudio: !isMuted,
     isMuted: isMuted,
@@ -326,16 +334,28 @@ export default function VoiceRoomScreen() {
 
   const getInitials = (name: string) => name.substring(0, 2).toUpperCase();
 
-  const renderAvatar = (p: any, size: number = 60) => (
-    <View style={[styles.avatarContainer, { width: size, height: size, borderRadius: size / 2 }]}>
-      <Text style={[styles.avatarText, { fontSize: size / 2.5 }]}>{getInitials(p.userName)}</Text>
-      {p.isMuted && (
-        <View style={styles.mutedBadge}>
-          <MaterialIcons name="mic-off" size={size / 4} color="#fff" />
-        </View>
-      )}
-    </View>
-  );
+  const isHost = role === 'host';
+
+  const renderAvatar = (p: any, size: number = 60) => {
+    const avatarUri = getMediaUrl(p.avatar || p.avatarUrl);
+    return (
+      <View style={[styles.avatarContainer, { width: size, height: size, borderRadius: size / 2 }]}>
+        {avatarUri ? (
+          <Image
+            source={{ uri: avatarUri }}
+            style={{ width: size - 4, height: size - 4, borderRadius: (size - 4) / 2 }}
+          />
+        ) : (
+          <Text style={[styles.avatarText, { fontSize: size / 2.5 }]}>{getInitials(p.userName)}</Text>
+        )}
+        {p.isMuted && (
+          <View style={styles.mutedBadge}>
+            <MaterialIcons name="mic-off" size={size / 4} color="#fff" />
+          </View>
+        )}
+      </View>
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -562,6 +582,17 @@ export default function VoiceRoomScreen() {
         </View>
       )}
 
+      {/* Hidden Audio Stream Receivers for remote participants */}
+      {RTCView && (
+        <View style={{ width: 0, height: 0, overflow: 'hidden' }} pointerEvents="none">
+          {Array.from(state.participants.values()).map(p =>
+            p.userId !== currentUser?._id && p.stream && typeof p.stream.toURL === 'function' ? (
+              <RTCView key={p.userId} streamURL={p.stream.toURL()} style={{ width: 1, height: 1 }} />
+            ) : null
+          )}
+        </View>
+      )}
+
       {/* Bottom Controls */}
       <View style={styles.bottomControls}>
         
@@ -587,11 +618,11 @@ export default function VoiceRoomScreen() {
             <TouchableOpacity onPress={toggleMute} style={[styles.mainBtn, isMuted && styles.mainBtnActive]}>
               <MaterialIcons name={isMuted ? 'mic-off' : 'mic'} size={28} color={isMuted ? '#000' : '#fff'} />
             </TouchableOpacity>
-          ) : (
+          ) : !isHost ? (
             <TouchableOpacity onPress={handleHandRaise} style={styles.mainBtn}>
               <MaterialIcons name="pan-tool" size={24} color="#fff" />
             </TouchableOpacity>
-          )}
+          ) : null}
         </View>
 
         {/* Right Actions */}
@@ -599,7 +630,7 @@ export default function VoiceRoomScreen() {
           <TouchableOpacity onPress={toggleSpeaker} style={[styles.actionBtn, isSpeakerOn && styles.actionBtnActive]}>
             <MaterialIcons name={isSpeakerOn ? 'volume-up' : 'volume-off'} size={24} color={isSpeakerOn ? '#000' : '#fff'} />
           </TouchableOpacity>
-          {role !== 'listener' && (
+          {role !== 'listener' && !isHost && (
             <TouchableOpacity onPress={() => changeRole('listener')} style={styles.actionBtn}>
               <MaterialIcons name="arrow-downward" size={24} color="#fff" />
             </TouchableOpacity>
@@ -773,8 +804,8 @@ export default function VoiceRoomScreen() {
               <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>Send Gift to {selectedUserForRbac.userName}</Text>
             </TouchableOpacity>
 
-            {/* Mute Microphone - Host/Co-Host */}
-            {(role === 'host' || role === 'co-host') && (
+            {/* Mute Microphone - Host/Co-Host (never mute host/self) */}
+            {(role === 'host' || role === 'co-host') && selectedUserForRbac.userId !== (currentUser?._id || 'me') && selectedUserForRbac.role !== 'host' && (
               <TouchableOpacity
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.08)', padding: 14, borderRadius: 14 }}
                 onPress={() => {
@@ -794,8 +825,8 @@ export default function VoiceRoomScreen() {
               </TouchableOpacity>
             )}
 
-            {/* Promote / Demote Role - Host/Co-Host */}
-            {(role === 'host' || role === 'co-host') && (
+            {/* Promote / Demote Role - Host/Co-Host (never demote host/self) */}
+            {(role === 'host' || role === 'co-host') && selectedUserForRbac.userId !== (currentUser?._id || 'me') && selectedUserForRbac.role !== 'host' && (
               <TouchableOpacity
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(59,130,246,0.15)', padding: 14, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(59,130,246,0.3)' }}
                 onPress={() => {

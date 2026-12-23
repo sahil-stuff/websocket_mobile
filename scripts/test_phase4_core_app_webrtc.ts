@@ -80,6 +80,12 @@ const origLoad = (Module as any)._load;
   if (request === "expo-web-browser") {
     return { maybeCompleteAuthSession: () => {}, openAuthSessionAsync: async () => ({ type: "cancel" }) };
   }
+  if (request === "expo-notifications") {
+    return {
+      scheduleNotificationAsync: async () => 'notif-id',
+      AndroidNotificationPriority: { MAX: 'max', HIGH: 'high' },
+    };
+  }
   return origLoad.apply(this, [request, parent, isMain]);
 };
 

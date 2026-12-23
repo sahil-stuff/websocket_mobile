@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, Image, TouchableOpacity, Dimensions, Animated, TextInput } from 'react-native';
+import { Video, ResizeMode } from 'expo-av';
 import Svg, { Path } from 'react-native-svg';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useSelector } from 'react-redux';
@@ -16,6 +17,13 @@ const { width, height } = Dimensions.get('window');
 const STORY_DURATION = 5000;
 
 import { getMediaUrl } from '../../src/utils/mediaUtils';
+
+const isVideoStory = (story: any): boolean => {
+  if (!story) return false;
+  if (story.mediaType === 'video' || story.type === 'video') return true;
+  const mediaUrl = String(story.mediaUrl || story.media || story.url || '');
+  return /\.(mp4|mov|webm|m4v|3gp)(\?.*)?$/i.test(mediaUrl);
+};
 
 /**
  * Normalizes a story mention overlay item into a valid UserIdentityTarget.
@@ -77,10 +85,12 @@ export default function StoryViewerScreen() {
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [replyText, setReplyText] = useState('');
   const [showViewersModal, setShowViewersModal] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
 
   const progressAnim = useRef(new Animated.Value(0)).current;
   const isPausedRef = useRef(false);
   const isNavigatedToProfileRef = useRef(false);
+  const videoRef = useRef<Video>(null);
 
   useEffect(() => {
     loadStories();
@@ -144,7 +154,14 @@ export default function StoryViewerScreen() {
 
   useEffect(() => {
     if (storyGroups.length > 0 && !loading) {
-      startAnimation();
+      setIsPaused(false);
+      isPausedRef.current = false;
+      const activeStory = storyGroups[currentGroupIndex]?.stories[currentStoryIndex];
+      if (isVideoStory(activeStory)) {
+        progressAnim.setValue(0);
+      } else {
+        startAnimation();
+      }
     }
     return () => {
       progressAnim.stopAnimation();
@@ -217,7 +234,13 @@ export default function StoryViewerScreen() {
     if (!story?._id) return;
     const text = replyText.trim();
     setReplyText('');
-    try { await axiosClient.post(ENDPOINTS.STORIES.REPLY(story._id), { content: text }); } catch (_) {}
+    try {
+      await axiosClient.post(ENDPOINTS.STORIES.REPLY(story._id), { text, message: text });
+      showSuccess('Reply sent');
+    } catch (err: any) {
+      setReplyText(text);
+      showError(err?.response?.data?.message || 'Failed to send reply');
+    }
   };
 
   const timeAgo = (dateStr?: string) => {
@@ -233,11 +256,17 @@ export default function StoryViewerScreen() {
 
   const handlePressIn = () => {
     isPausedRef.current = true;
+    setIsPaused(true);
     progressAnim.stopAnimation();
   };
 
   const handlePressOut = () => {
     isPausedRef.current = false;
+    setIsPaused(false);
+    const activeStory = storyGroups[currentGroupIndex]?.stories[currentStoryIndex];
+    if (isVideoStory(activeStory)) {
+      return;
+    }
     const currentValue = (progressAnim as any)._value || 0;
     const remainingTime = Math.max(100, STORY_DURATION * (1 - currentValue));
     Animated.timing(progressAnim, {
@@ -359,13 +388,48 @@ export default function StoryViewerScreen() {
   const hasLocation = Boolean(locationName);
 
   const storyTextContent = currentStory.caption || currentStory.content || (typeof currentStory.text === 'string' ? currentStory.text : '') || '✨ Story';
+  const isTextStory = !currentStory.mediaUrl || currentStory.type === 'text' || currentStory.mediaType === 'text';
+  const isVideo = !isTextStory && isVideoStory(currentStory);
+  const hasTextOverlay = overlayList.some((o: any) => o.type === 'text' && o.content);
 
   return (
     <View style={s.container}>
       {/* Media Layer */}
       <View style={s.mediaContainer}>
-        {currentStory.type === 'text' ? (
-          <View style={[s.textStoryBg, { backgroundColor: currentStory.backgroundColor || '#ff7e5f' }]} />
+        {isTextStory ? (
+          <View style={[s.textStoryBg, { backgroundColor: currentStory.backgroundColor || '#ff7e5f' }]}>
+            {!hasTextOverlay && (
+              <Text style={[s.textStoryText, { color: currentStory.textColor || '#ffffff' }]}>
+                {storyTextContent}
+              </Text>
+            )}
+          </View>
+        ) : isVideo ? (
+          <>
+            <Video
+              key={currentStory._id || `${currentGroupIndex}-${currentStoryIndex}`}
+              ref={videoRef}
+              source={{ uri: getMediaUrl(currentStory.mediaUrl) }}
+              style={s.mediaImage}
+              resizeMode={ResizeMode.CONTAIN}
+              shouldPlay={!isPaused && !showViewersModal}
+              isLooping={false}
+              onPlaybackStatusUpdate={(status) => {
+                if (!status.isLoaded) return;
+                if (status.durationMillis && status.durationMillis > 0) {
+                  progressAnim.setValue(Math.min(1, status.positionMillis / status.durationMillis));
+                }
+                if (status.didJustFinish && !isPausedRef.current) {
+                  handleNext();
+                }
+              }}
+            />
+            {currentStory.caption && (
+              <View style={s.captionOverlay}>
+                <Text style={s.captionText}>{currentStory.caption}</Text>
+              </View>
+            )}
+          </>
         ) : (
           <>
             <Image source={{ uri: getMediaUrl(currentStory.mediaUrl) }} style={s.mediaImage} resizeMode="contain" />

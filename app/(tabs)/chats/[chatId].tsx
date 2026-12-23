@@ -4,7 +4,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../../../src/store';
-import { fetchMessages, fetchConversations, sendMessage, retrySendMessage, messageDeleted, messageStarToggled, reactionUpdated, messageReceived, userTyping } from '../../../src/features/chat/chatSlice';
+import { fetchMessages, fetchConversations, sendMessage, retrySendMessage, messageDeleted, messageStarToggled, reactionUpdated, messageReceived, userTyping, clearChatMessages } from '../../../src/features/chat/chatSlice';
+import { deleteLocalChatAtomic } from '../../../src/core/storage/database';
+import { isMessageStarredByUser } from '../../../src/utils/messageHelpers';
 import { sendGroupMessage } from '../../../src/features/groups/groupSlice';
 import MessageActionMenu from '../../../src/components/chat/MessageActionMenu';
 import ChatProfilePanel from '../../../src/components/chat/ChatProfilePanel';
@@ -866,7 +868,7 @@ export default function DirectChatWindowScreen() {
                   })()}
                   
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 4, gap: 4 }}>
-                    {Boolean((item as any).isStarred) && (
+                    {isMessageStarredByUser((item as any).isStarred, myId) && (
                       <MaterialIcons name="star" size={12} color="#facc15" />
                     )}
                     <Text style={{ color: isMe ? 'rgba(255,255,255,0.75)' : ASTRA_APP.textMuted, fontSize: 11 }}>
@@ -903,15 +905,6 @@ export default function DirectChatWindowScreen() {
             );
           }}
         />
-      )}
-
-      {/* Typing Indicator */}
-      {typingStatus[chatId as string]?.isTyping && (
-        <View style={{ paddingHorizontal: 20, paddingVertical: 4 }}>
-          <Text style={{ color: '#94a3b8', fontSize: 12, fontStyle: 'italic' }}>
-            {typingStatus[chatId as string]?.userName || 'Someone'} is typing...
-          </Text>
-        </View>
       )}
 
       {/* Reply Preview Bar */}
@@ -958,7 +951,7 @@ export default function DirectChatWindowScreen() {
           {typingStatus[chatId as string]?.isTyping && (
             <View style={{ paddingHorizontal: 16, paddingBottom: 8, backgroundColor: 'rgba(15, 23, 42, 0.85)' }}>
               <Text style={{ color: '#94a3b8', fontSize: 12, fontStyle: 'italic' }}>
-                {typingStatus[chatId as string]?.userName} is typing...
+                {typingStatus[chatId as string]?.userName || 'Someone'} is typing...
               </Text>
             </View>
           )}
@@ -1071,7 +1064,7 @@ export default function DirectChatWindowScreen() {
       <MessageActionMenu
         visible={!!selectedMessage}
         onClose={() => setSelectedMessage(null)}
-        isStarred={Boolean(selectedMessage?.isStarred)}
+        isStarred={isMessageStarredByUser(selectedMessage?.isStarred, myId)}
         isMyMessage={
           selectedMessage?.sender === 'me' || 
           (typeof selectedMessage?.sender === 'object' ? selectedMessage?.sender?._id : selectedMessage?.sender) === currentUser?._id
@@ -1090,7 +1083,7 @@ export default function DirectChatWindowScreen() {
             showSuccess('Message copied to clipboard');
           } else if (action === 'star') {
             try {
-              const nextStarred = !Boolean(msg?.isStarred);
+              const nextStarred = !isMessageStarredByUser(msg?.isStarred, myId);
               await axiosClient.post(`/messages/${msg._id}/star`);
               dispatch(messageStarToggled({ messageId: msg._id, chatId: chatId as string, isStarred: nextStarred }));
               showSuccess(nextStarred ? 'Message starred.' : 'Message unstarred.');
@@ -1114,7 +1107,8 @@ export default function DirectChatWindowScreen() {
           } else if (action === 'clear_chat') {
             try {
               await axiosClient.delete(`/chats/${chatId}/clear`);
-              dispatch(fetchMessages(chatId as string));
+              dispatch(clearChatMessages(chatId as string));
+              await deleteLocalChatAtomic(chatId as string).catch(() => {});
               showSuccess('Chat cleared successfully.');
             } catch (error) {
               console.error('Failed to clear chat:', error);
@@ -1287,7 +1281,8 @@ export default function DirectChatWindowScreen() {
                 setShowOptionsMenu(false);
                 try {
                   await axiosClient.delete(`/chats/${chatId}/clear`);
-                  dispatch(fetchMessages(chatId as string));
+                  dispatch(clearChatMessages(chatId as string));
+                  await deleteLocalChatAtomic(chatId as string).catch(() => {});
                   showSuccess('Chat cleared');
                 } catch {
                   showError('Failed to clear chat');

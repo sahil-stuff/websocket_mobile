@@ -5,12 +5,18 @@ import { StyleSheet, Platform } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useTheme } from '../../src/hooks/useTheme';
 import { usePushNotifications } from '../../src/hooks/usePushNotifications';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../src/store';
 
 export default function TabsLayout() {
   if (typeof usePushNotifications === 'function') {
     usePushNotifications();
   }
   const { isDark, colors } = useTheme();
+  const conversations = useSelector((state: RootState) => state.chat?.conversations || []);
+  const totalUnreadChats = Array.isArray(conversations)
+    ? conversations.reduce((sum: number, c: any) => sum + Number(c?.unreadCount || 0), 0)
+    : 0;
 
   return (
     <Tabs
@@ -50,6 +56,7 @@ export default function TabsLayout() {
         name="chats/index"
         options={{
           title: 'Chats',
+          tabBarBadge: totalUnreadChats > 0 ? totalUnreadChats : undefined,
           tabBarIcon: ({ color }) => <MaterialIcons name="chat-bubble-outline" size={24} color={color} />,
         }}
       />

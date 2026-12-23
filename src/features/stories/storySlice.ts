@@ -2,12 +2,20 @@ import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import { axiosClient } from '../../core/api/axiosClient';
 import { ENDPOINTS } from '../../core/api/endpoints';
 
+const unwrapStoriesResponse = (payload: any): any[] => {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data?.stories)) return payload.data.stories;
+  if (Array.isArray(payload?.stories)) return payload.stories;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+};
+
 export const fetchStories = createAsyncThunk(
   'stories/fetch',
   async (_, { rejectWithValue }) => {
     try {
       const res = await axiosClient.get(ENDPOINTS.STORIES.ACTIVE);
-      return res.data?.data || res.data || [];
+      return unwrapStoriesResponse(res.data);
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch stories');
     }
@@ -19,7 +27,7 @@ export const fetchFriendStories = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const res = await axiosClient.get(ENDPOINTS.STORIES.FRIENDS);
-      return res.data?.data || res.data || [];
+      return unwrapStoriesResponse(res.data);
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch friend stories');
     }
@@ -33,7 +41,7 @@ export const createStory = createAsyncThunk(
       const res = await axiosClient.post(ENDPOINTS.STORIES.CREATE, payload, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      return res.data?.data || res.data;
+      return res.data?.data?.story || res.data?.story || res.data?.data || res.data;
     } catch (err: any) {
       return rejectWithValue(err.response?.data?.message || 'Failed to create story');
     }
@@ -102,14 +110,14 @@ const storySlice = createSlice({
       })
       .addCase(fetchStories.fulfilled, (state, action) => {
         state.isLoading = false;
-        state.stories = Array.isArray(action.payload) ? action.payload : [];
+        state.stories = unwrapStoriesResponse(action.payload);
       })
       .addCase(fetchStories.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.payload as string;
       })
       .addCase(fetchFriendStories.fulfilled, (state, action) => {
-        state.friendStories = Array.isArray(action.payload) ? action.payload : [];
+        state.friendStories = unwrapStoriesResponse(action.payload);
       })
       .addCase(createStory.fulfilled, (state, action) => {
         if (action.payload) state.stories.unshift(action.payload);

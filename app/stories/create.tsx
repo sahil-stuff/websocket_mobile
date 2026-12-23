@@ -261,8 +261,9 @@ export default function CreateStoryScreen() {
         uploadedMediaUrl = uploadRes?.data?.url || uploadRes?.fileUrl || uploadRes?.url || uploadRes?.filePath || '';
       }
 
-      const mainTextObj = overlays.find(o => o.type === 'text');
-      const mainText = mainTextObj ? mainTextObj.content : '';
+      const textOverlays = overlays.filter(o => o.type === 'text' && o.content?.trim());
+      const mainTextObj = textOverlays[0] || overlays.find(o => o.type === 'text');
+      const mainText = textOverlays.map(o => o.content.trim()).join('\n') || (mainTextObj?.content || '');
 
       const musicOverlay = overlays.find(o => o.type === 'music');
       const musicData = musicOverlay ? { title: musicOverlay.content, url: musicOverlay.url } : undefined;
@@ -278,10 +279,11 @@ export default function CreateStoryScreen() {
         mediaUrl: uploadedMediaUrl,
         caption: mainText,
         content: mainText,
+        text: mainText,
         backgroundColor: bgMode === 'canvas' ? CANVAS_COLORS[canvasColorIndex] : '#000000',
         textColor: mainTextObj?.color || '#FFFFFF',
         privacy: privacy,
-        type: bgMode === 'canvas' ? 'text' : (photoUri?.toLowerCase().match(/\.(mp4|mov)$/) ? 'video' : 'image'),
+        type: bgMode === 'canvas' ? 'text' : (photoUri?.toLowerCase().match(/\.(mp4|mov|webm)$/) ? 'video' : 'image'),
         music: musicData,
         overlays: payload
       };

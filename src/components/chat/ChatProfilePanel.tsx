@@ -6,6 +6,7 @@ import { useSelector } from 'react-redux';
 import { ENDPOINTS, SOCKET_SERVER_URL } from '../../core/api/endpoints';
 import { axiosClient } from '../../core/api/axiosClient';
 import { getMediaUrl } from '../../utils/mediaUtils';
+import { isMessageStarredByUser } from '../../utils/messageHelpers';
 import { RootState } from '../../store';
 import { useUserProfileNavigation } from '../../hooks/useUserProfileNavigation';
 import { useToast } from '../../context/ToastContext';
@@ -31,6 +32,8 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
   const [showStarredModal, setShowStarredModal] = useState(false);
   const [starredList, setStarredList] = useState<any[]>([]);
   const [lightboxMedia, setLightboxMedia] = useState<LightboxMediaItem | null>(null);
+  const currentUser = useSelector((state: RootState) => state.auth.user);
+  const currentUserId = currentUser?._id || currentUser?.id;
   
   const messages = useSelector((state: RootState) => (state.chat as any).messagesByChat?.[chatId] || EMPTY_ARRAY);
   const mediaMessages = messages.filter((m: any) => {
@@ -71,9 +74,9 @@ export default function ChatProfilePanel({ visible, onClose, user, chatId }: Cha
       const filtered = Array.isArray(allStarred)
         ? allStarred.filter((m: any) => !chatId || String(m.chat?._id || m.chat) === String(chatId))
         : [];
-      setStarredList(filtered.length > 0 ? filtered : messages.filter((m: any) => m?.isStarred));
+      setStarredList(filtered.length > 0 ? filtered : messages.filter((m: any) => isMessageStarredByUser(m?.isStarred, currentUserId)));
     } catch {
-      setStarredList(messages.filter((m: any) => m?.isStarred));
+      setStarredList(messages.filter((m: any) => isMessageStarredByUser(m?.isStarred, currentUserId)));
     }
     setShowStarredModal(true);
   };

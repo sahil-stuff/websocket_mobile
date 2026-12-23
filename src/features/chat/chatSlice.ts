@@ -391,6 +391,17 @@ export const chatSlice = createSlice({
       const { chatId, isTyping, userName } = action.payload;
       state.typingStatus[chatId] = { isTyping, userName: userName || 'Someone' };
     },
+    clearChatMessages: (state, action: PayloadAction<string>) => {
+      const chatId = action.payload;
+      if (!chatId) return;
+      state.messagesByChat[chatId] = [];
+      if (Array.isArray(state.conversations)) {
+        const conv = state.conversations.find((c: any) => c._id === chatId || c.id === chatId);
+        if (conv) {
+          conv.lastMessage = null;
+        }
+      }
+    },
     messageRead: (
       state,
       action: PayloadAction<{ messageId: string; chatId: string; readAt?: string }>
@@ -427,8 +438,6 @@ export const chatSlice = createSlice({
       })
       .addCase(fetchMessages.fulfilled, (state, action) => {
         const { chatId, messages } = action.payload;
-        const existing = state.messagesByChat[chatId] || [];
-
         const map = new Map<string, any>();
         for (const m of messages) {
           if (m && (m._id || m.id)) {
@@ -436,20 +445,9 @@ export const chatSlice = createSlice({
             map.set(id, { ...m, _id: id });
           }
         }
-        for (const m of existing) {
-          if (m && (m._id || m.id)) {
-            const id = m._id || m.id;
-            if (!map.has(id)) {
-              map.set(id, { ...m, _id: id });
-            }
-          }
-        }
-
-        const merged = Array.from(map.values()).sort(
+        state.messagesByChat[chatId] = Array.from(map.values()).sort(
           (a, b) => new Date(a.createdAt || a.timestamp || 0).getTime() - new Date(b.createdAt || b.timestamp || 0).getTime()
         );
-
-        state.messagesByChat[chatId] = merged;
       })
       .addCase(sendMessage.fulfilled, (state, action) => {
         const payload: any = action.payload;
@@ -475,6 +473,7 @@ export const {
   messageDeleted,
   userTyping,
   messageRead,
+  clearChatMessages,
 } = chatSlice.actions;
 export default chatSlice.reducer;
 

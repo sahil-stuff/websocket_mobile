@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDispatch } from 'react-redux';
+import * as LocalAuthentication from 'expo-local-authentication';
 import { setCredentials } from '../../src/features/auth/authSlice';
 import { activateAccountSession } from '../../src/core/auth/sessionLifecycle';
-import { setSecureItem } from '../../src/core/storage/secureStore';
+import { setSecureItem, getSecureItem } from '../../src/core/storage/secureStore';
 import { theme } from '../../src/theme/tokens';
 import { ASTRA_APP } from '../../src/theme/astraAppTokens';
 import { authApi } from '../../src/services/api';
@@ -28,6 +29,85 @@ export default function LoginScreen() {
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  // Biometric hardware/enrollment detection
+  const [biometricsAvailable, setBiometricsAvailable] = useState(false);
+  const [biometricLabel, setBiometricLabel] = useState('Unlock with Biometrics');
+  const [biometricLoading, setBiometricLoading] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const hasHardware = await LocalAuthentication.hasHardwareAsync();
+        const isEnrolled = hasHardware ? await LocalAuthentication.isEnrolledAsync() : false;
+        if (!mounted) return;
+        setBiometricsAvailable(hasHardware && isEnrolled);
+        if (hasHardware) {
+          const types = await LocalAuthentication.supportedAuthenticationTypesAsync();
+          if (types.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
+            setBiometricLabel('Unlock with Fingerprint');
+          } else {
+            setBiometricLabel('Unlock with Biometrics');
+          }
+        }
+      } catch {
+        if (mounted) setBiometricsAvailable(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleBiometricUnlock = async () => {
+    if (biometricLoading) return;
+    setBiometricLoading(true);
+    try {
+      const hasHardware = await LocalAuthentication.hasHardwareAsync();
+      const isEnrolled = hasHardware ? await LocalAuthentication.isEnrolledAsync() : false;
+      if (!hasHardware || !isEnrolled) {
+        showError('Biometrics not enrolled on this device. Please log in with your password.');
+        return;
+      }
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Unlock WebSocket Mobile',
+        cancelLabel: 'Use Password',
+        fallbackLabel: 'Use Passcode',
+      });
+      if (!result.success) {
+        const authErr = 'error' in result ? result.error : undefined;
+        if (authErr !== 'user_cancel' && authErr !== 'system_cancel') {
+          showError('Biometric authentication failed.');
+        }
+        return;
+      }
+      const savedToken = await getSecureItem('accessToken');
+      if (!savedToken) {
+        showError('No saved session found. Please log in with your password first.');
+        return;
+      }
+      const meRes = await axiosClient.get(ENDPOINTS.AUTH.ME);
+      const user = meRes.data?.user || meRes.data?.data?.user || meRes.data?.data || meRes.data;
+      if (!user || (!user._id && !user.id)) {
+        showError('Saved session expired. Please log in with your password.');
+        return;
+      }
+      await setSecureItem('rememberSession', rememberMe ? 'true' : 'false');
+      const { socketClient } = await import('../../src/core/socket/socketClient');
+      const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
+      const { store: reduxStore } = await import('../../src/store');
+      await activateAccountSession(user, savedToken, dispatch);
+      socketClient.connect(savedToken);
+      registerSocketEventBus(reduxStore);
+      showSuccess('Unlocked with biometrics!');
+      router.replace('/(tabs)' as any);
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Saved session expired. Please log in with your password.');
+    } finally {
+      setBiometricLoading(false);
+    }
+  };
 
   // OTP Login State
   const [showOtpModal, setShowOtpModal] = useState(false);
@@ -242,6 +322,7 @@ export default function LoginScreen() {
     if (token && user) {
       await setSecureItem('accessToken', token);
       if (refreshToken) await setSecureItem('refreshToken', refreshToken);
+      await setSecureItem('rememberSession', rememberMe ? 'true' : 'false');
       const { socketClient } = await import('../../src/core/socket/socketClient');
       const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
       const { store: reduxStore } = await import('../../src/store');
@@ -276,7 +357,8 @@ export default function LoginScreen() {
       if (token && user) {
         await setSecureItem('accessToken', token);
         if (refreshToken) await setSecureItem('refreshToken', refreshToken);
-        const { socketClient } = await import('../../src/core/socket/socketClient');
+        await setSecureItem('rememberSession', rememberMe ? 'true' : 'false');
+      const { socketClient } = await import('../../src/core/socket/socketClient');
         const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
         const { store: reduxStore } = await import('../../src/store');
         await activateAccountSession(user, token, dispatch);
@@ -316,6 +398,7 @@ export default function LoginScreen() {
 
       if (token) await setSecureItem('accessToken', token);
       if (refreshToken) await setSecureItem('refreshToken', refreshToken);
+      await setSecureItem('rememberSession', rememberMe ? 'true' : 'false');
       const { socketClient } = await import('../../src/core/socket/socketClient');
       const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
       const { store: reduxStore } = await import('../../src/store');
@@ -457,10 +540,13 @@ export default function LoginScreen() {
 
         {/* Biometric Link */}
         <TouchableOpacity
-          onPress={() => router.push('/(auth)/biometric-unlock' as any)}
+          onPress={handleBiometricUnlock}
+          disabled={biometricLoading}
           style={styles.biometricButton}
         >
-          <Text style={styles.biometricButtonText}>🔒 Unlock with FaceID / TouchID</Text>
+          <Text style={styles.biometricButtonText}>
+            {biometricLoading ? 'Verifying...' : `🔒 ${biometricsAvailable ? biometricLabel : 'Unlock with Biometrics'}`}
+          </Text>
         </TouchableOpacity>
 
         {/* Footer */}

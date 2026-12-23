@@ -9,6 +9,7 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   deleteNotification,
+  updated as updateNotification,
 } from '../../src/features/notifications/notificationSlice';
 import { axiosClient } from '../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../src/core/api/endpoints';
@@ -38,8 +39,10 @@ export default function NotificationsScreen() {
     try {
       if (action === 'accept' && relatedHandle) {
         await axiosClient.post(ENDPOINTS.FRIENDS.ACCEPT, { from: relatedHandle });
+        dispatch(updateNotification({ id, status: 'accepted', isRead: true }));
       } else if (action === 'decline' && relatedHandle) {
         await axiosClient.post(ENDPOINTS.FRIENDS.REJECT, { from: relatedHandle });
+        dispatch(updateNotification({ id, status: 'declined', isRead: true }));
       }
       dispatch(markNotificationRead(id));
     } catch (err) {

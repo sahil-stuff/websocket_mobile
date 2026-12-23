@@ -253,6 +253,16 @@ export default function MeetingRoomScreen() {
   const [breakoutRooms, setBreakoutRooms] = useState<any[]>([]);
   const [breakoutCount, setBreakoutCount] = useState('2');
   const [activeBreakoutRoom, setActiveBreakoutRoom] = useState<string | null>(null);
+  const [breakoutBroadcastInput, setBreakoutBroadcastInput] = useState('');
+  const [breakoutLoading, setBreakoutLoading] = useState(false);
+
+  // Whiteboard Invite & Alias State
+  const [whiteboardInvite, setWhiteboardInvite] = useState<{ invitedByName: string; allowAnonymousWhiteboard: boolean } | null>(null);
+  const [showWhiteboardAliasModal, setShowWhiteboardAliasModal] = useState(false);
+  const [whiteboardAliasInput, setWhiteboardAliasInput] = useState('');
+  const [whiteboardAnonymous, setWhiteboardAnonymous] = useState(false);
+  const [whiteboardDisplayAlias, setWhiteboardDisplayAlias] = useState('');
+  const [allowAnonymousWhiteboard, setAllowAnonymousWhiteboard] = useState(false);
 
   // Polls & Q&A
   const [polls, setPolls] = useState<any[]>([]);
@@ -274,6 +284,18 @@ export default function MeetingRoomScreen() {
     (meetingData?.host && authUser?._id && meetingData.host === authUser._id) ||
     participants.some(p => (p.userId === authUser?._id || p.user?._id === authUser?._id) && (p.role === 'host' || p.role === 'owner'))
   );
+
+  const isCoHost = Boolean(
+    (Array.isArray(meetingData?.coHosts) &&
+      authUser?._id &&
+      meetingData.coHosts.some((c: any) => String(c?._id || c) === String(authUser._id))) ||
+    participants.some(
+      p =>
+        (p.userId === authUser?._id || p.user?._id === authUser?._id) &&
+        (p.role === 'co-host' || p.role === 'cohost' || p.role === 'moderator')
+    )
+  );
+  const isModerator = isHost || isCoHost;
 
   // Draggable PIP Coordinates
   const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -432,6 +454,12 @@ export default function MeetingRoomScreen() {
         socket.on('meeting:joined', (data: any) => {
           joinedRef.current = true;
           setMeetingData(data.meeting);
+          if (typeof data.meeting?.allowAnonymousWhiteboard === 'boolean') {
+            setAllowAnonymousWhiteboard(data.meeting.allowAnonymousWhiteboard);
+          }
+          if (Array.isArray(data.meeting?.breakoutRooms)) {
+            setBreakoutRooms(data.meeting.breakoutRooms);
+          }
 
           const rawParticipants: any[] = data.participants || data.meeting?.participants || [];
           const formatted: MeetingParticipant[] = rawParticipants.map((p: any) => ({
@@ -560,13 +588,48 @@ export default function MeetingRoomScreen() {
           setChatMessages(prev => [...prev, msg]);
         });
 
-        socket.on('whiteboard:invited', (data: any) => {
-          showInfo(`${data.invitedBy?.name || 'A meeting member'} invited you to join the Whiteboard!`);
-          setShowWhiteboard(true);
+        const handleWhiteboardInvite = (data: any) => {
+          const allowAnon = Boolean(data?.allowAnonymousWhiteboard ?? meetingData?.allowAnonymousWhiteboard);
+          if (typeof data?.allowAnonymousWhiteboard === 'boolean') {
+            setAllowAnonymousWhiteboard(data.allowAnonymousWhiteboard);
+          }
+          setWhiteboardAliasInput(displayNameInput || authUser?.name || 'User');
+          setWhiteboardAnonymous(false);
+          setWhiteboardInvite({
+            invitedByName: data?.invitedBy?.name || data?.invitedByName || 'A meeting member',
+            allowAnonymousWhiteboard: allowAnon,
+          });
+        };
+
+        socket.on('whiteboard:invite', handleWhiteboardInvite);
+        socket.on('whiteboard:invited', handleWhiteboardInvite);
+
+        socket.on('whiteboard:permissions-updated', (data: any) => {
+          if (typeof data?.allowAnonymousWhiteboard === 'boolean') {
+            setAllowAnonymousWhiteboard(data.allowAnonymousWhiteboard);
+          }
         });
 
         socket.on('tictactoe:winner-announced', (data: { winner: string; winType: string }) => {
           showSuccess(`🏆 Tic-Tac-Toe Winner: ${data.winner} (${data.winType})!`);
+        });
+
+        socket.on('meeting:breakout-rooms-updated', (data: any) => {
+          const rooms = Array.isArray(data) ? data : (data?.rooms || data?.breakoutRooms || []);
+          setBreakoutRooms(rooms);
+        });
+
+        socket.on('meeting:breakout-broadcast', (data: any) => {
+          const msg = data?.message || data?.text || '';
+          if (msg) {
+            showInfo(`Breakout Broadcast: ${msg}`);
+          }
+        });
+
+        socket.on('meeting:breakout-closed', () => {
+          setBreakoutRooms([]);
+          setActiveBreakoutRoom(null);
+          showInfo('Breakout rooms have been closed.');
         });
 
         socket.on('meeting:reaction', (data: { userId: string; emoji: string }) => {
@@ -615,6 +678,14 @@ export default function MeetingRoomScreen() {
         socket.off('meeting:lock-toggled');
         socket.off('webrtc:signal');
         socket.off('meeting:chat-message');
+        socket.off('whiteboard:invite');
+        socket.off('whiteboard:invited');
+        socket.off('whiteboard:permissions-updated');
+        socket.off('tictactoe:winner-announced');
+        socket.off('meeting:reaction');
+        socket.off('meeting:breakout-rooms-updated');
+        socket.off('meeting:breakout-broadcast');
+        socket.off('meeting:breakout-closed');
         socket.off('meeting:error');
         socket.off('meeting:ended');
         socket.off('meeting:poll-created');
@@ -748,6 +819,109 @@ export default function MeetingRoomScreen() {
     setChatInput('');
   };
 
+  // Breakout Rooms API & Socket Actions
+  const fetchBreakoutRooms = async () => {
+    try {
+      const res = await axiosClient.get(ENDPOINTS.MEETINGS.BREAKOUT_ROOMS(id as string));
+      const rooms = res.data?.rooms || res.data?.data?.rooms || res.data?.data?.breakoutRooms || [];
+      setBreakoutRooms(rooms);
+    } catch (e) {
+      console.warn('[MeetingRoom] Failed to fetch breakout rooms:', e);
+    }
+  };
+
+  const handleCreateBreakoutRooms = async () => {
+    const num = Math.max(1, Math.min(20, parseInt(breakoutCount, 10) || 2));
+    setBreakoutLoading(true);
+    try {
+      const res = await axiosClient.post(ENDPOINTS.MEETINGS.BREAKOUT_ROOMS(id as string), { numRooms: num });
+      const rooms = res.data?.rooms || res.data?.data?.rooms || res.data?.data?.breakoutRooms || [];
+      setBreakoutRooms(rooms);
+      socketClient.getSocket()?.emit('meeting:breakout-rooms-updated', { meetingId: id, rooms });
+      showSuccess(`Created ${rooms.length || num} breakout rooms`);
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Failed to create breakout rooms');
+    } finally {
+      setBreakoutLoading(false);
+    }
+  };
+
+  const handleBroadcastBreakout = async () => {
+    const msg = breakoutBroadcastInput.trim();
+    if (!msg) return;
+    setBreakoutLoading(true);
+    try {
+      await axiosClient.post(`${ENDPOINTS.MEETINGS.BREAKOUT_ROOMS(id as string)}/broadcast`, { message: msg });
+      socketClient.getSocket()?.emit('meeting:breakout-broadcast', { meetingId: id, message: msg });
+      setBreakoutBroadcastInput('');
+      showSuccess('Broadcast sent to all breakout rooms');
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Failed to broadcast message');
+    } finally {
+      setBreakoutLoading(false);
+    }
+  };
+
+  const handleCloseBreakoutRooms = async (roomId?: string) => {
+    const targetRoomId = roomId || breakoutRooms[0]?.id || breakoutRooms[0]?._id || 'all';
+    setBreakoutLoading(true);
+    try {
+      await axiosClient.delete(`${ENDPOINTS.MEETINGS.BREAKOUT_ROOMS(id as string)}/${targetRoomId}`);
+      setBreakoutRooms([]);
+      setActiveBreakoutRoom(null);
+      socketClient.getSocket()?.emit('meeting:breakout-closed', { meetingId: id, roomId: targetRoomId });
+      showInfo('Breakout rooms closed');
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Failed to close breakout rooms');
+    } finally {
+      setBreakoutLoading(false);
+    }
+  };
+
+  const handleJoinBreakoutRoom = async (roomId: string, roomName: string) => {
+    try {
+      await axiosClient.post(`${ENDPOINTS.MEETINGS.BREAKOUT_ROOMS(id as string)}/${roomId}/join`);
+      socketClient.getSocket()?.emit('meeting:join-breakout', { meetingId: id, roomId });
+      setActiveBreakoutRoom(roomId);
+      showSuccess(`Joined ${roomName}`);
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Failed to join breakout room');
+    }
+  };
+
+  const handleLeaveBreakoutRoom = async (roomId: string) => {
+    try {
+      await axiosClient.post(`${ENDPOINTS.MEETINGS.BREAKOUT_ROOMS(id as string)}/${roomId}/leave`);
+      socketClient.getSocket()?.emit('meeting:leave-breakout', { meetingId: id, roomId });
+      setActiveBreakoutRoom(null);
+      showInfo('Returned to main meeting room');
+    } catch (err: any) {
+      showError(err?.response?.data?.message || 'Failed to leave breakout room');
+    }
+  };
+
+  const handleOpenWhiteboard = () => {
+    if (isModerator) {
+      setWhiteboardDisplayAlias(displayNameInput || authUser?.name || 'User');
+      setShowWhiteboard(true);
+    } else {
+      setWhiteboardAliasInput(whiteboardDisplayAlias || displayNameInput || authUser?.name || 'User');
+      setWhiteboardAnonymous(false);
+      setShowWhiteboardAliasModal(true);
+    }
+  };
+
+  const handleConfirmWhiteboardJoin = (allowAnonFlag: boolean) => {
+    const finalAlias =
+      allowAnonFlag && whiteboardAnonymous
+        ? 'Anonymous'
+        : whiteboardAliasInput.trim() || displayNameInput || authUser?.name || 'User';
+    setWhiteboardDisplayAlias(finalAlias);
+    setWhiteboardInvite(null);
+    setShowWhiteboardAliasModal(false);
+    setShowWhiteboard(true);
+  };
+
   const sendReaction = (emoji: string) => {
     const reactionId = Math.random().toString();
     setActiveReactions(prev => [...prev, { id: reactionId, emoji, userId: authUser?._id || 'me' }]);
@@ -856,7 +1030,7 @@ export default function MeetingRoomScreen() {
     displayName: displayNameInput || authUser?.name || 'You',
     avatarUrl: authUser?.avatar || null,
     showAvatar: showAvatarToggle,
-    role: isHost ? 'host' : 'participant',
+    role: isHost ? 'host' : isCoHost ? 'co-host' : 'participant',
     isMuted: muted,
     isVideoOff: videoOff,
   };
@@ -920,6 +1094,10 @@ export default function MeetingRoomScreen() {
             meetingId={id as string}
             participants={participants}
             isHost={isHost}
+            isModerator={isModerator}
+            displayAlias={whiteboardDisplayAlias || displayNameInput || authUser?.name || 'User'}
+            allowAnonymousWhiteboard={allowAnonymousWhiteboard}
+            onAllowAnonymousChange={setAllowAnonymousWhiteboard}
             onSessionEnded={() => setShowWhiteboard(false)}
           />
         ) : showChat ? (
@@ -1052,7 +1230,7 @@ export default function MeetingRoomScreen() {
             <MaterialIcons name="chat" size={28} color="#10b981" />
             <Text style={s.gridItemText}>Chat</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowWhiteboard(!showWhiteboard); }}>
+          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); if (showWhiteboard) { setShowWhiteboard(false); } else { handleOpenWhiteboard(); } }}>
             <MaterialIcons name="edit" size={28} color="#0ea5e9" />
             <Text style={s.gridItemText}>Whiteboard</Text>
           </TouchableOpacity>
@@ -1068,7 +1246,7 @@ export default function MeetingRoomScreen() {
             <Feather name="help-circle" size={28} color="#a855f7" />
             <Text style={s.gridItemText}>Q&A</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); setShowBreakoutRooms(true); }}>
+          <TouchableOpacity style={s.gridItem} onPress={() => { setShowMoreOptions(false); fetchBreakoutRooms(); setShowBreakoutRooms(true); }}>
             <Feather name="grid" size={28} color="#f97316" />
             <Text style={s.gridItemText}>Breakout</Text>
           </TouchableOpacity>
@@ -1077,10 +1255,12 @@ export default function MeetingRoomScreen() {
 
       {/* Participants & Host Controls Modal */}
       <ModalWrapper visible={showParticipantsModal} title={`Participants (${participants.length})`} onClose={() => setShowParticipantsModal(false)} maxModalHeight="75%">
-        {/* Host Controls Panel */}
-        {isHost && (
+        {/* Host / Co-Host Moderator Controls Panel */}
+        {isModerator && (
           <View style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 14, marginBottom: 16, gap: 10 }}>
-            <Text style={{ color: '#3b82f6', fontSize: 12, fontWeight: 'bold', textTransform: 'uppercase' }}>Host Controls</Text>
+            <Text style={{ color: '#3b82f6', fontSize: 12, fontWeight: 'bold', textTransform: 'uppercase' }}>
+              {isHost ? 'Host Controls' : 'Co-Host Moderator Controls'}
+            </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <TouchableOpacity style={s.hostBtn} onPress={handleHostMuteAll}>
                 <MaterialIcons name="mic-off" size={16} color="#fff" />
@@ -1090,10 +1270,12 @@ export default function MeetingRoomScreen() {
                 <MaterialIcons name={isLocked ? 'lock' : 'lock-open'} size={16} color="#fff" />
                 <Text style={s.hostBtnText}>{isLocked ? 'Unlock Meeting' : 'Lock Meeting'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[s.hostBtn, { backgroundColor: '#ef4444' }]} onPress={handleHostEndMeeting}>
-                <MaterialIcons name="call-end" size={16} color="#fff" />
-                <Text style={s.hostBtnText}>End Meeting</Text>
-              </TouchableOpacity>
+              {isHost && (
+                <TouchableOpacity style={[s.hostBtn, { backgroundColor: '#ef4444' }]} onPress={handleHostEndMeeting}>
+                  <MaterialIcons name="call-end" size={16} color="#fff" />
+                  <Text style={s.hostBtnText}>End Meeting</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         )}
@@ -1125,8 +1307,8 @@ export default function MeetingRoomScreen() {
                   </View>
                 </TouchableOpacity>
 
-                {/* Participant Host Action Buttons */}
-                {isHost && p.userId !== authUser?._id && (
+                {/* Participant Moderator Action Buttons */}
+                {isModerator && p.userId !== authUser?._id && (
                   <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                     <TouchableOpacity
                       style={{ padding: 6, backgroundColor: 'rgba(239,68,68,0.15)', borderRadius: 8 }}
@@ -1143,10 +1325,10 @@ export default function MeetingRoomScreen() {
       </ModalWrapper>
 
       {/* Breakout Rooms Modal */}
-      <ModalWrapper visible={showBreakoutRooms} title={`Breakout Rooms (${breakoutRooms.length})`} onClose={() => setShowBreakoutRooms(false)} maxModalHeight="70%">
-        {isHost && (
-          <View style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 14, marginBottom: 16 }}>
-            <Text style={{ color: '#fff', fontSize: 14, fontWeight: 'bold', marginBottom: 8 }}>Create Breakout Rooms</Text>
+      <ModalWrapper visible={showBreakoutRooms} title={`Breakout Rooms (${breakoutRooms.length})`} onClose={() => setShowBreakoutRooms(false)} maxModalHeight="75%">
+        {isModerator && (
+          <View style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 14, marginBottom: 16, gap: 10 }}>
+            <Text style={{ color: '#fff', fontSize: 14, fontWeight: 'bold' }}>Create Breakout Rooms</Text>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
               <TextInput
                 style={{ flex: 1, backgroundColor: '#1e293b', color: '#fff', padding: 10, borderRadius: 8, fontSize: 14 }}
@@ -1157,44 +1339,170 @@ export default function MeetingRoomScreen() {
                 placeholderTextColor="#64748b"
               />
               <TouchableOpacity
-                style={{ backgroundColor: '#3b82f6', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8 }}
-                onPress={() => {
-                  const num = parseInt(breakoutCount) || 2;
-                  const rooms = Array.from({ length: num }, (_, idx) => ({ id: `room_${idx + 1}`, name: `Breakout Room ${idx + 1}` }));
-                  setBreakoutRooms(rooms);
-                }}
+                style={{ backgroundColor: '#3b82f6', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, opacity: breakoutLoading ? 0.6 : 1 }}
+                disabled={breakoutLoading}
+                onPress={handleCreateBreakoutRooms}
               >
                 <Text style={{ color: '#fff', fontWeight: 'bold' }}>Create</Text>
               </TouchableOpacity>
             </View>
+
+            {breakoutRooms.length > 0 && (
+              <>
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 }}>
+                  <TextInput
+                    style={{ flex: 1, backgroundColor: '#1e293b', color: '#fff', padding: 10, borderRadius: 8, fontSize: 13 }}
+                    value={breakoutBroadcastInput}
+                    onChangeText={setBreakoutBroadcastInput}
+                    placeholder="Broadcast message to all rooms..."
+                    placeholderTextColor="#64748b"
+                  />
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#10b981', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, opacity: breakoutLoading ? 0.6 : 1 }}
+                    disabled={breakoutLoading || !breakoutBroadcastInput.trim()}
+                    onPress={handleBroadcastBreakout}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>Send</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  style={{ backgroundColor: '#ef4444', paddingVertical: 10, borderRadius: 8, alignItems: 'center', marginTop: 2, opacity: breakoutLoading ? 0.6 : 1 }}
+                  disabled={breakoutLoading}
+                  onPress={() => handleCloseBreakoutRooms()}
+                >
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>Close All Breakout Rooms</Text>
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         )}
 
         {breakoutRooms.length === 0 ? (
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 24 }}>
             <MaterialIcons name="grid-view" size={44} color="#3b82f6" style={{ marginBottom: 12 }} />
             <Text style={{ color: '#94a3b8', fontSize: 15 }}>No breakout rooms created yet</Text>
           </View>
         ) : (
           <ScrollView style={{ flex: 1 }}>
-            {breakoutRooms.map((room, idx) => (
-              <View key={room.id || idx} style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 12, marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View>
-                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>{room.name || `Breakout Room ${idx + 1}`}</Text>
+            {breakoutRooms.map((room, idx) => {
+              const roomId = room.id || room._id || `room_${idx + 1}`;
+              const roomName = room.name || `Breakout Room ${idx + 1}`;
+              const isJoinedRoom = activeBreakoutRoom === roomId;
+              return (
+                <View key={roomId} style={{ backgroundColor: '#0f172a', padding: 14, borderRadius: 12, marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>{roomName}</Text>
+                    <Text style={{ color: '#94a3b8', fontSize: 12, marginTop: 2 }}>
+                      {Array.isArray(room.participants) ? `${room.participants.length} participant(s)` : 'Open room'}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    {isJoinedRoom ? (
+                      <TouchableOpacity
+                        style={{ backgroundColor: '#f59e0b', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
+                        onPress={() => handleLeaveBreakoutRoom(roomId)}
+                      >
+                        <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>Leave</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <TouchableOpacity
+                        style={{ backgroundColor: '#3b82f6', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
+                        onPress={() => handleJoinBreakoutRoom(roomId, roomName)}
+                      >
+                        <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>Join Room</Text>
+                      </TouchableOpacity>
+                    )}
+                    {isModerator && (
+                      <TouchableOpacity
+                        style={{ backgroundColor: 'rgba(239,68,68,0.2)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                        onPress={() => handleCloseBreakoutRooms(roomId)}
+                      >
+                        <Feather name="trash-2" size={14} color="#ef4444" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
-                <TouchableOpacity
-                  style={{ backgroundColor: '#3b82f6', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}
-                  onPress={() => {
-                    setActiveBreakoutRoom(room.id);
-                    showSuccess(`Joined ${room.name}`);
-                  }}
-                >
-                  <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>Join Room</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
+              );
+            })}
           </ScrollView>
         )}
+      </ModalWrapper>
+
+      {/* Whiteboard Invite Accept / Decline & Alias Modal */}
+      <ModalWrapper
+        visible={Boolean(whiteboardInvite) || showWhiteboardAliasModal}
+        title={whiteboardInvite ? 'Whiteboard Invitation' : 'Join Whiteboard'}
+        onClose={() => {
+          setWhiteboardInvite(null);
+          setShowWhiteboardAliasModal(false);
+        }}
+      >
+        <View style={{ paddingVertical: 8, gap: 14 }}>
+          <Text style={{ color: '#cbd5e1', fontSize: 14 }}>
+            {whiteboardInvite
+              ? `${whiteboardInvite.invitedByName} invited you to collaborate on the Whiteboard.`
+              : 'Choose how your name appears on whiteboard strokes.'}
+          </Text>
+
+          <View style={{ gap: 6 }}>
+            <Text style={{ color: '#94a3b8', fontSize: 12, fontWeight: '600' }}>Display Name / Alias</Text>
+            <TextInput
+              style={{
+                backgroundColor: '#0f172a',
+                color: '#fff',
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                borderRadius: 10,
+                fontSize: 14,
+                opacity: whiteboardAnonymous ? 0.5 : 1,
+              }}
+              value={whiteboardAliasInput}
+              onChangeText={setWhiteboardAliasInput}
+              editable={!whiteboardAnonymous}
+              placeholder="Enter your name or alias"
+              placeholderTextColor="#64748b"
+            />
+          </View>
+
+          {(whiteboardInvite?.allowAnonymousWhiteboard || allowAnonymousWhiteboard || meetingData?.allowAnonymousWhiteboard) && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#0f172a', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 }}>
+              <Text style={{ color: '#e2e8f0', fontSize: 14, fontWeight: '600' }}>Join as Anonymous</Text>
+              <Switch
+                value={whiteboardAnonymous}
+                onValueChange={setWhiteboardAnonymous}
+                trackColor={{ false: '#334155', true: '#3b82f6' }}
+                thumbColor="#fff"
+              />
+            </View>
+          )}
+
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+            <TouchableOpacity
+              style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.08)', paddingVertical: 12, borderRadius: 10, alignItems: 'center' }}
+              onPress={() => {
+                setWhiteboardInvite(null);
+                setShowWhiteboardAliasModal(false);
+              }}
+            >
+              <Text style={{ color: '#cbd5e1', fontSize: 14, fontWeight: '600' }}>
+                {whiteboardInvite ? 'Decline' : 'Cancel'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ flex: 1, backgroundColor: '#3b82f6', paddingVertical: 12, borderRadius: 10, alignItems: 'center' }}
+              onPress={() =>
+                handleConfirmWhiteboardJoin(
+                  Boolean(whiteboardInvite?.allowAnonymousWhiteboard || allowAnonymousWhiteboard || meetingData?.allowAnonymousWhiteboard)
+                )
+              }
+            >
+              <Text style={{ color: '#fff', fontSize: 14, fontWeight: 'bold' }}>
+                {whiteboardInvite ? 'Accept & Join' : 'Join Whiteboard'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </ModalWrapper>
 
       {/* Reactions Panel Modal */}
