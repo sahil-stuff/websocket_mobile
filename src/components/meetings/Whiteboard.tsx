@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, Modal, ScrollView, Platform, Image } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, Modal, ScrollView, Platform, Image, Switch } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Feather } from '@expo/vector-icons';
 import { socketClient } from '../../core/socket/socketClient';
@@ -39,11 +39,19 @@ export default function Whiteboard({
   meetingId, 
   participants = [],
   isHost = false,
+  isModerator = false,
+  displayAlias,
+  allowAnonymousWhiteboard = false,
+  onAllowAnonymousChange,
   onSessionEnded 
 }: { 
   meetingId: string, 
   participants?: any[],
   isHost?: boolean,
+  isModerator?: boolean,
+  displayAlias?: string,
+  allowAnonymousWhiteboard?: boolean,
+  onAllowAnonymousChange?: (val: boolean) => void,
   onSessionEnded?: () => void
 }) {
   const webviewRef = useRef<WebView>(null);
@@ -65,15 +73,24 @@ export default function Whiteboard({
   const [globalMode, setGlobalMode] = useState<'all' | 'restricted'>('all');
   const [restrictedUserIds, setRestrictedUserIds] = useState<string[]>([]);
   const [allowedUserIds, setAllowedUserIds] = useState<string[]>([]);
+  const [allowAnonymous, setAllowAnonymous] = useState<boolean>(allowAnonymousWhiteboard);
+  const [latestDrawer, setLatestDrawer] = useState<{ userId: string; label: string } | null>(null);
+  const [activeDrawers, setActiveDrawers] = useState<Record<string, string>>({});
 
   const userIdRef = useRef<string>(`${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
   const authUser = useSelector((state: RootState) => state.auth.user);
 
   // Computed permission status for current user
+  const canModerate = isHost || isModerator;
   const currentUserId = authUser?._id || userIdRef.current;
+  const effectiveUserName = (displayAlias && displayAlias.trim()) || authUser?.name || authUser?.handle || 'User';
   const isUserRestricted = restrictedUserIds.includes(currentUserId);
   const isUserAllowed = allowedUserIds.includes(currentUserId);
-  const myCanDraw = isHost || (globalMode === 'all' ? !isUserRestricted : isUserAllowed);
+  const myCanDraw = canModerate || (globalMode === 'all' ? !isUserRestricted : isUserAllowed);
+
+  useEffect(() => {
+    setAllowAnonymous(allowAnonymousWhiteboard);
+  }, [allowAnonymousWhiteboard]);
 
   // Available colors for the palette (fallback if server doesn't assign)
   const colors = [
@@ -101,9 +118,13 @@ export default function Whiteboard({
       return () => clearTimeout(timer);
     }
 
-    // Join whiteboard room with userName
-    const userName = authUser?.name || authUser?.handle || 'User';
-    socket.emit('whiteboard:join', { meetingId, userId: currentUserId, userName });
+    // Join whiteboard room with userName / displayAlias
+    socket.emit('whiteboard:join', {
+      meetingId,
+      userId: currentUserId,
+      userName: effectiveUserName,
+      displayAlias: effectiveUserName,
+    });
 
     const handleWhiteboardJoined = (data: any) => {
       if (data.assignedColor) {
@@ -120,7 +141,7 @@ export default function Whiteboard({
       }
     };
 
-    const handleUserJoined = (data: { userId: string; userName: string; color: string; colorName: string; emoji: string }) => {
+    const handleUserJoined = (data: { userId: string; userName: string; displayAlias?: string; color: string; colorName: string; emoji: string }) => {
       if (data.userId === currentUserId) {
         setMyColor(data.color);
         setMyColorName(data.colorName);
@@ -129,17 +150,48 @@ export default function Whiteboard({
         setCurrentColorName(data.colorName);
         return;
       }
+      const label = data.displayAlias || data.userName || 'Participant';
+      setActiveDrawers(prev => ({ ...prev, [data.userId]: label }));
       console.log('[Whiteboard] User joined:', data);
     };
 
     const handleUserLeft = (data: { userId: string }) => {
+      setActiveDrawers(prev => {
+        const next = { ...prev };
+        delete next[data.userId];
+        return next;
+      });
       console.log('[Whiteboard] User left:', data);
     };
 
-    const handleRemoteDraw = (data: { userId: string; action: string; data: any; timestamp: string }) => {
+    const handleRemoteDraw = (data: { userId: string; userName?: string; displayAlias?: string; action: string; data: any; timestamp: string }) => {
       if (data.userId === currentUserId) return;
+      const drawerLabel = data.displayAlias || data.userName || data.data?.displayAlias || data.data?.userName || 'Participant';
+      setLatestDrawer({ userId: data.userId, label: drawerLabel });
+      setActiveDrawers(prev => ({ ...prev, [data.userId]: drawerLabel }));
       console.log('[Whiteboard] Received remote draw:', data);
-      webviewRef.current?.postMessage(JSON.stringify({ type: 'REMOTE_DRAW', action: data.action, data: data.data }));
+      webviewRef.current?.postMessage(JSON.stringify({
+        type: 'REMOTE_DRAW',
+        action: data.action,
+        data: {
+          ...data.data,
+          userId: data.userId,
+          userName: data.userName || data.data?.userName,
+          displayAlias: drawerLabel,
+        },
+      }));
+    };
+
+    const handleRemoteModify = (data: { userId: string; userName?: string; displayAlias?: string; objectId: string; changes: any }) => {
+      if (data.userId === currentUserId) return;
+      const drawerLabel = data.displayAlias || data.userName || data.changes?.displayAlias || data.changes?.userName || 'Participant';
+      setLatestDrawer({ userId: data.userId, label: drawerLabel });
+      setActiveDrawers(prev => ({ ...prev, [data.userId]: drawerLabel }));
+      webviewRef.current?.postMessage(JSON.stringify({
+        type: 'REMOTE_MODIFY',
+        objectId: data.objectId,
+        changes: data.changes,
+      }));
     };
 
     const handleRemoteClear = (data: { userId: string }) => {
@@ -160,12 +212,16 @@ export default function Whiteboard({
       showSuccess(`🏆 Tic-Tac-Toe Winner: ${data.winner} (${data.winType})!`);
     };
 
-    const handlePermissionsUpdated = (data: { globalMode: 'all' | 'restricted'; restrictedUserIds: string[]; allowedUserIds: string[] }) => {
+    const handlePermissionsUpdated = (data: { globalMode: 'all' | 'restricted'; restrictedUserIds: string[]; allowedUserIds: string[]; allowAnonymousWhiteboard?: boolean }) => {
       console.log('[Whiteboard] Permissions updated:', data);
       setGlobalMode(data.globalMode || 'all');
       setRestrictedUserIds(data.restrictedUserIds || []);
       setAllowedUserIds(data.allowedUserIds || []);
-      if (!isHost) {
+      if (typeof data.allowAnonymousWhiteboard === 'boolean') {
+        setAllowAnonymous(data.allowAnonymousWhiteboard);
+        onAllowAnonymousChange?.(data.allowAnonymousWhiteboard);
+      }
+      if (!canModerate) {
         if (data.globalMode === 'restricted') {
           showInfo('Whiteboard drawing mode set to Restricted by host.');
         } else {
@@ -183,6 +239,7 @@ export default function Whiteboard({
     socket.on('whiteboard:user-joined', handleUserJoined);
     socket.on('whiteboard:user-left', handleUserLeft);
     socket.on('whiteboard:remote-draw', handleRemoteDraw);
+    socket.on('whiteboard:remote-modify', handleRemoteModify);
     socket.on('whiteboard:remote-clear', handleRemoteClear);
     socket.on('whiteboard:session-ended', handleSessionEnded);
     socket.on('whiteboard:permissions-updated', handlePermissionsUpdated);
@@ -200,15 +257,16 @@ export default function Whiteboard({
       socket.off('whiteboard:user-joined', handleUserJoined);
       socket.off('whiteboard:user-left', handleUserLeft);
       socket.off('whiteboard:remote-draw', handleRemoteDraw);
+      socket.off('whiteboard:remote-modify', handleRemoteModify);
       socket.off('whiteboard:remote-clear', handleRemoteClear);
       socket.off('whiteboard:session-ended', handleSessionEnded);
       socket.off('whiteboard:permissions-updated', handlePermissionsUpdated);
       socket.off('whiteboard:remote-tictactoe-win', handleRemoteTicTacToeWin);
       socket.off('tictactoe:winner-announced', handleRemoteTicTacToeWin);
-      socket.emit('whiteboard:leave', { meetingId, userId: currentUserId, userName });
+      socket.emit('whiteboard:leave', { meetingId, userId: currentUserId, userName: effectiveUserName });
       setIsConnected(false);
     };
-  }, [meetingId, authUser, isHost, currentUserId, onSessionEnded]);
+  }, [meetingId, authUser, canModerate, currentUserId, effectiveUserName, onSessionEnded]);
 
   const handleWebViewMessage = useCallback((event: any) => {
     try {
@@ -219,9 +277,30 @@ export default function Whiteboard({
 
       if (data.type === 'FABRIC_EVENT') {
         if (data.event === 'draw') {
-          socket.emit('whiteboard:draw', { meetingId, action: 'add', data: data.data });
+          setLatestDrawer({ userId: currentUserId, label: effectiveUserName });
+          setActiveDrawers(prev => ({ ...prev, [currentUserId]: effectiveUserName }));
+          socket.emit('whiteboard:draw', {
+            meetingId,
+            action: 'add',
+            userId: currentUserId,
+            userName: effectiveUserName,
+            displayAlias: effectiveUserName,
+            data: {
+              ...data.data,
+              userId: currentUserId,
+              userName: effectiveUserName,
+              displayAlias: effectiveUserName,
+            },
+          });
         } else if (data.event === 'modify') {
-          socket.emit('whiteboard:modify', { meetingId, objectId: data.objectId, changes: data.changes });
+          socket.emit('whiteboard:modify', {
+            meetingId,
+            objectId: data.objectId,
+            userId: currentUserId,
+            userName: effectiveUserName,
+            displayAlias: effectiveUserName,
+            changes: data.changes,
+          });
         }
       } else if (data.type === 'TICTACTOE_WIN') {
         showSuccess(`🏆 Tic-Tac-Toe Winner! ${data.winner} won via ${data.winType}`);
@@ -240,7 +319,7 @@ export default function Whiteboard({
     } catch (e) {
       console.error('[Whiteboard] Error parsing WebView message:', e);
     }
-  }, [meetingId]);
+  }, [meetingId, currentUserId, effectiveUserName]);
 
   // Send current tool/color/read-only status to WebView when changed
   useEffect(() => {
@@ -258,7 +337,22 @@ export default function Whiteboard({
     }));
   }, [currentTool, currentColor, myColor, brushSize, myCanDraw]);
 
-  // Host permission toggle logic
+  // Host / Co-host permission toggle logic
+  const handleToggleAllowAnonymous = (val: boolean) => {
+    setAllowAnonymous(val);
+    onAllowAnonymousChange?.(val);
+    const socket = socketClient.getSocket();
+    if (socket && socket.connected) {
+      socket.emit('whiteboard:permissions-update', {
+        meetingId,
+        globalMode,
+        restrictedUserIds,
+        allowedUserIds,
+        allowAnonymousWhiteboard: val,
+      });
+    }
+  };
+
   const handleToggleGlobalMode = (mode: 'all' | 'restricted') => {
     setGlobalMode(mode);
     const socket = socketClient.getSocket();
@@ -267,7 +361,8 @@ export default function Whiteboard({
         meetingId,
         globalMode: mode,
         restrictedUserIds,
-        allowedUserIds
+        allowedUserIds,
+        allowAnonymousWhiteboard: allowAnonymous,
       });
     }
   };
@@ -327,13 +422,14 @@ export default function Whiteboard({
     if (socket && socket.connected) {
       socket.emit('whiteboard:invite', {
         meetingId,
-        invitedUsers: selectedUsers
+        invitedUsers: selectedUsers,
+        allowAnonymousWhiteboard: allowAnonymous,
       });
     }
     showSuccess('Invitations sent!');
     setShowInvite(false);
     setSelectedUsers([]);
-  }, [meetingId, selectedUsers]);
+  }, [meetingId, selectedUsers, allowAnonymous]);
 
   // End session (host only)
   const handleEndSession = useCallback(() => {
@@ -341,7 +437,7 @@ export default function Whiteboard({
     if (socket && socket.connected) {
       socket.emit('whiteboard:end-session', { meetingId });
     }
-  }, [meetingId]);
+  }, [meetingId, currentUserId, effectiveUserName]);
 
   // Image Picker
   const pickImage = async () => {
@@ -389,6 +485,19 @@ export default function Whiteboard({
         <View style={[s.readOnlyBanner, { top: Platform.OS === 'ios' ? 90 : 60, left: 16 }]}>
           <Feather name="eye" size={14} color="#f59e0b" />
           <Text style={s.readOnlyText}>View-Only (Drawing Restricted)</Text>
+        </View>
+      )}
+
+      {(latestDrawer || Object.keys(activeDrawers).length > 0) && (
+        <View style={[s.attributionBanner, { top: Platform.OS === 'ios' ? 124 : 94, left: 16 }]}>
+          <Feather name="edit-2" size={12} color="#93c5fd" />
+          <Text style={s.attributionText} numberOfLines={1}>
+            {latestDrawer ? `Latest: ${latestDrawer.label}` : ''}
+            {latestDrawer && Object.keys(activeDrawers).length > 0 ? '  •  ' : ''}
+            {Object.keys(activeDrawers).length > 0
+              ? `Active: ${Object.values(activeDrawers).slice(0, 3).join(', ')}`
+              : ''}
+          </Text>
         </View>
       )}
 
@@ -530,19 +639,21 @@ export default function Whiteboard({
             <Text style={s.toolBtnText}>Clear</Text>
           </TouchableOpacity>
           
-          {isHost && (
+          {canModerate && (
             <TouchableOpacity style={[s.toolBtn, s.permBtn]} onPress={() => setShowPermissionsModal(true)}>
               <Feather name="shield" size={18} color="#fff" />
               <Text style={s.toolBtnText}>Access</Text>
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity style={[s.toolBtn, s.inviteBtn]} onPress={() => setShowInvite(true)}>
-            <Feather name="user-plus" size={18} color="#fff" />
-            <Text style={s.toolBtnText}>Invite</Text>
-          </TouchableOpacity>
+          {canModerate && (
+            <TouchableOpacity style={[s.toolBtn, s.inviteBtn]} onPress={() => setShowInvite(true)}>
+              <Feather name="user-plus" size={18} color="#fff" />
+              <Text style={s.toolBtnText}>Invite</Text>
+            </TouchableOpacity>
+          )}
           
-          {isHost && (
+          {canModerate && (
             <TouchableOpacity style={[s.toolBtn, s.endSessionBtn]} onPress={handleEndSession}>
               <Feather name="x-circle" size={18} color="#fff" />
               <Text style={s.toolBtnText}>End</Text>
@@ -584,6 +695,18 @@ export default function Whiteboard({
                 <Text style={[s.modeBtnText, globalMode === 'restricted' && { color: '#fff' }]}>Restricted</Text>
               </TouchableOpacity>
             </View>
+
+            {canModerate && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#1e293b', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, marginBottom: 14 }}>
+                <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>Allow Anonymous Drawing</Text>
+                <Switch
+                  value={allowAnonymous}
+                  onValueChange={handleToggleAllowAnonymous}
+                  trackColor={{ false: '#334155', true: '#3b82f6' }}
+                  thumbColor="#fff"
+                />
+              </View>
+            )}
 
             {/* Individual member list */}
             <Text style={{ color: '#94a3b8', fontSize: 13, fontWeight: 'bold', marginBottom: 8 }}>
@@ -655,6 +778,18 @@ export default function Whiteboard({
                 <Feather name="x" size={24} color="#fff" />
               </TouchableOpacity>
             </View>
+
+            {canModerate && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#1e293b', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, marginBottom: 10 }}>
+                <Text style={{ color: '#e2e8f0', fontSize: 13, fontWeight: '600' }}>Allow Anonymous Whiteboard</Text>
+                <Switch
+                  value={allowAnonymous}
+                  onValueChange={handleToggleAllowAnonymous}
+                  trackColor={{ false: '#334155', true: '#3b82f6' }}
+                  thumbColor="#fff"
+                />
+              </View>
+            )}
 
             {(() => {
               const inviteableParticipants = (participants || []).filter((p) => {
@@ -838,6 +973,23 @@ const s = StyleSheet.create({
     color: '#f59e0b',
     fontSize: 11,
     fontWeight: '600',
+  },
+  attributionBanner: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 14,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    maxWidth: '72%',
+    zIndex: 10,
+  },
+  attributionText: {
+    color: '#e2e8f0',
+    fontSize: 11,
+    fontWeight: '500',
   },
   
   // Bottom toolbar - compact
