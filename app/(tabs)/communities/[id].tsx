@@ -5,6 +5,8 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../../src/store';
 import { axiosClient } from '../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { useToast } from '../../../src/context/ToastContext';
@@ -16,6 +18,7 @@ const { width } = Dimensions.get('window');
 export default function CommunityDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
+  const currentUser = useSelector((state: RootState) => state.auth.user);
   const { showInfo } = useToast();
   const { navigateToProfile } = useUserProfileNavigation();
   const [activeTab, setActiveTab] = useState('Channels');
@@ -72,7 +75,18 @@ export default function CommunityDetailScreen() {
     );
   }
 
-  const isMember = community.isMember || community.joined;
+  const currentUserId = currentUser?._id || currentUser?.id;
+  const ownerId = typeof community.owner === 'object' ? (community.owner?._id || community.owner?.id) : community.owner;
+  const isOwnerById = Boolean(currentUserId && ownerId && String(ownerId) === String(currentUserId));
+  const isMemberInList = Boolean(
+    currentUserId &&
+    Array.isArray(community.members) &&
+    community.members.some((m: any) => {
+      const mId = m?.user?._id || m?.user?.id || (typeof m?.user === 'string' ? m.user : null) || m?._id || m?.id || (typeof m === 'string' ? m : null);
+      return mId && String(mId) === String(currentUserId);
+    })
+  );
+  const isMember = Boolean(community.isMember || community.joined || community.isOwner || isOwnerById || isMemberInList);
 
   return (
     <View style={s.root}>
@@ -84,7 +98,10 @@ export default function CommunityDetailScreen() {
             <MaterialIcons name="arrow-back" size={24} color="#ffffff" />
           </TouchableOpacity>
           {isMember ? (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <View style={s.joinedBadgeSmall}>
+                <Text style={s.joinedBadgeSmallText}>Joined</Text>
+              </View>
               <TouchableOpacity style={s.iconBtn}>
                 <MaterialIcons name="settings" size={20} color="#ffffff" />
               </TouchableOpacity>
@@ -128,29 +145,34 @@ export default function CommunityDetailScreen() {
             data={community.channels || []}
             keyExtractor={(item, i) => item._id || String(i)}
             ListEmptyComponent={<Text style={s.emptyText}>No channels available.</Text>}
-            renderItem={({ item }) => (
-              <TouchableOpacity 
-                style={s.channelRow}
-                onPress={() => {
-                  if (!isMember) {
-                    showInfo('You must join this community to view and participate in channels.');
-                    return;
-                  }
-                  const channelId = item._id || item.id;
-                  router.push({
-                    pathname: '/(tabs)/chats/[chatId]',
-                    params: { chatId: channelId, name: item.name || 'general', type: 'group' }
-                  });
-                }}
-              >
-                <MaterialIcons name="tag" size={20} color="#64748b" />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.channelName}>{item.name || 'general'}</Text>
-                  {item.description && <Text style={s.channelDesc} numberOfLines={1}>{item.description}</Text>}
-                </View>
-                {!isMember && <MaterialIcons name="lock" size={16} color="#64748b" />}
-              </TouchableOpacity>
-            )}
+            renderItem={({ item }) => {
+              const isVoiceChannel = item.type === 'voice' || item.channelType === 'voice';
+              return (
+                <TouchableOpacity
+                  style={s.channelRow}
+                  onPress={() => {
+                    if (!isMember) {
+                      showInfo('You must join this community to view and participate in channels.');
+                      return;
+                    }
+                    const channelId = item._id || item.id;
+                    if (!channelId) return;
+                    if (isVoiceChannel) {
+                      router.push(`/voice-room/${channelId}?roomName=${encodeURIComponent(item.name || 'Voice Channel')}` as any);
+                    } else {
+                      router.push(`/(tabs)/chats/groups/${channelId}` as any);
+                    }
+                  }}
+                >
+                  <MaterialIcons name={isVoiceChannel ? 'volume-up' : 'tag'} size={20} color="#64748b" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.channelName}>{item.name || 'general'}</Text>
+                    {item.description && <Text style={s.channelDesc} numberOfLines={1}>{item.description}</Text>}
+                  </View>
+                  {!isMember && <MaterialIcons name="lock" size={16} color="#64748b" />}
+                </TouchableOpacity>
+              );
+            }}
           />
         )}
 
@@ -224,6 +246,8 @@ const s = StyleSheet.create({
   iconBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },
   joinBtnSmall: { backgroundColor: '#1d4ed8', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 14 },
   joinBtnSmallText: { color: '#ffffff', fontWeight: 'bold', fontSize: 12 },
+  joinedBadgeSmall: { backgroundColor: 'rgba(15, 23, 42, 0.75)', borderWidth: 1, borderColor: '#3b82f6', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14 },
+  joinedBadgeSmallText: { color: '#60a5fa', fontWeight: 'bold', fontSize: 12 },
   profileSection: { alignItems: 'center', marginTop: -40, paddingHorizontal: 16 },
   avatarBox: { width: 80, height: 80, borderRadius: 24, backgroundColor: '#3b82f6', borderWidth: 4, borderColor: '#090d16', alignItems: 'center', justifyContent: 'center' },
   title: { color: '#ffffff', fontSize: 22, fontWeight: 'bold', marginTop: 10, textAlign: 'center' },
