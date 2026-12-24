@@ -224,7 +224,7 @@ export function registerSocketEventBus(store: Store): void {
       }
     }
 
-    store.dispatch({ type: 'chat/messageReceived', payload: data });
+    store.dispatch({ type: 'chat/messageReceived', payload: { ...data, isFromMe } });
 
     // OS notification for backgrounded incoming message
     if (!isFromMe) {
