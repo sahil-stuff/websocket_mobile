@@ -246,6 +246,17 @@ export const chatSlice = createSlice({
     setActiveChat: (state, action: PayloadAction<string | null>) => {
       state.activeChatId = action.payload;
     },
+    setActiveChatId: (state, action: PayloadAction<string | null>) => {
+      state.activeChatId = action.payload;
+    },
+    markChatRead: (state, action: PayloadAction<string>) => {
+      const chatId = action.payload;
+      if (!chatId || !Array.isArray(state.conversations)) return;
+      const conv = state.conversations.find((c: any) => c._id === chatId || c.id === chatId);
+      if (conv) {
+        conv.unreadCount = 0;
+      }
+    },
     messageReceived: (state, action: PayloadAction<any>) => {
       // The socket emits `{ chatId, message }`, but sometimes we might pass just the message directly
       const msg = action.payload.message ? action.payload.message : action.payload;
@@ -285,6 +296,16 @@ export const chatSlice = createSlice({
           const conv = state.conversations[convIndex];
           conv.lastMessage = lastMsgObj;
           conv.lastMessageAt = messageTimestamp;
+          const senderId = typeof msg.sender === 'object' ? (msg.sender?._id || msg.sender?.id) : msg.sender;
+          const currentUserId = action.payload?.currentUserId || action.payload?.myId || msg.currentUserId;
+          const isOwnMessage =
+            Boolean(msg.isFromMe || action.payload?.isFromMe) ||
+            msg.status === 'local_pending' ||
+            msg.status === 'sending' ||
+            (Boolean(currentUserId && senderId) && String(senderId) === String(currentUserId));
+          if (!exists && !isOwnMessage && state.activeChatId !== chatId) {
+            conv.unreadCount = (conv.unreadCount || 0) + 1;
+          }
           // Float active conversation to top
           if (convIndex > 0) {
             state.conversations.splice(convIndex, 1);
@@ -466,6 +487,8 @@ export const chatSlice = createSlice({
 
 export const {
   setActiveChat,
+  setActiveChatId,
+  markChatRead,
   messageReceived,
   reactionUpdated,
   messageStarToggled,

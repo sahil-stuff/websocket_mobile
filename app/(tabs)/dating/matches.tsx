@@ -119,7 +119,7 @@ export default function DatingMatchesScreen() {
         activeOpacity={0.8}
       >
         <Image
-          source={{ uri: photoUri || 'https://via.placeholder.com/80x80' }}
+          source={{ uri: photoUri || `https://api.dicebear.com/9.x/initials/png?seed=${encodeURIComponent(otherProfile?.displayName || 'Match')}` }}
           style={styles.avatar}
           resizeMode="cover"
         />

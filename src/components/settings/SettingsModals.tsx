@@ -601,7 +601,7 @@ export const BlockedUsersModal = ({ visible, onClose }: any) => {
           renderItem={({ item }) => (
             <View style={[styles.userRow, { borderBottomColor: colors.rowBorder }]}>
               <Image 
-                source={{ uri: item.avatar || 'https://via.placeholder.com/50' }} 
+                source={{ uri: item.avatar || `https://api.dicebear.com/9.x/initials/png?seed=${encodeURIComponent(item.name || item.handle || 'User')}` }} 
                 style={styles.avatar} 
               />
               <View style={styles.userInfo}>

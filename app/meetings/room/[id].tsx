@@ -626,10 +626,17 @@ export default function MeetingRoomScreen() {
           }
         });
 
-        socket.on('meeting:breakout-closed', () => {
-          setBreakoutRooms([]);
-          setActiveBreakoutRoom(null);
-          showInfo('Breakout rooms have been closed.');
+        socket.on('meeting:breakout-closed', (data?: { roomId?: string }) => {
+          const closedRoomId = data?.roomId;
+          if (closedRoomId && closedRoomId !== 'all') {
+            setBreakoutRooms(prev => prev.filter(r => (r.id || r._id) !== closedRoomId));
+            setActiveBreakoutRoom(prev => (prev === closedRoomId ? null : prev));
+            showInfo('A breakout room has been closed.');
+          } else {
+            setBreakoutRooms([]);
+            setActiveBreakoutRoom(null);
+            showInfo('Breakout rooms have been closed.');
+          }
         });
 
         socket.on('meeting:reaction', (data: { userId: string; emoji: string }) => {
@@ -863,14 +870,23 @@ export default function MeetingRoomScreen() {
   };
 
   const handleCloseBreakoutRooms = async (roomId?: string) => {
-    const targetRoomId = roomId || breakoutRooms[0]?.id || breakoutRooms[0]?._id || 'all';
+    const targetRoomId = roomId || 'all';
     setBreakoutLoading(true);
     try {
-      await axiosClient.delete(`${ENDPOINTS.MEETINGS.BREAKOUT_ROOMS(id as string)}/${targetRoomId}`);
-      setBreakoutRooms([]);
-      setActiveBreakoutRoom(null);
+      const res = await axiosClient.delete(`${ENDPOINTS.MEETINGS.BREAKOUT_ROOMS(id as string)}/${targetRoomId}`);
+      const remainingRooms = res.data?.rooms || res.data?.data?.rooms || res.data?.data?.breakoutRooms;
+      if (targetRoomId === 'all') {
+        setBreakoutRooms([]);
+        setActiveBreakoutRoom(null);
+      } else if (Array.isArray(remainingRooms)) {
+        setBreakoutRooms(remainingRooms);
+        setActiveBreakoutRoom(prev => (prev === targetRoomId ? null : prev));
+      } else {
+        setBreakoutRooms(prev => prev.filter(r => (r.id || r._id) !== targetRoomId));
+        setActiveBreakoutRoom(prev => (prev === targetRoomId ? null : prev));
+      }
       socketClient.getSocket()?.emit('meeting:breakout-closed', { meetingId: id, roomId: targetRoomId });
-      showInfo('Breakout rooms closed');
+      showInfo(targetRoomId === 'all' ? 'Breakout rooms closed' : 'Breakout room closed');
     } catch (err: any) {
       showError(err?.response?.data?.message || 'Failed to close breakout rooms');
     } finally {
@@ -1096,6 +1112,7 @@ export default function MeetingRoomScreen() {
             isHost={isHost}
             isModerator={isModerator}
             displayAlias={whiteboardDisplayAlias || displayNameInput || authUser?.name || 'User'}
+            isAnonymous={whiteboardAnonymous}
             allowAnonymousWhiteboard={allowAnonymousWhiteboard}
             onAllowAnonymousChange={setAllowAnonymousWhiteboard}
             onSessionEnded={() => setShowWhiteboard(false)}
