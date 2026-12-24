@@ -32,6 +32,7 @@ const config = {
     },
     android: {
       package: 'com.websocket.app',
+      googleServicesFile: './google-services.json',
       versionCode: 1,
       adaptiveIcon: {
         foregroundImage: './assets/icon.jpg',
@@ -46,6 +47,9 @@ const config = {
         'android.permission.MODIFY_AUDIO_SETTINGS',
         'android.permission.VIBRATE',
         'android.permission.RECEIVE_BOOT_COMPLETED',
+        'android.permission.POST_NOTIFICATIONS',
+        'android.permission.USE_BIOMETRIC',
+        'android.permission.USE_FINGERPRINT',
       ],
       config: {
         googleMaps: {
@@ -57,6 +61,8 @@ const config = {
     },
     plugins: [
       'expo-router',
+      'expo-notifications',
+      'expo-local-authentication',
       [
         'expo-build-properties',
         {
