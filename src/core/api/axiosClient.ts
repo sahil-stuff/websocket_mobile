@@ -114,7 +114,8 @@ export const invalidateAuthSession = () => {
 
 /**
  * Coordinated logout cleanup: invalidates in-flight refreshes, disconnects
- * socket, drains workers, closes account SQLite DB, and removes tokens from SecureStore.
+ * socket, drains workers, closes account SQLite DB, and removes session tokens
+ * from SecureStore while preserving biometricEnabled & biometricRefreshToken.
  */
 export const performCoordinatedLogout = async (dispatchLogout?: () => void) => {
   invalidateAuthSession();

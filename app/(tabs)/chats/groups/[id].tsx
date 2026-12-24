@@ -32,6 +32,23 @@ import { useToast } from '../../../../src/context/ToastContext';
 import { useAlert } from '../../../../src/context/AlertContext';
 import { useUserProfileNavigation } from '../../../../src/hooks/useUserProfileNavigation';
 
+function resolveGroupRole(group: any, currentUser: any): 'owner' | 'admin' | 'moderator' | 'member' {
+  const myId = String(currentUser?._id || currentUser?.id || '');
+  if (!myId || !group) return 'member';
+  const ownerId = String(group.owner?._id || group.owner || group.createdBy?._id || group.createdBy || '');
+  if (ownerId && ownerId === myId) return 'owner';
+  const memberEntry = (group.members || []).find((m: any) => {
+    const u = m?.user && typeof m.user === 'object' ? m.user : m;
+    const uid = String(u?._id || u?.id || u?.userId || m?._id || m?.userId || '');
+    return uid === myId;
+  });
+  if (memberEntry?.role) return memberEntry.role;
+  if (Array.isArray(group.admins) && group.admins.some((a: any) => String(a?._id || a) === myId)) {
+    return 'admin';
+  }
+  return 'member';
+}
+
 const EMPTY_MESSAGES: any[] = [];
 const EMPTY_TYPING: any[] = [];
 
@@ -393,8 +410,14 @@ export default function GroupChatScreen() {
     );
   }
 
-  const isAdmin = group?.admins?.includes(currentUser?._id) ||
-    group?.members?.find((m: any) => (m._id || m.userId) === currentUser?._id)?.role === 'admin';
+  const currentUserRole = resolveGroupRole(group, currentUser);
+  const whoCanSendMessages = group?.settings?.whoCanSendMessages || 'all';
+  const canSendMessages =
+    whoCanSendMessages === 'owner'
+      ? currentUserRole === 'owner'
+      : whoCanSendMessages === 'admins'
+        ? currentUserRole === 'owner' || currentUserRole === 'admin'
+        : true;
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -518,37 +541,48 @@ export default function GroupChatScreen() {
         )}
 
         {/* ── Input row ── */}
-        <View style={s.inputRow}>
-          <TouchableOpacity onPress={() => setShowGifPicker(true)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} style={{ marginRight: 6 }}>
-            <Text style={{ color: '#60a5fa', fontWeight: '800', fontSize: 12 }}>GIF</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setShowEmojiPicker(v => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={{ fontSize: 20 }}>😊</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleAttachMedia} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ marginHorizontal: 6 }}>
-            <Feather name="paperclip" size={20} color="#94a3b8" />
-          </TouchableOpacity>
-          <TextInput
-            ref={inputRef}
-            style={s.input}
-            placeholder="Message…"
-            placeholderTextColor="#64748b"
-            value={inputText}
-            onChangeText={text => { setInputText(text); emitTyping(); }}
-            multiline
-            maxLength={2000}
-          />
-          <TouchableOpacity
-            style={[s.sendBtn, (!inputText.trim() || sending) && s.sendBtnDisabled]}
-            onPress={handleSend}
-            disabled={!inputText.trim() || sending}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            {sending
-              ? <ActivityIndicator size="small" color="#fff" />
-              : <Ionicons name="send" size={18} color="#fff" />}
-          </TouchableOpacity>
-        </View>
+        {canSendMessages ? (
+          <View style={s.inputRow}>
+            <TouchableOpacity onPress={() => setShowGifPicker(true)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} style={{ marginRight: 6 }}>
+              <Text style={{ color: '#60a5fa', fontWeight: '800', fontSize: 12 }}>GIF</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setShowEmojiPicker(v => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={{ fontSize: 20 }}>😊</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={handleAttachMedia} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ marginHorizontal: 6 }}>
+              <Feather name="paperclip" size={20} color="#94a3b8" />
+            </TouchableOpacity>
+            <TextInput
+              ref={inputRef}
+              style={s.input}
+              placeholder="Message…"
+              placeholderTextColor="#64748b"
+              value={inputText}
+              onChangeText={text => { setInputText(text); emitTyping(); }}
+              multiline
+              maxLength={2000}
+            />
+            <TouchableOpacity
+              style={[s.sendBtn, (!inputText.trim() || sending) && s.sendBtnDisabled]}
+              onPress={handleSend}
+              disabled={!inputText.trim() || sending}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              {sending
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <Ionicons name="send" size={18} color="#fff" />}
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={s.restrictedBar}>
+            <Feather name="lock" size={15} color="#94a3b8" />
+            <Text style={s.restrictedBarText}>
+              {whoCanSendMessages === 'owner'
+                ? 'Only the owner can send messages'
+                : 'Only admins can send messages'}
+            </Text>
+          </View>
+        )}
       </KeyboardAvoidingView>
 
       {/* ── Message Action Menu ── */}
@@ -691,4 +725,21 @@ const s = StyleSheet.create({
   // Empty
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80, gap: 12 },
   emptyText: { color: '#64748b', fontSize: 14 },
+
+  restrictedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(15,23,42,0.85)',
+  },
+  restrictedBarText: {
+    color: '#94a3b8',
+    fontSize: 13,
+    fontWeight: '600',
+  },
 });

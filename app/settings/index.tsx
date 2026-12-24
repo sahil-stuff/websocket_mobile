@@ -19,13 +19,17 @@ import { TwoFactorModal } from '../../src/components/settings/TwoFactorModal';
 import AboutModal from '../../src/components/settings/AboutModal';
 import { StorageBackupModal } from '../../src/components/settings/StorageBackupModal';
 
-import { removeSecureItem } from '../../src/core/storage/secureStore';
+import { getSecureItem, setSecureItem, removeSecureItem } from '../../src/core/storage/secureStore';
+import { useToast } from '../../src/context/ToastContext';
 
 export default function SettingsScreen() {
   const dispatch = useDispatch();
   const router = useRouter();
   const { user } = useSelector((state: RootState) => state.auth);
   const { showConfirm } = useAlert();
+  const { showError, showSuccess } = useToast();
+
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
 
   // Backend settings state
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(user?.twoFactorAuth?.enabled ?? false);
@@ -89,7 +93,63 @@ export default function SettingsScreen() {
         dispatch(updateUser(u));
       }
     }).catch(err => console.log('Failed to fetch settings', err));
+
+    getSecureItem('biometricEnabled')
+      .then((val) => {
+        setBiometricEnabled(val === 'true');
+      })
+      .catch(() => {});
   }, []);
+
+  const handleToggleBiometric = async (enable: boolean) => {
+    if (!enable) {
+      await removeSecureItem('biometricEnabled');
+      await removeSecureItem('biometricRefreshToken');
+      setBiometricEnabled(false);
+      showSuccess('Biometric Login disabled.');
+      return;
+    }
+
+    let LocalAuth: any = null;
+    try {
+      LocalAuth = require('expo-local-authentication');
+    } catch {
+      LocalAuth = null;
+    }
+
+    if (!LocalAuth) {
+      showError('Biometric authentication is not available on this build.');
+      return;
+    }
+
+    try {
+      const hasHardware = await LocalAuth.hasHardwareAsync();
+      const isEnrolled = hasHardware ? await LocalAuth.isEnrolledAsync() : false;
+      if (!hasHardware || !isEnrolled) {
+        showError('No biometrics enrolled on this device.');
+        return;
+      }
+
+      const result = await LocalAuth.authenticateAsync({
+        promptMessage: 'Enable Biometric Login',
+      });
+
+      if (!result?.success) {
+        return;
+      }
+
+      const currentRefreshToken = await getSecureItem('refreshToken');
+      await setSecureItem('biometricEnabled', 'true');
+      if (currentRefreshToken) {
+        await setSecureItem('biometricRefreshToken', currentRefreshToken);
+      }
+      setBiometricEnabled(true);
+      showSuccess('Biometric Login enabled.');
+    } catch (err) {
+      console.warn('[Settings] Biometric toggle error:', err);
+      showError('Failed to enable Biometric Login.');
+    }
+  };
 
   const handleSelectPreviewMode = (mode: 'full' | 'generic' | 'type_only') => {
     setPreviewMode(mode);
@@ -235,6 +295,13 @@ export default function SettingsScreen() {
             title="Two-Factor Authentication" 
             subtitle={twoFactorEnabled ? 'Active (Authenticator App)' : 'Off'} 
             onPress={() => setShow2FAModal(true)} 
+          />
+          <SettingRow
+            icon="fingerprint"
+            title="Biometric Login (Fingerprint)"
+            subtitle="Unlock app with fingerprint after sign out"
+            value={biometricEnabled}
+            onToggle={handleToggleBiometric}
           />
 
           <SectionHeader title="Notifications" />

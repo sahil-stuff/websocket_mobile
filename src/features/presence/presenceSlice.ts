@@ -30,11 +30,14 @@ export const presenceSlice = createSlice({
       }
       state.activeUsers[action.payload.userId] = { status: 'offline', lastSeen: action.payload.lastSeen };
     },
-    setPresenceList: (state, action: PayloadAction<Array<{ userId: string; status: UserStatus; lastSeen?: string }>>) => {
+    setPresenceList: (state, action: PayloadAction<Array<{ userId?: string; _id?: string; status?: UserStatus; presence?: { status?: string }; lastSeen?: string }>>) => {
       action.payload.forEach(f => {
-        state.onlineUsers[f.userId] = f.status;
-        if (f.lastSeen) state.lastSeen[f.userId] = f.lastSeen;
-        state.activeUsers[f.userId] = { status: f.status, lastSeen: f.lastSeen };
+        const uid = String((f as any).userId || (f as any)._id || '');
+        if (!uid) return;
+        const st = ((f as any).status || (f as any).presence?.status || 'online') as UserStatus;
+        state.onlineUsers[uid] = st;
+        if (f.lastSeen) state.lastSeen[uid] = f.lastSeen;
+        state.activeUsers[uid] = { status: st, lastSeen: f.lastSeen };
       });
     },
     updateUserStatus: (state, action: PayloadAction<{ userId: string; status: UserStatus }>) => {
@@ -50,11 +53,14 @@ export const presenceSlice = createSlice({
       state.onlineUsers[action.payload.userId] = 'offline';
       state.activeUsers[action.payload.userId] = { status: 'offline', lastSeen: action.payload.lastSeen };
     },
-    friendsListUpdated: (state, action: PayloadAction<{ friends: Array<{ userId: string; status: string; lastSeen?: string }> }>) => {
+    friendsListUpdated: (state, action: PayloadAction<{ friends: Array<{ userId?: string; _id?: string; status?: string; presence?: { status?: string }; lastSeen?: string }> }>) => {
       if (action.payload.friends) {
         action.payload.friends.forEach(f => {
-          state.onlineUsers[f.userId] = f.status as UserStatus;
-          state.activeUsers[f.userId] = { status: f.status, lastSeen: f.lastSeen };
+          const uid = String((f as any).userId || (f as any)._id || '');
+          if (!uid) return;
+          const st = ((f as any).status || (f as any).presence?.status || 'online') as UserStatus;
+          state.onlineUsers[uid] = st;
+          state.activeUsers[uid] = { status: st, lastSeen: f.lastSeen };
         });
       }
     },
