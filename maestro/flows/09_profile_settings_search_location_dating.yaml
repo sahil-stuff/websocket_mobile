@@ -1,0 +1,82 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: ${EMAIL:-qa.host@example.com}
+  PASSWORD: ${PASSWORD:-TestPass123!}
+  PEER_HANDLE: ${PEER_HANDLE:-qa_peer}
+  PEER_NAME: ${PEER_NAME:-QA Peer}
+---
+# TC-AUX-01..03: Global Search, Profile, Settings, Location Hub & Dating Radar
+- launchApp
+- runFlow:
+    when:
+      visible: "Log In"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: "${EMAIL}"
+      - tapOn: "••••••••"
+      - inputText: "${PASSWORD}"
+      - hideKeyboard
+      - tapOn: "Log In"
+      - extendedWaitUntil:
+          visible: "Home"
+          timeout: 15000
+
+# TC-AUX-01: Global Search -> Find Peer -> Open Peer Profile
+- tapOn: "Search users, posts, communities..."
+- extendedWaitUntil:
+    visible: "Search users..."
+    timeout: 5000
+- tapOn: "Search users..."
+- inputText: "${PEER_HANDLE}"
+- hideKeyboard
+- runFlow:
+    when:
+      visible: "${PEER_NAME}"
+    commands:
+      - tapOn: "${PEER_NAME}"
+      - extendedWaitUntil:
+          visible: "Posts"
+          timeout: 10000
+      - back
+
+# TC-AUX-02: Profile & Settings
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Edit Profile"
+    timeout: 10000
+- tapOn: "Edit Profile"
+- extendedWaitUntil:
+    visible: "Your name"
+    timeout: 5000
+- back
+
+- tapOn: "Home"
+- runFlow:
+    when:
+      visible: "Settings"
+    commands:
+      - tapOn: "Settings"
+      - extendedWaitUntil:
+          visible: "Privacy & Safety"
+          timeout: 8000
+      - scrollUntilVisible:
+          element: "About WebSocket SuperApp"
+          direction: DOWN
+      - assertVisible: "App Version 1.2.0 (Build 42)"
+      - back
+
+# TC-AUX-03: Location Hub & Dating Radar
+- tapOn: "Location"
+- extendedWaitUntil:
+    visible: "Location"
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "Dating Matches"
+    commands:
+      - tapOn: "Dating Matches"
+      - extendedWaitUntil:
+          visible: "Dating Radar"
+          timeout: 8000
+      - back

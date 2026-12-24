@@ -1,0 +1,61 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: ${EMAIL:-qa.host@example.com}
+  PASSWORD: ${PASSWORD:-TestPass123!}
+  PEER_HANDLE: ${PEER_HANDLE:-qa_peer}
+  PEER_NAME: ${PEER_NAME:-QA Peer}
+  VOICE_TOPIC: ${VOICE_TOPIC:-QA Voice Room Live}
+---
+# TC-VOICE-01..04: Voice Room Host Flow (Create Room, Live Stage, Speaker Request/Controls, Leave)
+- launchApp
+- runFlow:
+    when:
+      visible: "Log In"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: "${EMAIL}"
+      - tapOn: "••••••••"
+      - inputText: "${PASSWORD}"
+      - hideKeyboard
+      - tapOn: "Log In"
+      - extendedWaitUntil:
+          visible: "Home"
+          timeout: 15000
+
+- assertVisible: "Home"
+- tapOn: "Voice Rooms"
+- extendedWaitUntil:
+    visible: "Voice Rooms"
+    timeout: 10000
+
+# TC-VOICE-01: Create New Voice Room
+- tapOn: "Create"
+- extendedWaitUntil:
+    visible: "New Voice Room"
+    timeout: 5000
+- tapOn: "What do you want to talk about?"
+- inputText: "${VOICE_TOPIC}"
+- tapOn: "Add some context for your guests..."
+- inputText: "Dual device voice room QA session"
+- hideKeyboard
+- tapOn: "Start Talking"
+
+# TC-VOICE-02: Verify in voice room (Media Surfing or stage visible)
+- extendedWaitUntil:
+    visible: "${VOICE_TOPIC}"
+    timeout: 15000
+
+# TC-VOICE-03: Accept speaker request if listener raises hand
+- runFlow:
+    when:
+      visible: "wants to join Stage as Speaker"
+    commands:
+      - tapOn: "Accept"
+
+# TC-VOICE-04: Leave Voice Room
+- tapOn:
+    point: "88%,92%"
+- extendedWaitUntil:
+    visible: "Voice Rooms"
+    timeout: 10000

@@ -1,0 +1,78 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: ${EMAIL:-qa.host@example.com}
+  PASSWORD: ${PASSWORD:-TestPass123!}
+  PEER_HANDLE: ${PEER_HANDLE:-qa_peer}
+  PEER_NAME: ${PEER_NAME:-QA Peer}
+  COMMUNITY_NAME: ${COMMUNITY_NAME:-QA Tech Hub}
+---
+# TC-MEDIA-01..03: Stories, Communities, and Vlogs Flow
+- launchApp
+- runFlow:
+    when:
+      visible: "Log In"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: "${EMAIL}"
+      - tapOn: "••••••••"
+      - inputText: "${PASSWORD}"
+      - hideKeyboard
+      - tapOn: "Log In"
+      - extendedWaitUntil:
+          visible: "Home"
+          timeout: 15000
+
+# TC-MEDIA-01: Stories Viewer & Create Screen
+- assertVisible: "Stories"
+- tapOn: "Your Story"
+- runFlow:
+    when:
+      visible: "Share Story"
+    commands:
+      - back
+- tapOn: "View All"
+- runFlow:
+    when:
+      visible: "Send message..."
+    commands:
+      - back
+
+# TC-MEDIA-02: Communities Tab -> Search -> Create Community -> View Detail
+- tapOn: "Communities"
+- extendedWaitUntil:
+    visible: "Explore public tech & social hubs"
+    timeout: 10000
+- tapOn: "Search communities..."
+- inputText: "Tech"
+- hideKeyboard
+- tapOn: "Create"
+- extendedWaitUntil:
+    visible: "Community Name *"
+    timeout: 5000
+- tapOn: "e.g. React Native Devs"
+- inputText: "${COMMUNITY_NAME}"
+- tapOn: "What is this community about?"
+- inputText: "Automated QA verification community"
+- tapOn: "e.g. Technology, Gaming..."
+- inputText: "Technology"
+- hideKeyboard
+- tapOn: "Create Community"
+- extendedWaitUntil:
+    visible: "${COMMUNITY_NAME}"
+    timeout: 10000
+
+# TC-MEDIA-03: Vlogs screen
+- tapOn: "Home"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 8000
+- runFlow:
+    when:
+      visible: "Vlogs"
+    commands:
+      - tapOn: "Vlogs"
+      - extendedWaitUntil:
+          visible: "Create Story"
+          timeout: 10000
+      - back

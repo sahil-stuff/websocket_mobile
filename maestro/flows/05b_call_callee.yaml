@@ -1,0 +1,52 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: qa_user_b@example.com
+  PASSWORD: Password123!
+  PEER_HANDLE: qa_user_a
+  PEER_NAME: QA User A
+---
+# TC-CALL-01..07 (Callee): Wait for IncomingCallModal, accept call, verify active call controls, end call
+- launchApp
+
+- runFlow:
+    when:
+      visible: "Welcome back!"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: ${EMAIL}
+      - tapOn: "••••••••"
+      - inputText: ${PASSWORD}
+      - hideKeyboard
+      - tapOn: "Log In"
+
+- extendedWaitUntil:
+    visible: "Live Feed"
+    timeout: 20000
+
+# Wait for incoming call modal from Caller
+- extendedWaitUntil:
+    visible: "Incoming Call"
+    timeout: 30000
+- assertVisible: "Decline"
+- assertVisible: "Accept"
+
+# Accept incoming call
+- tapOn: "Accept"
+
+# Verify active CallScreen controls
+- extendedWaitUntil:
+    visible: "End"
+    timeout: 10000
+- assertVisible: "Speaker"
+- assertVisible: "Mute"
+
+# Toggle Mute
+- tapOn: "Mute"
+
+# End call if still active
+- runFlow:
+    when:
+      visible: "End"
+    commands:
+      - tapOn: "End"

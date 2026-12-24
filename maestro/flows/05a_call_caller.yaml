@@ -1,0 +1,56 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: qa_user_a@example.com
+  PASSWORD: Password123!
+  PEER_HANDLE: qa_user_b
+  PEER_NAME: QA User B
+---
+# TC-CALL-01..07 (Caller): Initiate 1:1 call, verify call controls, toggle mute/speaker, end call
+- launchApp
+
+- runFlow:
+    when:
+      visible: "Welcome back!"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: ${EMAIL}
+      - tapOn: "••••••••"
+      - inputText: ${PASSWORD}
+      - hideKeyboard
+      - tapOn: "Log In"
+
+- extendedWaitUntil:
+    visible: "Live Feed"
+    timeout: 20000
+
+# Navigate to Chats and open peer DM
+- tapOn: "Chats"
+- extendedWaitUntil:
+    visible: ${PEER_NAME}
+    timeout: 10000
+- tapOn: ${PEER_NAME}
+- extendedWaitUntil:
+    visible: "Type a message..."
+    timeout: 10000
+
+# Tap audio call button in DM header
+- tapOn:
+    point: "76%,7%"
+
+# Verify CallScreen controls
+- extendedWaitUntil:
+    visible: "End"
+    timeout: 10000
+- assertVisible: "Speaker"
+- assertVisible: "Mute"
+
+# Toggle Mute and Speaker while call is active
+- tapOn: "Mute"
+- tapOn: "Speaker"
+
+# End call
+- tapOn: "End"
+- extendedWaitUntil:
+    visible: "Type a message..."
+    timeout: 10000

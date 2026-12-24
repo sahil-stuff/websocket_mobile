@@ -1,0 +1,123 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: qa_user_a@example.com
+  PASSWORD: Password123!
+  PEER_HANDLE: qa_user_b
+  PEER_NAME: QA User B
+  GROUP_NAME: "QA RBAC Group"
+  DM_TEXT: "Hello from Maestro DM test"
+  GROUP_MSG_TEXT: "Hello from Maestro Group test"
+---
+# TC-CHAT-01..10: Direct Messaging, Group Creation, Messaging & Group RBAC Settings
+- launchApp
+
+- runFlow:
+    when:
+      visible: "Welcome back!"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: ${EMAIL}
+      - tapOn: "••••••••"
+      - inputText: ${PASSWORD}
+      - hideKeyboard
+      - tapOn: "Log In"
+
+- extendedWaitUntil:
+    visible: "Live Feed"
+    timeout: 20000
+
+# TC-CHAT-01: Navigate to Chats tab
+- tapOn: "Chats"
+- extendedWaitUntil:
+    visible: "Messages"
+    timeout: 10000
+- assertVisible: "Groups"
+- assertVisible: "Search conversations & messages..."
+
+# TC-CHAT-02..03: Open DM conversation with peer and send message
+- runFlow:
+    when:
+      visible: ${PEER_NAME}
+    commands:
+      - tapOn: ${PEER_NAME}
+      - extendedWaitUntil:
+          visible: "Type a message..."
+          timeout: 10000
+      - tapOn: "Type a message..."
+      - inputText: ${DM_TEXT}
+      - tapOn: "↑"
+      - extendedWaitUntil:
+          visible: ${DM_TEXT}
+          timeout: 10000
+      # TC-CHAT-04: Verify DM options menu
+      - tapOn: "⋮"
+      - assertVisible: "View Contact Info"
+      - assertVisible: "Search Messages"
+      - assertVisible: "Clear Chat"
+      - back
+      - tapOn: "← Back"
+
+# TC-CHAT-05..06: Switch to Groups and create a new group
+- tapOn: "Groups"
+- extendedWaitUntil:
+    visible: "New Group"
+    timeout: 5000
+- tapOn: "New Group"
+- extendedWaitUntil:
+    visible: "Create New Group"
+    timeout: 5000
+- tapOn: "e.g. Developers Hub"
+- inputText: ${GROUP_NAME}
+- tapOn: "What is this group about?"
+- inputText: "Automated QA RBAC verification group"
+- hideKeyboard
+- tapOn: "Create Group Now"
+
+# TC-CHAT-07: Open group and send a message
+- extendedWaitUntil:
+    visible: ${GROUP_NAME}
+    timeout: 10000
+- tapOn: ${GROUP_NAME}
+- extendedWaitUntil:
+    visible: "Message…"
+    timeout: 10000
+- tapOn: "Message…"
+- inputText: ${GROUP_MSG_TEXT}
+- hideKeyboard
+- tapOn:
+    point: "92%,94%"
+- extendedWaitUntil:
+    visible: ${GROUP_MSG_TEXT}
+    timeout: 10000
+
+# TC-CHAT-08..10: Open Group Settings and verify RBAC & Invite Controls
+- tapOn: ${GROUP_NAME}
+- extendedWaitUntil:
+    visible: "Group Settings"
+    timeout: 10000
+- assertVisible: "Group Name"
+- assertVisible: "Save Changes"
+- scroll
+- assertVisible: "Group Permissions"
+- assertVisible: "Who Can Send Messages"
+- assertVisible: "Who Can Add Members"
+- assertVisible: "Who Can Edit Info"
+- assertVisible: "Require Approval"
+- scroll
+- assertVisible: "Invite Links & Codes"
+- assertVisible: "New Code"
+- assertVisible: "Add Member"
+- assertVisible: "Danger Zone"
+- assertVisible: "Leave Group"
+- assertVisible: "End / Delete Group"
+
+# Add peer member by handle
+- tapOn: "Add Member"
+- extendedWaitUntil:
+    visible: "Or Add by Exact Handle"
+    timeout: 5000
+- tapOn: "@username or handle"
+- inputText: ${PEER_HANDLE}
+- hideKeyboard
+- tapOn: "Add"

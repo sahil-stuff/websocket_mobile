@@ -38,6 +38,7 @@ logs/
 
 # E2E screenshots/artifacts
 test-results/e2e/
+test-results/qa/
 
 # Firebase private keys (never commit)
 *firebase-adminsdk*.json

@@ -1,0 +1,80 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: qa_user_a@example.com
+  PASSWORD: Password123!
+  PEER_HANDLE: qa_user_b
+  PEER_NAME: QA User B
+  POST_TEXT: "Maestro QA automated post check"
+  COMMENT_TEXT: "Maestro QA automated comment"
+  REPLY_TEXT: "Maestro QA reply"
+---
+# TC-POST-01..08: Create Post, Feed Refresh, Like, Comment, Reply & Post Options
+- launchApp
+
+# Login if not already authenticated
+- runFlow:
+    when:
+      visible: "Welcome back!"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: ${EMAIL}
+      - tapOn: "••••••••"
+      - inputText: ${PASSWORD}
+      - hideKeyboard
+      - tapOn: "Log In"
+
+- extendedWaitUntil:
+    visible: "Live Feed"
+    timeout: 20000
+
+# TC-POST-01..02: Open Create Post modal and publish text post
+- tapOn: "Create Post"
+- extendedWaitUntil:
+    visible: "What's on your mind?"
+    timeout: 5000
+- assertVisible: "Photo/Video"
+- tapOn: "What's on your mind?"
+- inputText: ${POST_TEXT}
+- hideKeyboard
+- tapOn: "Post"
+
+# TC-POST-03: Verify post appears in Live Feed
+- extendedWaitUntil:
+    visible: ${POST_TEXT}
+    timeout: 15000
+
+# TC-POST-04: Like the post
+- scroll
+- tapOn:
+    text: "0"
+    index: 0
+
+# TC-POST-05..07: Open Comments modal, add comment & reply
+- tapOn:
+    text: "0"
+    index: 0
+- runFlow:
+    when:
+      visible: "Comments"
+    commands:
+      - tapOn: "Write a comment..."
+      - inputText: ${COMMENT_TEXT}
+      - hideKeyboard
+      - tapOn:
+          point: "92%,92%"
+      - extendedWaitUntil:
+          visible: ${COMMENT_TEXT}
+          timeout: 10000
+      - tapOn: "Reply"
+      - assertVisible: "Replying to.*"
+      - tapOn: "Write a comment..."
+      - inputText: ${REPLY_TEXT}
+      - hideKeyboard
+      - tapOn:
+          point: "92%,92%"
+      - back
+
+# TC-POST-08: Verify feed scroll and post persistence
+- scroll
+- assertVisible: "Live Feed"

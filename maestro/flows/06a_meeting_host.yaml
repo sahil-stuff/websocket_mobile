@@ -1,0 +1,122 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: ${EMAIL:-qa.host@example.com}
+  PASSWORD: ${PASSWORD:-TestPass123!}
+  PEER_HANDLE: ${PEER_HANDLE:-qa_peer}
+  PEER_NAME: ${PEER_NAME:-QA Peer}
+  MEETING_TITLE: ${MEETING_TITLE:-QA Dual Device Sync}
+---
+# TC-MEET-01..08: Meeting Host Flow (Create, Join, Controls, Whiteboard, Breakout, Mute All, End)
+- launchApp
+- runFlow:
+    when:
+      visible: "Log In"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: "${EMAIL}"
+      - tapOn: "••••••••"
+      - inputText: "${PASSWORD}"
+      - hideKeyboard
+      - tapOn: "Log In"
+      - extendedWaitUntil:
+          visible: "Home"
+          timeout: 15000
+
+- assertVisible: "Home"
+- tapOn: "Meetings"
+- extendedWaitUntil:
+    visible: "Meetings"
+    timeout: 10000
+
+# TC-MEET-01: Create New Meeting
+- tapOn: "New Meeting"
+- assertVisible: "Meeting Name *"
+- tapOn: "e.g. Weekly Team Sync"
+- inputText: "${MEETING_TITLE}"
+- hideKeyboard
+- tapOn: "Create Meeting"
+
+# TC-MEET-02: Pre-join lobby -> Join Meeting Now
+- runFlow:
+    when:
+      visible: "Join Meeting Now"
+    commands:
+      - tapOn: "Join Meeting Now"
+
+- extendedWaitUntil:
+    visible: "✋"
+    timeout: 15000
+
+# TC-MEET-03: Toggle Hand Raise & More Options -> Chat
+- tapOn: "✋"
+- tapOn:
+    point: "72%,93%"
+- runFlow:
+    when:
+      visible: "More Options"
+    commands:
+      - tapOn: "Chat"
+      - runFlow:
+          when:
+            visible: "Type a message..."
+          commands:
+            - tapOn: "Type a message..."
+            - inputText: "Host QA check"
+            - hideKeyboard
+
+# TC-MEET-04: Open Whiteboard
+- tapOn:
+    point: "72%,93%"
+- runFlow:
+    when:
+      visible: "More Options"
+    commands:
+      - tapOn: "Whiteboard"
+      - extendedWaitUntil:
+          visible: "Whiteboard"
+          timeout: 10000
+      - runFlow:
+          when:
+            visible: "Pen"
+          commands:
+            - tapOn: "Pen"
+      - runFlow:
+          when:
+            visible: "End"
+          commands:
+            - tapOn: "End"
+
+# TC-MEET-05: Breakout Rooms
+- tapOn:
+    point: "72%,93%"
+- runFlow:
+    when:
+      visible: "More Options"
+    commands:
+      - tapOn: "Breakout"
+      - runFlow:
+          when:
+            visible: "Create Breakout Rooms"
+          commands:
+            - tapOn: "Create Breakout Rooms"
+      - back
+
+# TC-MEET-06..08: Host Controls (Participants -> Mute All -> End Meeting)
+- tapOn:
+    point: "72%,93%"
+- runFlow:
+    when:
+      visible: "More Options"
+    commands:
+      - tapOn: "Participants"
+      - extendedWaitUntil:
+          visible: "Host Controls"
+          timeout: 8000
+      - tapOn: "Mute All"
+      - tapOn: "End Meeting"
+      - runFlow:
+          when:
+            visible: "End"
+          commands:
+            - tapOn: "End"

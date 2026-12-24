@@ -1,0 +1,53 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: ${EMAIL:-qa.peer@example.com}
+  PASSWORD: ${PASSWORD:-TestPass123!}
+  PEER_HANDLE: ${PEER_HANDLE:-qa_host}
+  PEER_NAME: ${PEER_NAME:-QA Host}
+  VOICE_TOPIC: ${VOICE_TOPIC:-QA Voice Room Live}
+---
+# TC-VOICE-01..04: Voice Room Listener Flow (Join Live Room, Raise Hand, Listener Badge, Leave)
+- launchApp
+- runFlow:
+    when:
+      visible: "Log In"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: "${EMAIL}"
+      - tapOn: "••••••••"
+      - inputText: "${PASSWORD}"
+      - hideKeyboard
+      - tapOn: "Log In"
+      - extendedWaitUntil:
+          visible: "Home"
+          timeout: 15000
+
+- assertVisible: "Home"
+- tapOn: "Voice Rooms"
+- extendedWaitUntil:
+    visible: "Voice Rooms"
+    timeout: 10000
+
+# TC-VOICE-02: Join the live conversation
+- extendedWaitUntil:
+    visible: "Join the Conversation"
+    timeout: 15000
+- tapOn:
+    text: "Join the Conversation"
+    index: 0
+
+- extendedWaitUntil:
+    visible: "🎧 Listener"
+    timeout: 15000
+
+# TC-VOICE-03: Raise hand to request speaker role
+- tapOn:
+    point: "50%,92%"
+
+# TC-VOICE-04: Leave Voice Room
+- tapOn:
+    point: "88%,92%"
+- extendedWaitUntil:
+    visible: "Voice Rooms"
+    timeout: 10000

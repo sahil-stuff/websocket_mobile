@@ -1,0 +1,87 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: ${EMAIL:-qa.peer@example.com}
+  PASSWORD: ${PASSWORD:-TestPass123!}
+  PEER_HANDLE: ${PEER_HANDLE:-qa_host}
+  PEER_NAME: ${PEER_NAME:-QA Host}
+  MEETING_TITLE: ${MEETING_TITLE:-QA Dual Device Sync}
+  MEETING_CODE: ${MEETING_CODE:-}
+---
+# TC-MEET-01..08: Meeting Participant Flow (Discover/Join by Code, Hand Raise, Chat, Leave)
+- launchApp
+- runFlow:
+    when:
+      visible: "Log In"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: "${EMAIL}"
+      - tapOn: "••••••••"
+      - inputText: "${PASSWORD}"
+      - hideKeyboard
+      - tapOn: "Log In"
+      - extendedWaitUntil:
+          visible: "Home"
+          timeout: 15000
+
+- assertVisible: "Home"
+- tapOn: "Meetings"
+- extendedWaitUntil:
+    visible: "Meetings"
+    timeout: 10000
+
+# Join via Discover tab or meeting code
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Join Now"
+    timeout: 15000
+- tapOn:
+    text: "Join Now"
+    index: 0
+
+# Pre-join lobby
+- runFlow:
+    when:
+      visible: "Join Meeting Now"
+    commands:
+      - tapOn: "Join Meeting Now"
+
+- extendedWaitUntil:
+    visible: "✋"
+    timeout: 15000
+
+# Raise hand and open Chat
+- tapOn: "✋"
+- tapOn:
+    point: "72%,93%"
+- runFlow:
+    when:
+      visible: "More Options"
+    commands:
+      - tapOn: "Chat"
+      - runFlow:
+          when:
+            visible: "Type a message..."
+          commands:
+            - tapOn: "Type a message..."
+            - inputText: "Participant joined QA"
+            - hideKeyboard
+
+# Open Participants list to verify host presence
+- tapOn:
+    point: "72%,93%"
+- runFlow:
+    when:
+      visible: "More Options"
+    commands:
+      - tapOn: "Participants"
+      - back
+
+# Leave Meeting
+- tapOn:
+    point: "88%,93%"
+- runFlow:
+    when:
+      visible: "Leave"
+    commands:
+      - tapOn: "Leave"

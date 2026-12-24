@@ -1,0 +1,83 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: qa_user_a@example.com
+  PASSWORD: Password123!
+  PEER_HANDLE: qa_user_b
+  PEER_NAME: QA User B
+---
+# TC-SOC-01..07: Presence, Active Users, Global Search, Friend Request & Notifications
+- launchApp
+
+- runFlow:
+    when:
+      visible: "Welcome back!"
+    commands:
+      - tapOn: "name@domain.com"
+      - inputText: ${EMAIL}
+      - tapOn: "••••••••"
+      - inputText: ${PASSWORD}
+      - hideKeyboard
+      - tapOn: "Log In"
+
+- extendedWaitUntil:
+    visible: "Live Feed"
+    timeout: 20000
+
+# TC-SOC-01: Verify online presence indicator and Active Users card
+- assertVisible: "● Online"
+- assertVisible: "Active Users"
+- tapOn: "See all"
+- extendedWaitUntil:
+    visible: "Active Users Online"
+    timeout: 5000
+- back
+
+# TC-SOC-02..03: Search peer via Global Search and open profile
+- tapOn: "Search users, posts, communities..."
+- extendedWaitUntil:
+    visible: "Search users..."
+    timeout: 5000
+- tapOn: "Search users..."
+- inputText: ${PEER_HANDLE}
+- extendedWaitUntil:
+    visible: ${PEER_NAME}
+    timeout: 10000
+- tapOn: ${PEER_NAME}
+
+# TC-SOC-04..05: Verify peer profile and friend / message / block actions
+- extendedWaitUntil:
+    visible: "Message"
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "Add Friend"
+    commands:
+      - tapOn: "Add Friend"
+      - extendedWaitUntil:
+          visible: "Request Sent"
+          timeout: 8000
+- back
+
+# TC-SOC-06..07: Open Notifications screen and verify notification actions
+- tapOn: "Home"
+- extendedWaitUntil:
+    visible: "Live Feed"
+    timeout: 10000
+- tapOn:
+    point: "92%,8%"
+- runFlow:
+    when:
+      visible: "Notifications"
+    commands:
+      - runFlow:
+          when:
+            visible: "Accept"
+          commands:
+            - tapOn: "Accept"
+      - runFlow:
+          when:
+            visible: "Mark all read"
+          commands:
+            - tapOn: "Mark all read"
+      - back

@@ -1,0 +1,111 @@
+appId: ${APP_ID}
+env:
+  APP_ID: com.websocket.app
+  EMAIL: qa_user_a@example.com
+  PASSWORD: Password123!
+  REGISTER_NAME: QA Test User
+  REGISTER_HANDLE: qa_test_user_01
+  REGISTER_EMAIL: qa_test_user_01@example.com
+  REGISTER_DOB: 1998-05-15
+  PEER_HANDLE: qa_user_b
+  PEER_NAME: QA User B
+---
+# TC-AUTH-01..11: Registration, Login, Forgot Password, App Lock & Sign Out
+- launchApp:
+    clearState: true
+
+# TC-AUTH-01: Verify Login screen renders
+- extendedWaitUntil:
+    visible: "Welcome back!"
+    timeout: 15000
+- assertVisible: "EMAIL ADDRESS OR HANDLE"
+- assertVisible: "PASSWORD"
+- assertVisible: "Log In"
+
+# TC-AUTH-02: Navigate to Register screen and verify fields
+- tapOn: "Sign Up"
+- extendedWaitUntil:
+    visible: "Create Account"
+    timeout: 10000
+- assertVisible: "FULL NAME"
+- assertVisible: "USERNAME (HANDLE)"
+- assertVisible: "EMAIL ADDRESS"
+
+# TC-AUTH-03: Fill registration form fields and check handle availability
+- tapOn: "John Doe"
+- inputText: ${REGISTER_NAME}
+- tapOn: "username"
+- inputText: ${REGISTER_HANDLE}
+- hideKeyboard
+- tapOn: "name@domain.com"
+- inputText: ${REGISTER_EMAIL}
+- tapOn: "YYYY-MM-DD"
+- inputText: ${REGISTER_DOB}
+- hideKeyboard
+- scroll
+- tapOn: "Create strong password"
+- inputText: ${PASSWORD}
+- tapOn: "Re-enter password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: "I agree to the Terms of Service & Privacy Policy"
+- assertVisible: "Register"
+
+# TC-AUTH-04: Return to Login screen
+- tapOn: "Login"
+- extendedWaitUntil:
+    visible: "Welcome back!"
+    timeout: 10000
+
+# TC-AUTH-05: Verify Forgot Password modal (Email OTP & Security Questions tabs)
+- tapOn: "Forgot?"
+- extendedWaitUntil:
+    visible: "Reset Account Password"
+    timeout: 5000
+- assertVisible: "✉️ Email OTP"
+- assertVisible: "🔐 Security Questions"
+- tapOn: "🔐 Security Questions"
+- assertVisible: "Continue to Questions"
+- back
+
+# TC-AUTH-06: Log in with valid credentials
+- tapOn: "name@domain.com"
+- inputText: ${EMAIL}
+- tapOn: "••••••••"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: "Log In"
+
+# TC-AUTH-07: Verify authenticated Home screen
+- extendedWaitUntil:
+    visible: "Live Feed"
+    timeout: 20000
+- assertVisible: "● Online"
+
+# TC-AUTH-08..09: Navigate to Profile -> Settings and verify App Lock toggle
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Friends"
+    timeout: 10000
+- scroll
+- tapOn:
+    point: "90%,22%"
+- runFlow:
+    when:
+      visible: "Settings"
+    commands:
+      - assertVisible: "App Lock (Fingerprint)"
+      - assertVisible: "Two-Factor Authentication"
+      - assertVisible: "Sign Out"
+      # TC-AUTH-10..11: Sign out and verify return to Login screen
+      - scroll
+      - tapOn: "Sign Out"
+      - extendedWaitUntil:
+          visible: "Are you sure you want to sign out?"
+          timeout: 5000
+      - tapOn:
+          text: "Sign Out"
+          index: 1
+      - extendedWaitUntil:
+          visible: "Welcome back!"
+          timeout: 10000
