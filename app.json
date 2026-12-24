@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.websocket.app",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 1,
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
