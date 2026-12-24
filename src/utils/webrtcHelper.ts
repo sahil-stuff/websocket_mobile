@@ -1,4 +1,6 @@
 import { Audio } from 'expo-av';
+import { axiosClient } from '../core/api/axiosClient';
+import { ENDPOINTS } from '../core/api/endpoints';
 
 // Safe optional import for react-native-webrtc
 let mediaDevices: any = null;
@@ -16,6 +18,14 @@ try {
   RTCView = webrtc.RTCView;
 } catch (e) {
   console.warn('[WebRTC] react-native-webrtc not available');
+}
+
+let InCallManager: any = null;
+try {
+  const incall = require('react-native-incall-manager');
+  InCallManager = incall?.default || incall;
+} catch (e) {
+  console.warn('[WebRTC] react-native-incall-manager not available');
 }
 
 export { mediaDevices, RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, RTCView };
@@ -44,10 +54,41 @@ export const ICE_SERVERS = {
 };
 
 /**
- * Configure system audio mode for real-time WebRTC calls.
- * Ensures microphone permission works and audio routes to speaker/earpiece.
+ * Fetch dynamic ICE servers from backend with 3s timeout, falling back to ICE_SERVERS.
  */
-export async function configureAudioMode(isSpeaker: boolean = true): Promise<void> {
+export async function fetchIceServers(): Promise<{ iceServers: any[] }> {
+  try {
+    const endpoint = (ENDPOINTS.CALLS as any)?.ICE_SERVERS || '/calls/ice-servers';
+    const res = await axiosClient.get(endpoint, { timeout: 3000 });
+    const servers = res?.data?.data?.iceServers ?? res?.data?.iceServers;
+    if (Array.isArray(servers) && servers.length > 0) {
+      return { iceServers: servers };
+    }
+  } catch (e) {
+    console.warn('[WebRTC] fetchIceServers failed, falling back to static ICE_SERVERS:', e);
+  }
+  return ICE_SERVERS;
+}
+
+/**
+ * Configure system audio mode for real-time WebRTC calls.
+ * Uses native InCallManager when available, falling back to expo-av.
+ */
+export async function configureAudioMode(
+  isSpeaker: boolean = true,
+  mediaType?: 'audio' | 'video'
+): Promise<void> {
+  if (InCallManager && typeof InCallManager.start === 'function') {
+    try {
+      InCallManager.start({ media: mediaType || 'audio', auto: true });
+      InCallManager.setKeepScreenOn?.(true);
+      InCallManager.setForceSpeakerphoneOn?.(isSpeaker);
+      return;
+    } catch (e) {
+      console.warn('[WebRTC] InCallManager setup failed, falling back to expo-av:', e);
+    }
+  }
+
   try {
     try {
       await Audio.requestPermissionsAsync();
@@ -61,6 +102,19 @@ export async function configureAudioMode(isSpeaker: boolean = true): Promise<voi
     });
   } catch (e) {
     console.warn('[WebRTC] Audio mode setup warning:', e);
+  }
+}
+
+/**
+ * Stop native InCallManager audio session cleanly on call end/cleanup.
+ */
+export function stopCallAudioMode(): void {
+  try {
+    if (InCallManager && typeof InCallManager.stop === 'function') {
+      InCallManager.stop();
+    }
+  } catch (e) {
+    console.warn('[WebRTC] stopCallAudioMode warning:', e);
   }
 }
 

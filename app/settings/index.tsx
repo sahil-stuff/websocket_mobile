@@ -30,6 +30,7 @@ export default function SettingsScreen() {
   const { showError, showSuccess } = useToast();
 
   const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [biometricAutoLockMs, setBiometricAutoLockMs] = useState<'0' | '60000' | '300000'>('0');
 
   // Backend settings state
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(user?.twoFactorAuth?.enabled ?? false);
@@ -99,6 +100,14 @@ export default function SettingsScreen() {
         setBiometricEnabled(val === 'true');
       })
       .catch(() => {});
+
+    getSecureItem('biometricAutoLockMs')
+      .then((val) => {
+        if (val === '0' || val === '60000' || val === '300000') {
+          setBiometricAutoLockMs(val);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleToggleBiometric = async (enable: boolean) => {
@@ -106,7 +115,7 @@ export default function SettingsScreen() {
       await removeSecureItem('biometricEnabled');
       await removeSecureItem('biometricRefreshToken');
       setBiometricEnabled(false);
-      showSuccess('Biometric Login disabled.');
+      showSuccess('App Lock disabled.');
       return;
     }
 
@@ -131,7 +140,7 @@ export default function SettingsScreen() {
       }
 
       const result = await LocalAuth.authenticateAsync({
-        promptMessage: 'Enable Biometric Login',
+        promptMessage: 'Enable App Lock',
       });
 
       if (!result?.success) {
@@ -140,14 +149,24 @@ export default function SettingsScreen() {
 
       const currentRefreshToken = await getSecureItem('refreshToken');
       await setSecureItem('biometricEnabled', 'true');
+      await setSecureItem('biometricAutoLockMs', biometricAutoLockMs);
       if (currentRefreshToken) {
         await setSecureItem('biometricRefreshToken', currentRefreshToken);
       }
       setBiometricEnabled(true);
-      showSuccess('Biometric Login enabled.');
+      showSuccess('App Lock enabled.');
     } catch (err) {
       console.warn('[Settings] Biometric toggle error:', err);
-      showError('Failed to enable Biometric Login.');
+      showError('Failed to enable App Lock.');
+    }
+  };
+
+  const handleSelectAutoLockMs = async (value: '0' | '60000' | '300000') => {
+    setBiometricAutoLockMs(value);
+    try {
+      await setSecureItem('biometricAutoLockMs', value);
+    } catch (err) {
+      console.warn('[Settings] Failed to persist biometricAutoLockMs:', err);
     }
   };
 
@@ -298,11 +317,47 @@ export default function SettingsScreen() {
           />
           <SettingRow
             icon="fingerprint"
-            title="Biometric Login (Fingerprint)"
-            subtitle="Unlock app with fingerprint after sign out"
+            title="App Lock (Fingerprint)"
+            subtitle="Require fingerprint to unlock app"
             value={biometricEnabled}
             onToggle={handleToggleBiometric}
           />
+          {biometricEnabled && (
+            <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: rowBorder }}>
+              <Text style={{ color: textSecondary, fontSize: 12, fontWeight: '600', marginBottom: 8 }}>
+                Auto-lock timeout
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {[
+                  { label: 'Immediately', value: '0' as const },
+                  { label: '1 minute', value: '60000' as const },
+                  { label: '5 minutes', value: '300000' as const },
+                ].map((opt) => {
+                  const selected = biometricAutoLockMs === opt.value;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      onPress={() => handleSelectAutoLockMs(opt.value)}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 8,
+                        paddingHorizontal: 10,
+                        borderRadius: 10,
+                        alignItems: 'center',
+                        backgroundColor: selected ? 'rgba(59,130,246,0.16)' : iconBg,
+                        borderWidth: 1,
+                        borderColor: selected ? '#3b82f6' : 'transparent',
+                      }}
+                    >
+                      <Text style={{ color: selected ? '#3b82f6' : textSecondary, fontSize: 12, fontWeight: selected ? '700' : '500' }}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
 
           <SectionHeader title="Notifications" />
           <SettingRow icon="notifications-active" title="Push Notifications" subtitle="Messages, mentions, alerts" value={pushNotifications} onToggle={(v: boolean) => updateSetting('push', 'notifications', v, setPushNotifications)} />

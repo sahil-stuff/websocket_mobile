@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, ImageStyle, ViewStyle, TextStyle } from 'react-native';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { FeedVideoPlayer } from './FeedVideoPlayer';
@@ -69,6 +69,19 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     resizeMode: 'cover',
   } as ImageStyle,
+  mediaUnavailableCard: {
+    width: '100%',
+    height: 160,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  } as ViewStyle,
+  mediaUnavailableText: {
+    fontSize: 13,
+    fontWeight: '500',
+  } as TextStyle,
   postActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -101,6 +114,7 @@ const PostCard = React.memo(function PostCard({
   isVideoActive,
 }: PostCardProps) {
   const postId = post.id || post._id;
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   // Memoize media list to avoid recomputing on every render
   const mediaList = useMemo(() => {
@@ -166,6 +180,29 @@ const PostCard = React.memo(function PostCard({
               />
             );
           } else {
+            const imageKey = `${idx}:${mediaSrc || 'empty'}`;
+            const isFailed = !mediaSrc || Boolean(failedImages[imageKey]);
+
+            if (isFailed) {
+              return (
+                <View
+                  key={idx}
+                  style={[
+                    styles.mediaUnavailableCard,
+                    {
+                      backgroundColor: colors.inputBg || 'rgba(255,255,255,0.04)',
+                      borderColor: colors.cardBorder || 'rgba(255,255,255,0.08)',
+                    },
+                  ]}
+                >
+                  <Feather name="image" size={28} color={colors.textMuted || '#94a3b8'} />
+                  <Text style={[styles.mediaUnavailableText, { color: colors.textMuted || '#94a3b8' }]}>
+                    Media unavailable
+                  </Text>
+                </View>
+              );
+            }
+
             return (
               <TouchableOpacity
                 key={idx}
@@ -180,6 +217,9 @@ const PostCard = React.memo(function PostCard({
                 <Image
                   source={{ uri: mediaSrc }}
                   style={styles.mediaImage}
+                  onError={() => {
+                    setFailedImages((prev) => (prev[imageKey] ? prev : { ...prev, [imageKey]: true }));
+                  }}
                 />
               </TouchableOpacity>
             );

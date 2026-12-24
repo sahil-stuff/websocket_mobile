@@ -1,12 +1,12 @@
 import 'react-native-gesture-handler';
-import React, { useEffect } from 'react';
-import { LogBox } from 'react-native';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { AppState, AppStateStatus, LogBox } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Stack, useRouter } from 'expo-router';
-import { Provider, useDispatch } from 'react-redux';
+import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
+import { Provider, useDispatch, useSelector } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
-import { store, persistor } from '../src/store';
+import { RootState, store, persistor } from '../src/store';
 import { registerSocketEventBus } from '../src/core/socket/socketEventBus';
 import { StatusBar } from 'expo-status-bar';
 import { getSecureItem } from '../src/core/storage/secureStore';
@@ -18,6 +18,7 @@ import { AlertProvider } from '../src/context/AlertContext';
 import { ToastProvider } from '../src/context/ToastContext';
 
 import IncomingCallModal from '../src/components/chat/IncomingCallModal';
+import BiometricLockOverlay from '../src/components/auth/BiometricLockOverlay';
 
 import { initFileSystem } from '../src/core/storage/fileManager';
 import { activateAccountSession } from '../src/core/auth/sessionLifecycle';
@@ -26,6 +27,97 @@ import { routeFromNotificationResponse } from '../src/hooks/usePushNotifications
 function AppInitializer() {
   const dispatch = useDispatch();
   const router = useRouter();
+  const pathname = usePathname();
+  const segments = useSegments();
+  const isAuthenticated = useSelector((state: RootState) => state.auth.isAuthenticated);
+
+  const [isAppLocked, setIsAppLocked] = useState(false);
+  const [isIncomingCallRinging, setIsIncomingCallRinging] = useState(false);
+  const biometricEnabledRef = useRef(false);
+  const biometricAutoLockMsRef = useRef(0);
+  const backgroundedAtRef = useRef<number | null>(null);
+
+  const syncBiometricPreferences = useCallback(async () => {
+    try {
+      const [bioEnabled, autoLockStr] = await Promise.all([
+        getSecureItem('biometricEnabled'),
+        getSecureItem('biometricAutoLockMs'),
+      ]);
+      biometricEnabledRef.current = bioEnabled === 'true';
+      const parsedMs = Number(autoLockStr);
+      biometricAutoLockMsRef.current = Number.isFinite(parsedMs) && parsedMs >= 0 ? parsedMs : 0;
+      return biometricEnabledRef.current;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  // Re-read biometric preferences whenever the user navigates (e.g. toggling in Settings)
+  useEffect(() => {
+    syncBiometricPreferences();
+  }, [pathname, syncBiometricPreferences]);
+
+  // Clear lock state when user logs out / becomes unauthenticated
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setIsAppLocked(false);
+    }
+  }, [isAuthenticated]);
+
+  // Track incoming call ringing state so lock overlay bypasses active/ringing calls
+  useEffect(() => {
+    const onCallIncoming = () => setIsIncomingCallRinging(true);
+    const onCallCleared = () => setIsIncomingCallRinging(false);
+
+    return socketClient.onSocketChange((nextSocket) => {
+      if (!nextSocket) return;
+      nextSocket.on('call:incoming', onCallIncoming);
+      nextSocket.on('group:call:incoming', onCallIncoming);
+      nextSocket.on('call:ended', onCallCleared);
+      nextSocket.on('call:cancelled', onCallCleared);
+      nextSocket.on('group:call:ended', onCallCleared);
+      nextSocket.on('group:call:ring-cancelled', onCallCleared);
+      return () => {
+        nextSocket.off('call:incoming', onCallIncoming);
+        nextSocket.off('group:call:incoming', onCallIncoming);
+        nextSocket.off('call:ended', onCallCleared);
+        nextSocket.off('call:cancelled', onCallCleared);
+        nextSocket.off('group:call:ended', onCallCleared);
+        nextSocket.off('group:call:ring-cancelled', onCallCleared);
+      };
+    });
+  }, []);
+
+  // Lock on background -> active transitions after biometricAutoLockMs
+  useEffect(() => {
+    const handleAppStateChange = async (nextState: AppStateStatus) => {
+      if (nextState === 'background') {
+        backgroundedAtRef.current = Date.now();
+        return;
+      }
+
+      if (nextState === 'active') {
+        const enabled = await syncBiometricPreferences();
+        const backgroundedAt = backgroundedAtRef.current;
+        backgroundedAtRef.current = null;
+
+        if (!enabled || backgroundedAt === null) return;
+
+        const elapsed = Date.now() - backgroundedAt;
+        if (elapsed >= biometricAutoLockMsRef.current) {
+          const token = await getSecureItem('accessToken');
+          if (token && store.getState().auth.isAuthenticated) {
+            setIsAppLocked(true);
+          }
+        }
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+    return () => {
+      subscription.remove();
+    };
+  }, [syncBiometricPreferences]);
 
   useEffect(() => {
     // Initialize non-account filesystem base directories
@@ -49,6 +141,10 @@ function AppInitializer() {
         }
         const token = await getSecureItem('accessToken');
         if (token) {
+          const bioEnabledOnLaunch = await syncBiometricPreferences();
+          if (bioEnabledOnLaunch) {
+            setIsAppLocked(true);
+          }
           let user: any = null;
           let activeToken = token;
           let networkError: any = null;
@@ -128,6 +224,21 @@ function AppInitializer() {
     };
   }, []);
 
+  const isCallRouteActive =
+    Boolean(pathname?.includes('/call/')) ||
+    Boolean(segments?.some((seg) => seg === 'call'));
+  const isAuthRoute =
+    segments?.[0] === '(auth)' ||
+    Boolean(pathname?.includes('/login')) ||
+    Boolean(pathname?.includes('/register')) ||
+    Boolean(pathname?.includes('/otp-verify'));
+  const shouldShowBiometricLock =
+    isAppLocked &&
+    isAuthenticated &&
+    !isAuthRoute &&
+    !isCallRouteActive &&
+    !isIncomingCallRinging;
+
   return (
     <>
       <StatusBar style="light" />
@@ -141,6 +252,10 @@ function AppInitializer() {
         <Stack.Screen name="(auth)/biometric-unlock" />
         <Stack.Screen name="call/[id]" options={{ presentation: 'fullScreenModal' }} />
       </Stack>
+      <BiometricLockOverlay
+        visible={shouldShowBiometricLock}
+        onUnlock={() => setIsAppLocked(false)}
+      />
     </>
   );
 }

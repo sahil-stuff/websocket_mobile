@@ -19,7 +19,9 @@ import {
   RTCIceCandidate,
   RTCView,
   ICE_SERVERS,
+  fetchIceServers,
   configureAudioMode,
+  stopCallAudioMode,
   getLocalMediaStream,
   attachLocalTracks,
   drainIceCandidateQueue,
@@ -61,6 +63,8 @@ export default function GroupCallScreen() {
 
   const peerConnections = useRef<Map<string, any>>(new Map());
   const iceCandidateQueue = useRef<Map<string, any[]>>(new Map());
+  const iceServersRef = useRef<{ iceServers: any[] }>(ICE_SERVERS);
+  const iceRestartAttemptedRef = useRef<Set<string>>(new Set());
   const localStreamRef = useRef<any>(null);
   const isHost = mode !== 'accept' && !params.callId;
   const callIdRef = useRef<string | null>(params.callId || null);
@@ -80,7 +84,7 @@ export default function GroupCallScreen() {
     if (!RTCPeerConnection) return null;
     let pc = peerConnections.current.get(remoteUserId);
     if (!pc) {
-      pc = new RTCPeerConnection(ICE_SERVERS);
+      pc = new RTCPeerConnection(iceServersRef.current || ICE_SERVERS);
 
       pc.onicecandidate = (event: any) => {
         if (event.candidate) {
@@ -90,6 +94,40 @@ export default function GroupCallScreen() {
             candidate: event.candidate.toJSON(),
             to: remoteUserId,
           });
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+          setStatus('connected');
+        } else if (pc.iceConnectionState === 'failed' && !iceRestartAttemptedRef.current.has(remoteUserId)) {
+          iceRestartAttemptedRef.current.add(remoteUserId);
+          try {
+            pc.restartIce?.();
+            if (pc.localDescription?.type === 'offer') {
+              (async () => {
+                try {
+                  const offer = await pc.createOffer({ iceRestart: true });
+                  await pc.setLocalDescription(offer);
+                  socketClient.getSocket()?.emit('group:call:offer', {
+                    groupId: id,
+                    offer,
+                    to: remoteUserId,
+                  });
+                } catch (restartErr) {
+                  console.warn('[GroupCall] ICE restart re-offer failed:', restartErr);
+                }
+              })();
+            }
+          } catch (e) {
+            console.warn('[GroupCall] restartIce error:', e);
+          }
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'connected') {
+          setStatus('connected');
         }
       };
 
@@ -147,6 +185,7 @@ export default function GroupCallScreen() {
   const cleanup = useCallback(() => {
     if (durationTimer.current) clearInterval(durationTimer.current);
     if (callTimeout.current) clearTimeout(callTimeout.current);
+    stopCallAudioMode();
 
     if (localStreamRef.current) {
       try { localStreamRef.current.getTracks().forEach((t: any) => t.stop()); } catch {}
@@ -157,6 +196,7 @@ export default function GroupCallScreen() {
     peerConnections.current.forEach(pc => { try { pc.close(); } catch {} });
     peerConnections.current.clear();
     iceCandidateQueue.current.clear();
+    iceRestartAttemptedRef.current.clear();
   }, []);
 
   // ─── Lifecycle & Socket Event Subscriptions ────────────────────────────────
@@ -369,7 +409,11 @@ export default function GroupCallScreen() {
     // 2. Acquire Local Media
     // 3. Emit Join/Initiate to Server
     (async () => {
-      await configureAudioMode(true);
+      const [iceConfig] = await Promise.all([
+        fetchIceServers(),
+        configureAudioMode(isSpeaker, callType),
+      ]);
+      iceServersRef.current = iceConfig;
       const { stream, isVideoOff: camOff } = await getLocalMediaStream(callType);
 
       if (!isMounted) return;
@@ -486,7 +530,7 @@ export default function GroupCallScreen() {
   const toggleSpeaker = async () => {
     const newSpeaker = !isSpeaker;
     setIsSpeaker(newSpeaker);
-    await configureAudioMode(newSpeaker);
+    await configureAudioMode(newSpeaker, callType);
   };
 
   const switchCamera = () => {
@@ -511,10 +555,10 @@ export default function GroupCallScreen() {
   };
 
   const statusLabel = () => {
-    if (status === 'connecting') return 'Connecting…';
-    if (status === 'ringing') return 'Ringing group…';
+    if (status === 'connecting') return 'Connecting...';
+    if (status === 'ringing') return 'Ringing...';
     if (status === 'connected') return formatDuration(duration);
-    return 'Call Ended';
+    return 'Call ended';
   };
 
   // Build array of all participants for grid: [Local User, ...Remote Participants]
@@ -554,38 +598,53 @@ export default function GroupCallScreen() {
     </View>
   );
 
-  const renderRemoteTile = (p: RemoteParticipant) => (
-    <View style={s.tile} key={p.userId}>
-      {p.stream && !p.isVideoOff && RTCView ? (
-        <RTCView
-          streamURL={p.stream.toURL()}
-          style={StyleSheet.absoluteFillObject}
-          objectFit="cover"
-        />
-      ) : (
-        <View style={s.avatarPlaceholder}>
-          {p.userAvatar ? (
-            <Image source={{ uri: resolveAvatar(p.userAvatar) }} style={s.avatarImg} />
-          ) : (
-            <View style={s.avatarCircle}>
-              <Text style={s.avatarText}>{(p.userName || '?')[0].toUpperCase()}</Text>
+  const renderRemoteTile = (p: RemoteParticipant) => {
+    const hasVideoTrack = typeof p.stream?.getVideoTracks === 'function'
+      ? p.stream.getVideoTracks().length > 0
+      : callType === 'video';
+    const showVideo = Boolean(p.stream && !p.isVideoOff && hasVideoTrack && RTCView);
+
+    return (
+      <View style={s.tile} key={p.userId}>
+        {showVideo ? (
+          <RTCView
+            streamURL={p.stream.toURL()}
+            style={StyleSheet.absoluteFillObject}
+            objectFit="cover"
+          />
+        ) : (
+          <>
+            {p.stream && RTCView && (
+              <RTCView
+                streamURL={p.stream.toURL()}
+                style={{ width: 1, height: 1, opacity: 0, position: 'absolute' }}
+              />
+            )}
+            <View style={s.avatarPlaceholder}>
+              {p.userAvatar ? (
+                <Image source={{ uri: resolveAvatar(p.userAvatar) }} style={s.avatarImg} />
+              ) : (
+                <View style={s.avatarCircle}>
+                  <Text style={s.avatarText}>{(p.userName || '?')[0].toUpperCase()}</Text>
+                </View>
+              )}
+            </View>
+          </>
+        )}
+
+        <View style={s.tileOverlay}>
+          <Text style={s.participantName} numberOfLines={1}>
+            {p.userName || 'Participant'}
+          </Text>
+          {p.isMuted && (
+            <View style={s.mutedBadge}>
+              <MaterialIcons name="mic-off" size={12} color="#ef4444" />
             </View>
           )}
         </View>
-      )}
-
-      <View style={s.tileOverlay}>
-        <Text style={s.participantName} numberOfLines={1}>
-          {p.userName || 'Participant'}
-        </Text>
-        {p.isMuted && (
-          <View style={s.mutedBadge}>
-            <MaterialIcons name="mic-off" size={12} color="#ef4444" />
-          </View>
-        )}
       </View>
-    </View>
-  );
+    );
+  };
 
   return (
     <View style={s.root}>
@@ -626,33 +685,50 @@ export default function GroupCallScreen() {
         {/* Control Bar */}
         <View style={s.controlBar}>
           <TouchableOpacity
-            style={[s.controlBtn, isMuted && s.controlBtnRed]}
-            onPress={toggleMute}
+            style={[s.controlBtn, isSpeaker && s.controlBtnActive]}
+            onPress={toggleSpeaker}
           >
-            <MaterialIcons name={isMuted ? 'mic-off' : 'mic'} size={24} color={isMuted ? '#ef4444' : '#f1f5f9'} />
-            <Text style={s.controlLabel}>{isMuted ? 'Unmute' : 'Mute'}</Text>
+            <MaterialIcons
+              name={isSpeaker ? 'volume-up' : 'volume-off'}
+              size={24}
+              color={isSpeaker ? '#000' : '#f1f5f9'}
+            />
+            <Text style={[s.controlLabel, isSpeaker && { color: '#000' }]}>Speaker</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={s.controlBtn} onPress={toggleSpeaker}>
-            <MaterialIcons name={isSpeaker ? 'volume-up' : 'volume-off'} size={24} color="#f1f5f9" />
-            <Text style={s.controlLabel}>{isSpeaker ? 'Speaker' : 'Earpiece'}</Text>
+          <TouchableOpacity
+            style={[s.controlBtn, isMuted && s.controlBtnActive]}
+            onPress={toggleMute}
+          >
+            <MaterialIcons
+              name={isMuted ? 'mic-off' : 'mic'}
+              size={24}
+              color={isMuted ? '#000' : '#f1f5f9'}
+            />
+            <Text style={[s.controlLabel, isMuted && { color: '#000' }]}>Mute</Text>
           </TouchableOpacity>
 
           {callType === 'video' && (
-            <>
-              <TouchableOpacity
-                style={[s.controlBtn, isCameraOff && s.controlBtnRed]}
-                onPress={toggleCamera}
-              >
-                <MaterialIcons name={isCameraOff ? 'videocam-off' : 'videocam'} size={24} color={isCameraOff ? '#ef4444' : '#f1f5f9'} />
-                <Text style={s.controlLabel}>{isCameraOff ? 'Start Cam' : 'Camera'}</Text>
-              </TouchableOpacity>
+            <TouchableOpacity
+              style={[s.controlBtn, isCameraOff && s.controlBtnActive]}
+              onPress={toggleCamera}
+            >
+              <MaterialIcons
+                name={isCameraOff ? 'videocam-off' : 'videocam'}
+                size={24}
+                color={isCameraOff ? '#000' : '#f1f5f9'}
+              />
+              <Text style={[s.controlLabel, isCameraOff && { color: '#000' }]}>
+                {isCameraOff ? 'Cam Off' : 'Video'}
+              </Text>
+            </TouchableOpacity>
+          )}
 
-              <TouchableOpacity style={s.controlBtn} onPress={switchCamera}>
-                <MaterialIcons name="cameraswitch" size={24} color="#f1f5f9" />
-                <Text style={s.controlLabel}>Flip</Text>
-              </TouchableOpacity>
-            </>
+          {callType === 'video' && !isCameraOff && (
+            <TouchableOpacity style={s.controlBtn} onPress={switchCamera}>
+              <MaterialIcons name="cameraswitch" size={24} color="#f1f5f9" />
+              <Text style={s.controlLabel}>Flip</Text>
+            </TouchableOpacity>
           )}
 
           <TouchableOpacity style={s.endCallBtn} onPress={endCall}>
@@ -752,6 +828,7 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.07)',
     borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, minWidth: 65,
   },
+  controlBtnActive: { backgroundColor: '#f8fafc' },
   controlBtnRed: { backgroundColor: 'rgba(239,68,68,0.12)' },
   controlLabel: { color: '#94a3b8', fontSize: 11, fontWeight: '500' },
   endCallBtn: {
