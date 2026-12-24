@@ -78,7 +78,7 @@ export default function IncomingCallModal() {
         callerId: data.callerId,
         callerName: data.callerName || 'Someone',
         callerAvatar: data.callerAvatar,
-        callType: data.callType || 'audio',
+        callType: data.callType || data.type || 'audio',
         groupId: data.groupId,
         groupName: data.groupName || 'Group Call',
         isGroup: true,
@@ -125,9 +125,17 @@ export default function IncomingCallModal() {
       });
     };
 
+    const handleIncomingFromBus = (data: any) => {
+      if (data?.isGroup || data?.groupId) {
+        handleGroupCallIncoming(data);
+      } else {
+        handleDirectCallIncoming(data);
+      }
+    };
+
     // Register with global socket event bus callback listener (survives socket reconnects)
     const { registerIncomingCallListener } = require('../../core/socket/socketEventBus');
-    registerIncomingCallListener(handleDirectCallIncoming, handleCallEnded);
+    registerIncomingCallListener(handleIncomingFromBus, handleCallEnded);
 
     const socket = socketClient.getSocket();
     const attachDirect = (s: any) => {
@@ -168,7 +176,7 @@ export default function IncomingCallModal() {
       router.push(`/(tabs)/chats/groups/call/${call.groupId}?mode=accept&callId=${call.callId}&type=${call.callType || 'audio'}` as any);
     } else {
       // Let CallScreen / useCallManager emit call:accept once RTCPeerConnection listeners are mounted
-      router.push(`/call/${call.callId}?mode=accept&type=${call.callType || 'audio'}&chatName=${encodeURIComponent(call.callerName || 'Call')}&avatarUrl=${encodeURIComponent(call.callerAvatar || '')}` as any);
+      router.push(`/call/${call.callId}?mode=accept&type=${call.callType || 'audio'}&callerId=${call.callerId || ''}&chatName=${encodeURIComponent(call.callerName || 'Call')}&avatarUrl=${encodeURIComponent(call.callerAvatar || '')}` as any);
     }
   };
 

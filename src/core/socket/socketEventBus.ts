@@ -176,6 +176,8 @@ export function registerSocketEventBus(store: Store): void {
   // Trigger outbox processor & chat sync automatically on socket connection/reconnection
   onBus('connect', () => {
     console.log('[SocketEventBus] Socket connected/reconnected. Processing pending outbox & chat sync...');
+    socket.emit('call:check-pending');
+    socket.emit('group:call:check-pending');
     outboxService.processOutbox(store).catch((err) => console.warn('[SocketEventBus] Outbox reconnect error:', err));
 
     if (!isSyncing) {
@@ -188,6 +190,11 @@ export function registerSocketEventBus(store: Store): void {
       });
     }
   });
+
+  if (socket.connected) {
+    socket.emit('call:check-pending');
+    socket.emit('group:call:check-pending');
+  }
 
   // 1. New Message
   onBus('chat:message', (data) => {

@@ -47,6 +47,10 @@ export default function ChatListScreen() {
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupDesc, setNewGroupDesc] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
+
+  const [showJoinInviteModal, setShowJoinInviteModal] = useState(false);
+  const [inviteCodeInput, setInviteCodeInput] = useState('');
+  const [joiningByInvite, setJoiningByInvite] = useState(false);
   const [friends, setFriends] = useState<any[]>([]);
   const [friendsLoading, setFriendsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'direct' | 'groups'>('direct');
@@ -122,6 +126,32 @@ export default function ChatListScreen() {
       };
     });
   }, [dispatch]);
+
+  const handleJoinByInvite = async () => {
+    const cleanCode = inviteCodeInput.trim();
+    if (!cleanCode) return;
+    setJoiningByInvite(true);
+    try {
+      const res = await axiosClient.post(ENDPOINTS.GROUPS.JOIN_VIA_INVITE(encodeURIComponent(cleanCode)));
+      const data = res.data?.data || res.data;
+      setShowJoinInviteModal(false);
+      setInviteCodeInput('');
+      if (data?.requiresApproval) {
+        showSuccess('Join request sent! Waiting for admin approval.');
+        return;
+      }
+      dispatch(fetchGroups());
+      showSuccess('Joined group successfully!');
+      const joinedGroupId = data?.group?._id || data?.groupId || (typeof data?.group === 'string' ? data.group : null);
+      if (joinedGroupId) {
+        router.push(`/(tabs)/chats/groups/${joinedGroupId}` as any);
+      }
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Failed to join group with invite code');
+    } finally {
+      setJoiningByInvite(false);
+    }
+  };
 
   const handleCreateGroup = async () => {
     if (!newGroupName.trim()) return;
@@ -357,15 +387,54 @@ export default function ChatListScreen() {
             </TouchableOpacity>
           </View>
           {activeTab === 'groups' && (
-            <TouchableOpacity 
-              style={{ backgroundColor: ASTRA_APP.brand, paddingHorizontal: 12, paddingVertical: 10, borderRadius: ASTRA_APP.radiusCard, marginLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 }}
-              onPress={() => setShowCreateGroupModal(true)}
-            >
-              <Feather name="plus" size={16} color="#fff" />
-              <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>New Group</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 8, gap: 6 }}>
+              <TouchableOpacity
+                style={{ backgroundColor: ASTRA_APP.surfaceRaised, borderWidth: 1, borderColor: ASTRA_APP.border, paddingHorizontal: 10, paddingVertical: 10, borderRadius: ASTRA_APP.radiusCard, flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                onPress={() => setShowJoinInviteModal(true)}
+              >
+                <Feather name="key" size={14} color={ASTRA_APP.brandText} />
+                <Text style={{ color: ASTRA_APP.textPrimary, fontSize: 12, fontWeight: 'bold' }}>Join</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={{ backgroundColor: ASTRA_APP.brand, paddingHorizontal: 12, paddingVertical: 10, borderRadius: ASTRA_APP.radiusCard, flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                onPress={() => setShowCreateGroupModal(true)}
+              >
+                <Feather name="plus" size={16} color="#fff" />
+                <Text style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>New Group</Text>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
+
+        {/* Join by Invite Code Modal */}
+        <ModalWrapper
+          visible={showJoinInviteModal}
+          onClose={() => !joiningByInvite && setShowJoinInviteModal(false)}
+          title="Join by Invite Code"
+          position="center"
+        >
+          <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 6 }}>Invite Code *</Text>
+          <TextInput
+            style={{ backgroundColor: colors.inputBg, borderRadius: 12, padding: 12, color: colors.textPrimary, fontSize: 15, marginBottom: 20, borderWidth: 1, borderColor: colors.inputBorder }}
+            value={inviteCodeInput}
+            onChangeText={setInviteCodeInput}
+            placeholder="Enter invite code..."
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <TouchableOpacity
+            style={{ backgroundColor: '#3b82f6', paddingVertical: 14, borderRadius: 12, alignItems: 'center' }}
+            onPress={handleJoinByInvite}
+            disabled={joiningByInvite || !inviteCodeInput.trim()}
+          >
+            {joiningByInvite ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>Join Group</Text>
+            )}
+          </TouchableOpacity>
+        </ModalWrapper>
 
         {/* Create Group Modal */}
         <ModalWrapper

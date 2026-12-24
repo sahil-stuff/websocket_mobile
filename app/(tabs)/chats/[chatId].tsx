@@ -183,7 +183,8 @@ export default function DirectChatWindowScreen() {
   const chatName = currentChat?.isGroup ? (currentChat.name || 'Group') : (otherUserName || fallbackName || 'User');
   const initials = chatName && chatName !== 'User' ? chatName.substring(0, 2).toUpperCase() : (fallbackName && fallbackName !== 'User' ? fallbackName.substring(0, 2).toUpperCase() : 'U');
   const avatarUrl = (!currentChat?.isGroup && (otherUser?.avatar || paramsRecipientAvatar)) || currentChat?.avatar;
-  const isOnline = onlineUsers[otherUser?._id] || false;
+  const otherPresence = onlineUsers[otherUser?._id];
+  const isOnline = otherPresence !== undefined ? otherPresence === 'online' : Boolean(otherUser?.isOnline);
   const isBlocked = currentUser?.blockedUsers?.includes(otherUser?._id) || false;
 
   const getRecipientUserId = (): string => {

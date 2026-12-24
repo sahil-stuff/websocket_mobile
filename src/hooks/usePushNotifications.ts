@@ -20,6 +20,34 @@ try {
   console.log('Notification handler init skipped:', err);
 }
 
+let lastHandledNotificationId: string | null = null;
+
+export function routeFromNotificationResponse(
+  response: Notifications.NotificationResponse | null | undefined,
+  router: { push: (href: any) => void }
+): void {
+  if (!response) return;
+  const reqId = response.notification?.request?.identifier;
+  if (reqId && lastHandledNotificationId === reqId) return;
+  if (reqId) lastHandledNotificationId = reqId;
+
+  const data = (response.notification?.request?.content?.data || {}) as Record<string, any>;
+  if (!data || !data.type) return;
+
+  if (data.type === 'call' && data.callId) {
+    const callType = data.callType || 'audio';
+    const callerId = data.callerId || '';
+    const chatName = encodeURIComponent(data.callerName || 'Caller');
+    router.push(`/call/${data.callId}?type=${callType}&mode=accept&callerId=${callerId}&chatName=${chatName}` as any);
+  } else if (data.type === 'group_call' && data.groupId) {
+    const callType = data.callType || 'audio';
+    const callId = data.callId || '';
+    router.push(`/(tabs)/chats/groups/call/${data.groupId}?mode=accept&callId=${callId}&type=${callType}` as any);
+  } else if (data.type === 'message' && data.chatId) {
+    router.push(`/(tabs)/chats/${data.chatId}` as any);
+  }
+}
+
 export function usePushNotifications() {
   useEffect(() => {
     try {

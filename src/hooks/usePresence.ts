@@ -14,12 +14,54 @@ export function usePresence() {
   const onlineUsers = useSelector((state: RootState) => (state.presence as any).onlineUsers as Record<string, string>);
 
   useEffect(() => {
-    const socket = socketClient.getSocket();
-    if (!socket) return;
+    // Inbound presence events
+    const onFriendsList = (data: { friends?: Array<{ userId: string; status: 'online' | 'away' | 'busy' | 'offline'; lastSeen?: string }> }) => {
+      if (data?.friends) dispatch(setPresenceList(data.friends));
+    };
+    const onUserOnline = (data: { userId?: string }) => {
+      if (data?.userId) dispatch(setUserOnline({ userId: data.userId }));
+    };
+    const onUserOffline = (data: { userId?: string; lastSeen?: string }) => {
+      if (data?.userId) dispatch(setUserOffline({ userId: data.userId, lastSeen: data.lastSeen }));
+    };
+    const onUserStatus = (data: { userId?: string; status?: 'online' | 'away' | 'busy' | 'offline' }) => {
+      if (data?.userId && data?.status) {
+        dispatch(updateUserStatus({ userId: data.userId, status: data.status }));
+      }
+    };
 
-    // Announce ourselves as online and request friends list
-    socket.emit('presence:update', { status: 'online' });
-    socket.emit('presence:friends');
+    const unsubscribeSocket = socketClient.onSocketChange((socket) => {
+      if (!socket) return;
+
+      const announceAndSyncFriends = () => {
+        socket.emit('presence:update', { status: 'online' });
+        socket.emit('presence:friends');
+      };
+
+      if (socket.connected) {
+        announceAndSyncFriends();
+      }
+
+      socket.on('connect', announceAndSyncFriends);
+      socket.on('presence:friends:list', onFriendsList);
+      socket.on('user:online', onUserOnline);
+      socket.on('user:offline', onUserOffline);
+      socket.on('user:status', onUserStatus);
+      socket.on('presence:friend-online', onUserOnline);
+      socket.on('presence:friend-offline', onUserOffline);
+      socket.on('user:status-update', onUserStatus);
+
+      return () => {
+        socket.off('connect', announceAndSyncFriends);
+        socket.off('presence:friends:list', onFriendsList);
+        socket.off('user:online', onUserOnline);
+        socket.off('user:offline', onUserOffline);
+        socket.off('user:status', onUserStatus);
+        socket.off('presence:friend-online', onUserOnline);
+        socket.off('presence:friend-offline', onUserOffline);
+        socket.off('user:status-update', onUserStatus);
+      };
+    });
 
     // Start heartbeat
     if (!heartbeatInterval) {
@@ -27,25 +69,6 @@ export function usePresence() {
         socketClient.getSocket()?.emit('presence:heartbeat');
       }, 30000);
     }
-
-    // Inbound presence events
-    const onFriendsList = (data: { friends: Array<{ userId: string; status: 'online' | 'away' | 'busy' | 'offline'; lastSeen?: string }> }) => {
-      if (data?.friends) dispatch(setPresenceList(data.friends));
-    };
-    const onFriendOnline = (data: { userId: string }) => {
-      dispatch(setUserOnline({ userId: data.userId }));
-    };
-    const onFriendOffline = (data: { userId: string; lastSeen?: string }) => {
-      dispatch(setUserOffline({ userId: data.userId, lastSeen: data.lastSeen }));
-    };
-    const onStatusUpdate = (data: { userId: string; status: 'online' | 'away' | 'busy' | 'offline' }) => {
-      dispatch(updateUserStatus({ userId: data.userId, status: data.status }));
-    };
-
-    socket.on('presence:friends:list', onFriendsList);
-    socket.on('presence:friend-online', onFriendOnline);
-    socket.on('presence:friend-offline', onFriendOffline);
-    socket.on('user:status-update', onStatusUpdate);
 
     // App background → send away status
     const handleAppStateChange = (nextState: AppStateStatus) => {
@@ -55,15 +78,13 @@ export function usePresence() {
         s.emit('presence:update', { status: 'away' });
       } else if (nextState === 'active') {
         s.emit('presence:update', { status: 'online' });
+        s.emit('presence:friends');
       }
     };
     const subscription = AppState.addEventListener('change', handleAppStateChange);
 
     return () => {
-      socket.off('presence:friends:list', onFriendsList);
-      socket.off('presence:friend-online', onFriendOnline);
-      socket.off('presence:friend-offline', onFriendOffline);
-      socket.off('user:status-update', onStatusUpdate);
+      unsubscribeSocket();
       subscription.remove();
       if (heartbeatInterval) {
         clearInterval(heartbeatInterval);

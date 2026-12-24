@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDispatch } from 'react-redux';
-import * as LocalAuthentication from 'expo-local-authentication';
+import axios from 'axios';
 import { setCredentials } from '../../src/features/auth/authSlice';
 import { activateAccountSession } from '../../src/core/auth/sessionLifecycle';
 import { setSecureItem, getSecureItem } from '../../src/core/storage/secureStore';
@@ -10,12 +10,30 @@ import { theme } from '../../src/theme/tokens';
 import { ASTRA_APP } from '../../src/theme/astraAppTokens';
 import { authApi } from '../../src/services/api';
 import { axiosClient } from '../../src/core/api/axiosClient';
-import { ENDPOINTS } from '../../src/core/api/endpoints';
+import { ENDPOINTS, getApiBaseUrl, isNgrokUrl } from '../../src/core/api/endpoints';
 import { useToast } from '../../src/context/ToastContext';
 import ModalWrapper from '../../src/components/ui/ModalWrapper';
 import { OTPVerificationModal } from '../../src/components/auth/OTPVerificationModal';
 import { GoogleAuthButton } from '../../src/components/auth/GoogleAuthButton';
 import { MaterialIcons } from '@expo/vector-icons';
+
+const getLocalAuthentication = (): any => {
+  try {
+    return require('expo-local-authentication');
+  } catch {
+    return null;
+  }
+};
+
+const syncBiometricRefreshToken = async (refreshToken?: string) => {
+  if (!refreshToken) return;
+  try {
+    const bioEnabled = await getSecureItem('biometricEnabled');
+    if (bioEnabled === 'true') {
+      await setSecureItem('biometricRefreshToken', refreshToken);
+    }
+  } catch {}
+};
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -39,13 +57,18 @@ export default function LoginScreen() {
     let mounted = true;
     (async () => {
       try {
-        const hasHardware = await LocalAuthentication.hasHardwareAsync();
-        const isEnrolled = hasHardware ? await LocalAuthentication.isEnrolledAsync() : false;
+        const LocalAuth = getLocalAuthentication();
+        if (!LocalAuth) {
+          if (mounted) setBiometricsAvailable(false);
+          return;
+        }
+        const hasHardware = await LocalAuth.hasHardwareAsync();
+        const isEnrolled = hasHardware ? await LocalAuth.isEnrolledAsync() : false;
         if (!mounted) return;
         setBiometricsAvailable(hasHardware && isEnrolled);
         if (hasHardware) {
-          const types = await LocalAuthentication.supportedAuthenticationTypesAsync();
-          if (types.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
+          const types = await LocalAuth.supportedAuthenticationTypesAsync();
+          if (LocalAuth.AuthenticationType?.FINGERPRINT && types.includes(LocalAuth.AuthenticationType.FINGERPRINT)) {
             setBiometricLabel('Unlock with Fingerprint');
           } else {
             setBiometricLabel('Unlock with Biometrics');
@@ -64,13 +87,28 @@ export default function LoginScreen() {
     if (biometricLoading) return;
     setBiometricLoading(true);
     try {
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const isEnrolled = hasHardware ? await LocalAuthentication.isEnrolledAsync() : false;
+      const bioEnabled = await getSecureItem('biometricEnabled');
+      const bioRefreshToken = await getSecureItem('biometricRefreshToken');
+      let savedToken = await getSecureItem('accessToken');
+
+      if (bioEnabled !== 'true' || (!bioRefreshToken && !savedToken)) {
+        showError('Enable Biometric Login in Profile → Settings first.');
+        return;
+      }
+
+      const LocalAuth = getLocalAuthentication();
+      if (!LocalAuth) {
+        showError('Biometric authentication is not available on this build.');
+        return;
+      }
+
+      const hasHardware = await LocalAuth.hasHardwareAsync();
+      const isEnrolled = hasHardware ? await LocalAuth.isEnrolledAsync() : false;
       if (!hasHardware || !isEnrolled) {
         showError('Biometrics not enrolled on this device. Please log in with your password.');
         return;
       }
-      const result = await LocalAuthentication.authenticateAsync({
+      const result = await LocalAuth.authenticateAsync({
         promptMessage: 'Unlock WebSocket Mobile',
         cancelLabel: 'Use Password',
         fallbackLabel: 'Use Passcode',
@@ -82,11 +120,39 @@ export default function LoginScreen() {
         }
         return;
       }
-      const savedToken = await getSecureItem('accessToken');
+
+      if (!savedToken && bioRefreshToken) {
+        const refreshBaseUrl = getApiBaseUrl();
+        const refreshRes = await axios.post(
+          `${refreshBaseUrl}${ENDPOINTS.AUTH.REFRESH}`,
+          { refreshToken: bioRefreshToken },
+          {
+            timeout: 8000,
+            ...(isNgrokUrl(refreshBaseUrl)
+              ? { headers: { 'ngrok-skip-browser-warning': 'true' } }
+              : {}),
+          }
+        );
+        const refreshPayload = refreshRes.data?.data || refreshRes.data || {};
+        const newAccessToken = refreshPayload.accessToken || refreshPayload.token;
+        const newRefreshToken = refreshPayload.refreshToken;
+        if (!newAccessToken) {
+          showError('Saved session expired. Please log in with your password.');
+          return;
+        }
+        savedToken = newAccessToken;
+        await setSecureItem('accessToken', newAccessToken);
+        await setSecureItem('refreshToken', newRefreshToken || bioRefreshToken);
+        if (newRefreshToken) {
+          await setSecureItem('biometricRefreshToken', newRefreshToken);
+        }
+      }
+
       if (!savedToken) {
         showError('No saved session found. Please log in with your password first.');
         return;
       }
+
       const meRes = await axiosClient.get(ENDPOINTS.AUTH.ME);
       const user = meRes.data?.user || meRes.data?.data?.user || meRes.data?.data || meRes.data;
       if (!user || (!user._id && !user.id)) {
@@ -322,6 +388,7 @@ export default function LoginScreen() {
     if (token && user) {
       await setSecureItem('accessToken', token);
       if (refreshToken) await setSecureItem('refreshToken', refreshToken);
+      await syncBiometricRefreshToken(refreshToken);
       await setSecureItem('rememberSession', rememberMe ? 'true' : 'false');
       const { socketClient } = await import('../../src/core/socket/socketClient');
       const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
@@ -357,6 +424,7 @@ export default function LoginScreen() {
       if (token && user) {
         await setSecureItem('accessToken', token);
         if (refreshToken) await setSecureItem('refreshToken', refreshToken);
+        await syncBiometricRefreshToken(refreshToken);
         await setSecureItem('rememberSession', rememberMe ? 'true' : 'false');
       const { socketClient } = await import('../../src/core/socket/socketClient');
         const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');
@@ -398,6 +466,7 @@ export default function LoginScreen() {
 
       if (token) await setSecureItem('accessToken', token);
       if (refreshToken) await setSecureItem('refreshToken', refreshToken);
+      await syncBiometricRefreshToken(refreshToken);
       await setSecureItem('rememberSession', rememberMe ? 'true' : 'false');
       const { socketClient } = await import('../../src/core/socket/socketClient');
       const { registerSocketEventBus } = await import('../../src/core/socket/socketEventBus');

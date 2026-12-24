@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, FlatList,
-  StyleSheet, ActivityIndicator, Alert, ScrollView, Modal,
+  StyleSheet, ActivityIndicator, Alert, ScrollView, Modal, Switch, Share,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useDispatch, useSelector } from 'react-redux';
@@ -22,6 +23,43 @@ import ModalWrapper from '../../../../../src/components/ui/ModalWrapper';
 import { useToast } from '../../../../../src/context/ToastContext';
 import { useAlert } from '../../../../../src/context/AlertContext';
 import { useUserProfileNavigation } from '../../../../../src/hooks/useUserProfileNavigation';
+
+type GroupRole = 'owner' | 'admin' | 'moderator' | 'member';
+
+const ROLE_HIERARCHY: Record<string, number> = {
+  owner: 5,
+  admin: 4,
+  moderator: 3,
+  member: 2,
+  guest: 1,
+};
+
+const ROLE_BADGE_COLORS: Record<string, { bg: string; text: string; border: string }> = {
+  owner: { bg: 'rgba(245,158,11,0.16)', text: '#f59e0b', border: 'rgba(245,158,11,0.4)' },
+  admin: { bg: 'rgba(56,189,248,0.16)', text: '#38bdf8', border: 'rgba(56,189,248,0.4)' },
+  moderator: { bg: 'rgba(168,85,247,0.16)', text: '#a855f7', border: 'rgba(168,85,247,0.4)' },
+  member: { bg: 'rgba(100,116,139,0.16)', text: '#94a3b8', border: 'rgba(100,116,139,0.3)' },
+};
+
+function resolveMemberId(member: any): string {
+  const u = member?.user && typeof member.user === 'object' ? member.user : member;
+  return String(u?._id || u?.id || u?.userId || member?._id || member?.userId || '');
+}
+
+function resolveCurrentUserRole(group: any, currentUser: any): GroupRole {
+  const myId = String(currentUser?._id || currentUser?.id || '');
+  if (!myId || !group) return 'member';
+  const ownerId = String(group.owner?._id || group.owner || group.createdBy?._id || group.createdBy || '');
+  if (ownerId && ownerId === myId) return 'owner';
+  const memberEntry = (group.members || []).find((m: any) => resolveMemberId(m) === myId);
+  if (memberEntry?.role && ROLE_HIERARCHY[memberEntry.role]) {
+    return memberEntry.role as GroupRole;
+  }
+  if (Array.isArray(group.admins) && group.admins.some((a: any) => String(a?._id || a) === myId)) {
+    return 'admin';
+  }
+  return 'member';
+}
 
 type Tab = 'general' | 'members';
 
@@ -50,6 +88,19 @@ export default function GroupSettingsScreen() {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const searchTimeoutRef = useRef<any>(null);
+
+  const [whoCanSendMessages, setWhoCanSendMessages] = useState<'all' | 'admins' | 'owner'>('all');
+  const [whoCanAddMembers, setWhoCanAddMembers] = useState<'all' | 'admins' | 'owner'>('admins');
+  const [whoCanEditInfo, setWhoCanEditInfo] = useState<'admins' | 'owner'>('admins');
+  const [requireApproval, setRequireApproval] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  const [invites, setInvites] = useState<any[]>([]);
+  const [invitesLoading, setInvitesLoading] = useState(false);
+  const [creatingInvite, setCreatingInvite] = useState(false);
+
+  const [roleTargetMember, setRoleTargetMember] = useState<any>(null);
+  const [updatingRole, setUpdatingRole] = useState(false);
 
   const fetchFriends = async () => {
     try {
@@ -123,18 +174,136 @@ export default function GroupSettingsScreen() {
         group.muted ||
         (Array.isArray(group.mutedBy) && currentUser?._id && group.mutedBy.includes(currentUser._id))
       ));
+      const settings = group.settings || {};
+      setWhoCanSendMessages(settings.whoCanSendMessages || 'all');
+      setWhoCanAddMembers(settings.whoCanAddMembers || 'admins');
+      setWhoCanEditInfo(settings.whoCanEditInfo || 'admins');
+      setRequireApproval(Boolean(settings.requireApproval));
     }
-  }, [group?._id]);
+  }, [group?._id, group?.settings]);
 
-  const isAdmin =
-    group?.admins?.includes(currentUser?._id) ||
-    (group?.members || []).find((m: any) => {
-      const u = m?.user && typeof m.user === 'object' ? m.user : m;
-      const uid = u?._id || u?.id || u?.userId || m?._id || m?.userId;
-      return uid === currentUser?._id;
-    })?.role === 'admin' ||
-    group?.owner === currentUser?._id ||
-    group?.createdBy === currentUser?._id;
+  const currentUserRole = resolveCurrentUserRole(group, currentUser);
+  const isOwner = currentUserRole === 'owner';
+  const isAdmin = currentUserRole === 'owner' || currentUserRole === 'admin';
+  const canEditInfo = whoCanEditInfo === 'owner' ? isOwner : isAdmin;
+  const canAddMembers =
+    whoCanAddMembers === 'all' ? true : whoCanAddMembers === 'owner' ? isOwner : isAdmin;
+
+  const fetchInvites = useCallback(async () => {
+    if (!id || !isAdmin) return;
+    try {
+      setInvitesLoading(true);
+      const res = await axiosClient.get(ENDPOINTS.GROUPS.GET_INVITES(id));
+      const list = res.data?.data?.invites || res.data?.invites || [];
+      setInvites(Array.isArray(list) ? list : []);
+    } catch {
+      // Non-fatal if user lacks invite permissions
+    } finally {
+      setInvitesLoading(false);
+    }
+  }, [id, isAdmin]);
+
+  useEffect(() => {
+    fetchInvites();
+  }, [fetchInvites]);
+
+  const handleUpdatePermissions = async (patch: {
+    whoCanSendMessages?: 'all' | 'admins' | 'owner';
+    whoCanAddMembers?: 'all' | 'admins' | 'owner';
+    whoCanEditInfo?: 'admins' | 'owner';
+    requireApproval?: boolean;
+  }) => {
+    if (!id || !isAdmin) return;
+    const prev = { whoCanSendMessages, whoCanAddMembers, whoCanEditInfo, requireApproval };
+    if (patch.whoCanSendMessages !== undefined) setWhoCanSendMessages(patch.whoCanSendMessages);
+    if (patch.whoCanAddMembers !== undefined) setWhoCanAddMembers(patch.whoCanAddMembers);
+    if (patch.whoCanEditInfo !== undefined) setWhoCanEditInfo(patch.whoCanEditInfo);
+    if (patch.requireApproval !== undefined) setRequireApproval(patch.requireApproval);
+
+    setSavingSettings(true);
+    try {
+      const res = await axiosClient.patch(ENDPOINTS.GROUPS.SETTINGS(id), patch);
+      const updatedSettings = res.data?.data?.group || res.data?.data || res.data;
+      dispatch(groupUpdated({ _id: id, settings: { ...(group?.settings || {}), ...updatedSettings, ...patch } }));
+      showSuccess('Permissions updated');
+    } catch (e: any) {
+      setWhoCanSendMessages(prev.whoCanSendMessages);
+      setWhoCanAddMembers(prev.whoCanAddMembers);
+      setWhoCanEditInfo(prev.whoCanEditInfo);
+      setRequireApproval(prev.requireApproval);
+      showError(e?.response?.data?.message || 'Failed to update permissions');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleCreateInvite = async () => {
+    if (!id) return;
+    setCreatingInvite(true);
+    try {
+      const res = await axiosClient.post(ENDPOINTS.GROUPS.CREATE_INVITE(id), {});
+      const created = res.data?.data?.invite || res.data?.invite;
+      if (created) {
+        setInvites((prev) => [created, ...prev]);
+      } else {
+        await fetchInvites();
+      }
+      showSuccess('Invite code created');
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Failed to create invite');
+    } finally {
+      setCreatingInvite(false);
+    }
+  };
+
+  const handleCopyInvite = async (code: string) => {
+    await Clipboard.setStringAsync(code);
+    showSuccess(`Copied invite code: ${code}`);
+  };
+
+  const handleShareInvite = async (invite: any) => {
+    try {
+      await Share.share({
+        message: `Join "${group?.name || 'our group'}" using invite code: ${invite.code}`,
+      });
+    } catch {
+      // User cancelled share
+    }
+  };
+
+  const handleRevokeInvite = (inviteId: string, code: string) => {
+    showConfirm({
+      title: 'Revoke Invite',
+      message: `Revoke invite code ${code}? Anyone with this code will no longer be able to join.`,
+      confirmText: 'Revoke',
+      isDestructive: true,
+      onConfirm: async () => {
+        try {
+          await axiosClient.delete(ENDPOINTS.GROUPS.REVOKE_INVITE(id, inviteId));
+          setInvites((prev) => prev.filter((inv) => inv._id !== inviteId));
+          showSuccess('Invite revoked');
+        } catch (e: any) {
+          showError(e?.response?.data?.message || 'Failed to revoke invite');
+        }
+      },
+    });
+  };
+
+  const handleChangeMemberRole = async (targetUserId: string, nextRole: 'admin' | 'moderator' | 'member') => {
+    if (!id || !targetUserId) return;
+    setUpdatingRole(true);
+    try {
+      await axiosClient.patch(`/groups/${id}/members/${targetUserId}/role`, { role: nextRole });
+      setRoleTargetMember(null);
+      dispatch(fetchGroupMembers(id));
+      dispatch(fetchGroupDetail(id));
+      showSuccess(`Updated role to ${nextRole}`);
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Failed to update role');
+    } finally {
+      setUpdatingRole(false);
+    }
+  };
 
   // ─── Handlers ──────────────────────────────────────────────────────────────
 
@@ -215,17 +384,17 @@ export default function GroupSettingsScreen() {
 
   const handleDeleteGroup = () => {
     showConfirm({
-      title: 'Delete Group',
-      message: 'This will permanently delete the group for everyone. This cannot be undone.',
-      confirmText: 'Delete',
+      title: 'End / Delete Group',
+      message: 'This will permanently end and delete the group for all members. This cannot be undone.',
+      confirmText: 'End Group',
       isDestructive: true,
       onConfirm: async () => {
         try {
-          await axiosClient.post(`${ENDPOINTS.GROUPS.DETAIL(id)}/end`);
+          await axiosClient.post(ENDPOINTS.GROUPS.END(id));
           dispatch(clearCurrentGroup());
           router.replace('/(tabs)/chats/groups' as any);
         } catch (e: any) {
-          showError(e?.response?.data?.message || 'Failed to delete group');
+          showError(e?.response?.data?.message || 'Failed to end group');
         }
       },
     });
@@ -288,7 +457,7 @@ export default function GroupSettingsScreen() {
               onChangeText={setName}
               placeholder="Group name"
               placeholderTextColor="#64748b"
-              editable={!!isAdmin}
+              editable={!!canEditInfo}
             />
 
             <Text style={[s.label, { marginTop: 16 }]}>Description</Text>
@@ -299,10 +468,10 @@ export default function GroupSettingsScreen() {
               placeholder="Describe this group…"
               placeholderTextColor="#64748b"
               multiline
-              editable={!!isAdmin}
+              editable={!!canEditInfo}
             />
 
-            {isAdmin && (
+            {canEditInfo && (
               <TouchableOpacity style={s.saveBtn} onPress={handleSaveGeneral} disabled={saving}>
                 {saving
                   ? <ActivityIndicator size="small" color="#fff" />
@@ -310,11 +479,163 @@ export default function GroupSettingsScreen() {
               </TouchableOpacity>
             )}
 
+            {/* Permissions Panel (Owner / Admin only) */}
+            {isAdmin && (
+              <View style={s.panelCard}>
+                <View style={s.panelHeader}>
+                  <Text style={s.panelTitle}>Group Permissions</Text>
+                  {savingSettings && <ActivityIndicator size="small" color="#0d59f2" />}
+                </View>
+
+                <Text style={s.permLabel}>Who Can Send Messages</Text>
+                <View style={s.optionRow}>
+                  {([
+                    { value: 'all', label: 'All Members' },
+                    { value: 'admins', label: 'Admins Only' },
+                    { value: 'owner', label: 'Owner Only' },
+                  ] as const).map((opt) => (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[s.optionChip, whoCanSendMessages === opt.value && s.optionChipActive]}
+                      onPress={() => handleUpdatePermissions({ whoCanSendMessages: opt.value })}
+                      disabled={savingSettings}
+                    >
+                      <Text style={[s.optionChipText, whoCanSendMessages === opt.value && s.optionChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={s.permLabel}>Who Can Add Members</Text>
+                <View style={s.optionRow}>
+                  {([
+                    { value: 'all', label: 'All Members' },
+                    { value: 'admins', label: 'Admins Only' },
+                    { value: 'owner', label: 'Owner Only' },
+                  ] as const).map((opt) => (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[s.optionChip, whoCanAddMembers === opt.value && s.optionChipActive]}
+                      onPress={() => handleUpdatePermissions({ whoCanAddMembers: opt.value })}
+                      disabled={savingSettings}
+                    >
+                      <Text style={[s.optionChipText, whoCanAddMembers === opt.value && s.optionChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={s.permLabel}>Who Can Edit Info</Text>
+                <View style={s.optionRow}>
+                  {([
+                    { value: 'admins', label: 'Admins Only' },
+                    { value: 'owner', label: 'Owner Only' },
+                  ] as const).map((opt) => (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[s.optionChip, whoCanEditInfo === opt.value && s.optionChipActive]}
+                      onPress={() => handleUpdatePermissions({ whoCanEditInfo: opt.value })}
+                      disabled={savingSettings}
+                    >
+                      <Text style={[s.optionChipText, whoCanEditInfo === opt.value && s.optionChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <View style={s.switchRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.switchTitle}>Require Approval</Text>
+                    <Text style={s.switchSubtitle}>Admins must approve new members joining via invite</Text>
+                  </View>
+                  <Switch
+                    value={requireApproval}
+                    onValueChange={(val) => handleUpdatePermissions({ requireApproval: val })}
+                    disabled={savingSettings}
+                    trackColor={{ false: '#334155', true: '#0d59f2' }}
+                    thumbColor="#f8fafc"
+                  />
+                </View>
+              </View>
+            )}
+
+            {/* Invite Links & Codes Section (Owner / Admin) */}
+            {isAdmin && (
+              <View style={s.panelCard}>
+                <View style={s.panelHeader}>
+                  <Text style={s.panelTitle}>Invite Links & Codes</Text>
+                  <TouchableOpacity
+                    style={s.createInviteBtn}
+                    onPress={handleCreateInvite}
+                    disabled={creatingInvite}
+                  >
+                    {creatingInvite ? (
+                      <ActivityIndicator size="small" color="#fff" />
+                    ) : (
+                      <>
+                        <Feather name="plus" size={14} color="#fff" />
+                        <Text style={s.createInviteBtnText}>New Code</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+
+                {invitesLoading ? (
+                  <ActivityIndicator size="small" color="#0d59f2" style={{ marginVertical: 12 }} />
+                ) : invites.length === 0 ? (
+                  <Text style={s.emptyInvitesText}>No active invite codes. Tap "New Code" to generate one.</Text>
+                ) : (
+                  invites.map((inv, idx) => (
+                    <View key={inv._id || inv.code || `invite-${idx}`} style={s.inviteRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.inviteCode}>{inv.code}</Text>
+                        <Text style={s.inviteMeta}>
+                          Uses: {inv.usesCount ?? 0}
+                          {inv.maxUses > 0 ? ` / ${inv.maxUses}` : ' (unlimited)'}
+                        </Text>
+                      </View>
+                      <View style={s.inviteActions}>
+                        <TouchableOpacity
+                          style={s.inviteActionBtn}
+                          onPress={() => handleCopyInvite(inv.code)}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <Feather name="copy" size={16} color="#38bdf8" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={s.inviteActionBtn}
+                          onPress={() => handleShareInvite(inv)}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <Feather name="share-2" size={16} color="#a855f7" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={s.inviteActionBtn}
+                          onPress={() => handleRevokeInvite(inv._id, inv.code)}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <Feather name="trash-2" size={16} color="#ef4444" />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </View>
+            )}
+
             {/* Invite Code & Mute */}
             {Boolean(group.uniqueCode) && (
-              <View style={{ marginTop: 16, padding: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }}>
-                <Text style={s.label}>Group Invite Code</Text>
-                <Text style={{ color: '#38bdf8', fontWeight: '700', fontSize: 16, marginTop: 4 }}>{group.uniqueCode}</Text>
+              <View style={{ marginTop: 16, padding: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View>
+                  <Text style={s.label}>Group Invite Code</Text>
+                  <Text style={{ color: '#38bdf8', fontWeight: '700', fontSize: 16, marginTop: 4 }}>{group.uniqueCode}</Text>
+                </View>
+                <TouchableOpacity onPress={() => handleCopyInvite(group.uniqueCode)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Feather name="copy" size={18} color="#38bdf8" />
+                </TouchableOpacity>
               </View>
             )}
 
@@ -349,10 +670,10 @@ export default function GroupSettingsScreen() {
                 <MaterialIcons name="exit-to-app" size={18} color="#f97316" />
                 <Text style={s.leaveBtnText}>Leave Group</Text>
               </TouchableOpacity>
-              {isAdmin && (
+              {isOwner && (
                 <TouchableOpacity style={s.deleteBtn} onPress={handleDeleteGroup}>
                   <MaterialIcons name="delete-forever" size={18} color="#ef4444" />
-                  <Text style={s.deleteBtnText}>Delete Group</Text>
+                  <Text style={s.deleteBtnText}>End / Delete Group</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -362,7 +683,7 @@ export default function GroupSettingsScreen() {
         {/* ── Members Tab ── */}
         {activeTab === 'members' && (
           <View style={s.section}>
-            {isAdmin && (
+            {canAddMembers && (
               <TouchableOpacity style={s.addMemberBtn} onPress={() => setShowAddMember(true)}>
                 <Feather name="user-plus" size={16} color="#0d59f2" />
                 <Text style={s.addMemberBtnText}>Add Member</Text>
@@ -371,7 +692,7 @@ export default function GroupSettingsScreen() {
 
             {(group.members || []).map((item: any, idx: number) => {
               const memberUser = item?.user && typeof item.user === 'object' ? item.user : item;
-              const userId = memberUser?._id || memberUser?.id || memberUser?.userId || item?._id;
+              const userId = resolveMemberId(item);
               const memberName = memberUser?.name || memberUser?.displayName || memberUser?.username || (memberUser?.handle ? `@${memberUser.handle.replace(/^@+/, '')}` : '') || item?.name || item?.displayName || item?.username || 'Member';
               const isMe = Boolean(
                 currentUser?._id && userId && (userId === currentUser?._id || userId === currentUser?.id)
@@ -379,9 +700,17 @@ export default function GroupSettingsScreen() {
                 currentUser?.handle && memberUser?.handle &&
                 String(memberUser.handle).replace(/^@+/, '').toLowerCase() === String(currentUser.handle).replace(/^@+/, '').toLowerCase()
               );
-              const role = item.role || memberUser?.role || 'member';
+              const ownerId = String(group.owner?._id || group.owner || group.createdBy?._id || group.createdBy || '');
+              const rawRole = ownerId && userId === ownerId ? 'owner' : (item.role || memberUser?.role || 'member');
+              const role = ROLE_BADGE_COLORS[rawRole] ? rawRole : 'member';
+              const badgeStyle = ROLE_BADGE_COLORS[role];
               const isOnline = item.isOnline ?? memberUser?.isOnline;
               const rowKey = item._id ? `${item._id}-${idx}` : (userId || `member-${idx}`);
+
+              const canManageTarget =
+                !isMe &&
+                role !== 'owner' &&
+                (ROLE_HIERARCHY[currentUserRole] || 0) > (ROLE_HIERARCHY[role] || 0);
 
               return (
                 <View key={rowKey} style={s.memberRow}>
@@ -401,31 +730,25 @@ export default function GroupSettingsScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={s.memberName}>{memberName}</Text>
                       <View style={s.memberMeta}>
-                        <Text style={s.memberRole}>{role}</Text>
+                        <View style={[s.roleBadge, { backgroundColor: badgeStyle.bg, borderColor: badgeStyle.border }]}>
+                          <Text style={[s.roleBadgeText, { color: badgeStyle.text }]}>{role}</Text>
+                        </View>
                         {isOnline && <View style={s.onlineDot} />}
                       </View>
                     </View>
                   </TouchableOpacity>
                   {isMe && <Text style={s.youTag}>You</Text>}
-                  {!isMe && isAdmin && (
+                  {canManageTarget && isAdmin && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      {role !== 'owner' && (
-                        <TouchableOpacity
-                          onPress={async () => {
-                            const nextRole = role === 'admin' ? 'member' : 'admin';
-                            try {
-                              await axiosClient.patch(`/groups/${id}/members/${userId}/role`, { role: nextRole });
-                              dispatch(fetchGroupMembers(id));
-                              showSuccess(`Updated role to ${nextRole}`);
-                            } catch (e: any) {
-                              showError(e?.response?.data?.message || 'Failed to update role');
-                            }
-                          }}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          <Feather name="shield" size={17} color={role === 'admin' ? '#38bdf8' : '#94a3b8'} />
-                        </TouchableOpacity>
-                      )}
+                      <TouchableOpacity
+                        onPress={() => setRoleTargetMember({ userId, memberName, role })}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessible={true}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Manage ${memberName}'s role`}
+                      >
+                        <Feather name="shield" size={17} color={badgeStyle.text} />
+                      </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => handleRemoveMember(item)}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -443,6 +766,44 @@ export default function GroupSettingsScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Role Picker Modal */}
+      <ModalWrapper
+        visible={!!roleTargetMember}
+        title={`Change Role: ${roleTargetMember?.memberName || ''}`}
+        onClose={() => !updatingRole && setRoleTargetMember(null)}
+      >
+        <Text style={{ color: '#94a3b8', fontSize: 13, marginBottom: 14 }}>
+          Current role: <Text style={{ color: '#f1f5f9', fontWeight: '700', textTransform: 'capitalize' }}>{roleTargetMember?.role}</Text>
+        </Text>
+        <View style={{ gap: 10 }}>
+          {(['admin', 'moderator', 'member'] as const)
+            .filter((r) => isOwner || r !== 'admin')
+            .map((targetRole) => {
+              const isSelected = roleTargetMember?.role === targetRole;
+              const badge = ROLE_BADGE_COLORS[targetRole];
+              return (
+                <TouchableOpacity
+                  key={targetRole}
+                  style={[
+                    s.roleOptionBtn,
+                    isSelected && { borderColor: badge.text, backgroundColor: badge.bg },
+                  ]}
+                  disabled={updatingRole || isSelected}
+                  onPress={() => handleChangeMemberRole(roleTargetMember.userId, targetRole)}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Feather name="shield" size={16} color={badge.text} />
+                    <Text style={{ color: '#f1f5f9', fontWeight: '600', fontSize: 15, textTransform: 'capitalize' }}>
+                      {targetRole}
+                    </Text>
+                  </View>
+                  {isSelected && <Text style={{ color: badge.text, fontSize: 12, fontWeight: '700' }}>Current</Text>}
+                </TouchableOpacity>
+              );
+            })}
+        </View>
+      </ModalWrapper>
 
       {/* Add Member Modal */}
       <ModalWrapper visible={showAddMember} title="Add Member" onClose={() => setShowAddMember(false)}>
@@ -705,4 +1066,147 @@ const s = StyleSheet.create({
   },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   modalTitle: { color: '#f1f5f9', fontWeight: '700', fontSize: 18 },
+
+  panelCard: {
+    marginTop: 20,
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  panelTitle: {
+    color: '#f1f5f9',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  permLabel: {
+    color: '#94a3b8',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 4,
+  },
+  optionChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  optionChipActive: {
+    backgroundColor: 'rgba(13,89,242,0.2)',
+    borderColor: '#0d59f2',
+  },
+  optionChipText: {
+    color: '#94a3b8',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  optionChipTextActive: {
+    color: '#60a5fa',
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+    gap: 12,
+  },
+  switchTitle: {
+    color: '#f1f5f9',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  switchSubtitle: {
+    color: '#64748b',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  createInviteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#0d59f2',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  createInviteBtnText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  emptyInvitesText: {
+    color: '#64748b',
+    fontSize: 13,
+    fontStyle: 'italic',
+  },
+  inviteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.06)',
+    gap: 10,
+  },
+  inviteCode: {
+    color: '#38bdf8',
+    fontWeight: '700',
+    fontSize: 15,
+    letterSpacing: 0.5,
+  },
+  inviteMeta: {
+    color: '#64748b',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  inviteActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  inviteActionBtn: {
+    padding: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
+  roleBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  roleBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'capitalize',
+  },
+  roleOptionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
 });

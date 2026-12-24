@@ -6,6 +6,7 @@ import { RootState } from '../../store';
 import { logout } from '../../features/auth/authSlice';
 import { useTheme } from '../../hooks/useTheme';
 import { axiosClient, performCoordinatedLogout } from '../../../src/core/api/axiosClient';
+import { removeSecureItem } from '../../../src/core/storage/secureStore';
 import { ENDPOINTS } from '../../../src/core/api/endpoints';
 import { MaterialIcons } from '@expo/vector-icons';
 import ModalWrapper from '../ui/ModalWrapper';
@@ -389,6 +390,8 @@ export const DeleteAccountModal = ({ visible, onClose }: any) => {
     setMessage('');
     try {
       await axiosClient.delete('/users/account', { data: { password, confirmation } });
+      await removeSecureItem('biometricEnabled');
+      await removeSecureItem('biometricRefreshToken');
       // Clear tokens, socket, and Redux state and route to login
       await performCoordinatedLogout(() => dispatch(logout()));
       onClose?.();

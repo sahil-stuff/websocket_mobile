@@ -1,6 +1,7 @@
 import 'react-native-gesture-handler';
 import React, { useEffect } from 'react';
 import { LogBox } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Provider, useDispatch } from 'react-redux';
@@ -20,6 +21,7 @@ import IncomingCallModal from '../src/components/chat/IncomingCallModal';
 
 import { initFileSystem } from '../src/core/storage/fileManager';
 import { activateAccountSession } from '../src/core/auth/sessionLifecycle';
+import { routeFromNotificationResponse } from '../src/hooks/usePushNotifications';
 
 function AppInitializer() {
   const dispatch = useDispatch();
@@ -29,8 +31,13 @@ function AppInitializer() {
     // Initialize non-account filesystem base directories
     initFileSystem();
 
+    const notificationResponseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      routeFromNotificationResponse(response, router);
+    });
+
     // Auto-restore session from SecureStore on refresh
     async function restoreSession() {
+      let sessionActivated = false;
       try {
         // Respect rememberSession preference on cold start
         const rememberSession = await getSecureItem('rememberSession');
@@ -67,6 +74,7 @@ function AppInitializer() {
               await activateAccountSession(user, activeToken, store.dispatch);
               socketClient.connect(activeToken);
               registerSocketEventBus(store);
+              sessionActivated = true;
             } catch (activationErr) {
               console.error('[AppInitializer] Account session activation failed, logging out:', activationErr);
               await performCoordinatedLogout(() => store.dispatch(logout()));
@@ -81,6 +89,7 @@ function AppInitializer() {
                 await activateAccountSession(cachedUser, stillHasToken, store.dispatch);
                 socketClient.connect(stillHasToken);
                 registerSocketEventBus(store);
+                sessionActivated = true;
               } catch (dbErr) {
                 console.error('[AppInitializer] Offline account DB activation failed:', dbErr);
               }
@@ -95,6 +104,12 @@ function AppInitializer() {
         }
       } finally {
         store.dispatch(setAuthHydrated(true));
+        if (sessionActivated) {
+          try {
+            const lastResponse = await Notifications.getLastNotificationResponseAsync();
+            routeFromNotificationResponse(lastResponse, router);
+          } catch {}
+        }
         if (__DEV__) {
           try {
             const Linking = require('expo-linking');
@@ -107,6 +122,10 @@ function AppInitializer() {
       }
     }
     restoreSession();
+
+    return () => {
+      notificationResponseSub.remove();
+    };
   }, []);
 
   return (
