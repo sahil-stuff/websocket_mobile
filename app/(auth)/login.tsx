@@ -52,6 +52,7 @@ export default function LoginScreen() {
   const [biometricsAvailable, setBiometricsAvailable] = useState(false);
   const [biometricLabel, setBiometricLabel] = useState('Unlock with Biometrics');
   const [biometricLoading, setBiometricLoading] = useState(false);
+  const [hasActiveSessionForBiometric, setHasActiveSessionForBiometric] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -59,13 +60,21 @@ export default function LoginScreen() {
       try {
         const LocalAuth = getLocalAuthentication();
         if (!LocalAuth) {
-          if (mounted) setBiometricsAvailable(false);
+          if (mounted) {
+            setBiometricsAvailable(false);
+            setHasActiveSessionForBiometric(false);
+          }
           return;
         }
         const hasHardware = await LocalAuth.hasHardwareAsync();
         const isEnrolled = hasHardware ? await LocalAuth.isEnrolledAsync() : false;
+        const [accessToken, bioEnabled] = await Promise.all([
+          getSecureItem('accessToken'),
+          getSecureItem('biometricEnabled'),
+        ]);
         if (!mounted) return;
         setBiometricsAvailable(hasHardware && isEnrolled);
+        setHasActiveSessionForBiometric(Boolean(accessToken) && bioEnabled === 'true' && hasHardware && isEnrolled);
         if (hasHardware) {
           const types = await LocalAuth.supportedAuthenticationTypesAsync();
           if (LocalAuth.AuthenticationType?.FINGERPRINT && types.includes(LocalAuth.AuthenticationType.FINGERPRINT)) {
@@ -75,7 +84,10 @@ export default function LoginScreen() {
           }
         }
       } catch {
-        if (mounted) setBiometricsAvailable(false);
+        if (mounted) {
+          setBiometricsAvailable(false);
+          setHasActiveSessionForBiometric(false);
+        }
       }
     })();
     return () => {
@@ -608,15 +620,17 @@ export default function LoginScreen() {
         </View>
 
         {/* Biometric Link */}
-        <TouchableOpacity
-          onPress={handleBiometricUnlock}
-          disabled={biometricLoading}
-          style={styles.biometricButton}
-        >
-          <Text style={styles.biometricButtonText}>
-            {biometricLoading ? 'Verifying...' : `🔒 ${biometricsAvailable ? biometricLabel : 'Unlock with Biometrics'}`}
-          </Text>
-        </TouchableOpacity>
+        {hasActiveSessionForBiometric && (
+          <TouchableOpacity
+            onPress={handleBiometricUnlock}
+            disabled={biometricLoading}
+            style={styles.biometricButton}
+          >
+            <Text style={styles.biometricButtonText}>
+              {biometricLoading ? 'Verifying...' : `🔒 ${biometricsAvailable ? biometricLabel : 'Unlock with Biometrics'}`}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {/* Footer */}
         <View style={styles.footer}>

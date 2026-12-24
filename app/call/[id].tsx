@@ -258,9 +258,34 @@ export default function CallScreen() {
     : type === 'video';
   const showPip = Boolean(state.localStream && !isVideoOff && hasLocalVideo);
 
+  const visibleRemoteAudioIds = new Set<string>();
+  if (isConnected && remoteParticipant?.stream) {
+    const remoteStream = remoteParticipant.stream;
+    const remoteHasVideoTrack = typeof remoteStream?.getVideoTracks === 'function'
+      ? remoteStream.getVideoTracks().length > 0
+      : type === 'video';
+    const remoteVideoVisible = swapped
+      ? Boolean(RTCView && showPip && !pipVideoOff && remoteHasVideoTrack)
+      : Boolean(RTCView && !bigVideoOff && remoteHasVideoTrack);
+    if (remoteVideoVisible) {
+      visibleRemoteAudioIds.add(remoteParticipant.userId);
+    }
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+
+      {RTCView &&
+        participantsArray.map((p) =>
+          p.stream && !visibleRemoteAudioIds.has(p.userId) ? (
+            <RTCView
+              key={`hidden-audio-${p.userId}`}
+              streamURL={p.stream.toURL()}
+              style={{ width: 1, height: 1, opacity: 0, position: 'absolute' }}
+            />
+          ) : null
+        )}
 
       {/* ── BIG view (full-screen, always zOrder=0) ── */}
       {isConnected && hasRemote ? (
@@ -340,7 +365,7 @@ export default function CallScreen() {
         >
           <MaterialIcons
             name={isSpeakerOn ? 'volume-up' : 'volume-off'}
-            size={26}
+            size={24}
             color={isSpeakerOn ? '#000' : '#fff'}
           />
           <Text style={[styles.controlLabel, isSpeakerOn && { color: '#000' }]}>Speaker</Text>
@@ -352,15 +377,10 @@ export default function CallScreen() {
         >
           <MaterialIcons
             name={isMuted ? 'mic-off' : 'mic'}
-            size={26}
+            size={24}
             color={isMuted ? '#000' : '#fff'}
           />
           <Text style={[styles.controlLabel, isMuted && { color: '#000' }]}>Mute</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity onPress={leaveCall} style={styles.endCallBtn}>
-          <MaterialIcons name="call-end" size={30} color="#fff" />
-          <Text style={[styles.controlLabel, { color: '#fff' }]}>End</Text>
         </TouchableOpacity>
 
         {(!isVoiceChannel || type === 'video') && (
@@ -370,7 +390,7 @@ export default function CallScreen() {
           >
             <MaterialIcons
               name={isVideoOff ? 'videocam-off' : 'videocam'}
-              size={26}
+              size={24}
               color={isVideoOff ? '#000' : '#fff'}
             />
             <Text style={[styles.controlLabel, isVideoOff && { color: '#000' }]}>
@@ -378,6 +398,18 @@ export default function CallScreen() {
             </Text>
           </TouchableOpacity>
         )}
+
+        {!isVideoOff && hasLocalVideo && (
+          <TouchableOpacity onPress={switchCamera} style={styles.controlBtn}>
+            <MaterialIcons name="cameraswitch" size={24} color="#fff" />
+            <Text style={styles.controlLabel}>Flip</Text>
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity onPress={leaveCall} style={styles.endCallBtn}>
+          <MaterialIcons name="call-end" size={28} color="#fff" />
+          <Text style={[styles.controlLabel, { color: '#fff' }]}>End</Text>
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );

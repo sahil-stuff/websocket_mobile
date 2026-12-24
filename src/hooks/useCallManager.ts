@@ -12,7 +12,9 @@ import {
   RTCSessionDescription,
   RTCIceCandidate,
   ICE_SERVERS,
+  fetchIceServers,
   configureAudioMode,
+  stopCallAudioMode,
   getLocalMediaStream,
   attachLocalTracks,
   drainIceCandidateQueue,
@@ -155,6 +157,9 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   const recipientIdRef = useRef<string | null>(null);
   // Queue ICE candidates that arrive before remoteDescription is set
   const iceCandidateQueue = useRef<Map<string, any[]>>(new Map());
+  const iceServersRef = useRef<{ iceServers: any[] }>(ICE_SERVERS);
+  const iceRestartAttemptedRef = useRef<Set<string>>(new Set());
+  const durationStartedRef = useRef<boolean>(false);
   // Socket listeners bound to current socket instance — re-bound on reconnect
   const boundListenersRef = useRef<Set<{ event: string; handler: (...args: any[]) => void }>>(new Set());
 
@@ -174,6 +179,8 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
 
   // ─── Duration timer ──────────────────────────────────────────────────────
   const startDurationTimer = useCallback(() => {
+    if (durationStartedRef.current && durationInterval.current) return;
+    durationStartedRef.current = true;
     if (durationInterval.current) clearInterval(durationInterval.current);
     durationInterval.current = setInterval(() => {
       setCallState(prev => ({ ...prev, duration: prev.duration + 1 }));
@@ -188,10 +195,12 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
 
   // ─── Cleanup ─────────────────────────────────────────────────────────────
   const cleanup = useCallback(() => {
+    durationStartedRef.current = false;
     if (durationInterval.current) {
       clearInterval(durationInterval.current);
       durationInterval.current = null;
     }
+    stopCallAudioMode?.();
     if (localStreamRef.current) {
       try { localStreamRef.current.getTracks().forEach((t: any) => t.stop()); } catch {}
       localStreamRef.current = null;
@@ -217,6 +226,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     peerConnections.current.forEach(pc => { try { pc.close(); } catch {} });
     peerConnections.current.clear();
     iceCandidateQueue.current.clear();
+    iceRestartAttemptedRef.current.clear();
     callIdRef.current = null;
     initialCallIdRef.current = null;
     recipientIdRef.current = null;
@@ -732,7 +742,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     if (!RTCPeerConnection) return null;
     let pc = peerConnections.current.get(participantId);
     if (!pc) {
-      pc = new RTCPeerConnection(ICE_SERVERS);
+      pc = new RTCPeerConnection(iceServersRef.current || ICE_SERVERS);
       pc.onicecandidate = (event: any) => {
         if (event.candidate && callIdRef.current) {
           // Get fresh socket for emit (may have reconnected)
@@ -757,13 +767,50 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
 
       pc.oniceconnectionstatechange = () => {
         console.log(`[WebRTC] ICE state with ${participantId}: ${pc.iceConnectionState}`);
-        if (pc.iceConnectionState === 'failed') {
-          console.warn('[WebRTC] ICE failed — TURN server may be needed or unreachable');
+        if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+          setCallState(prev => (prev.status === 'connected' ? prev : { ...prev, status: 'connected' }));
+          startDurationTimer();
+        } else if (pc.iceConnectionState === 'failed') {
+          if (!iceRestartAttemptedRef.current.has(participantId)) {
+            iceRestartAttemptedRef.current.add(participantId);
+            console.warn(`[WebRTC] ICE failed with ${participantId} — attempting automatic ICE restart`);
+            try {
+              pc.restartIce?.();
+              if (pc.localDescription?.type === 'offer') {
+                (async () => {
+                  try {
+                    const offer = await pc.createOffer({ iceRestart: true });
+                    await pc.setLocalDescription(offer);
+                    const currentSocket = socketClient.getSocket();
+                    const targetCallId = callIdRef.current;
+                    if (currentSocket && targetCallId) {
+                      if (isVoiceChannel) {
+                        currentSocket.emit('voice:offer', { channelId: targetCallId, offer, targetUserId: participantId });
+                      } else {
+                        currentSocket.emit('call:offer', { callId: targetCallId, offer, to: participantId });
+                      }
+                    }
+                  } catch (restartErr) {
+                    console.warn('[WebRTC] ICE restart re-offer failed:', restartErr);
+                  }
+                })();
+              }
+            } catch (e) {
+              console.warn('[WebRTC] restartIce error:', e);
+            }
+          } else {
+            console.warn(`[WebRTC] ICE failed with ${participantId} after restart — giving up`);
+            setCallState(prev => (prev.status === 'ended' ? prev : { ...prev, status: 'failed', error: 'Connection failed' }));
+          }
         }
       };
 
       pc.onconnectionstatechange = () => {
         console.log(`[WebRTC] Connection state with ${participantId}: ${pc.connectionState}`);
+        if (pc.connectionState === 'connected') {
+          setCallState(prev => (prev.status === 'connected' ? prev : { ...prev, status: 'connected' }));
+          startDurationTimer();
+        }
       };
       pc.ontrack = (event: any) => {
         const incomingStream = (event.streams && event.streams[0]) ? event.streams[0] : null;
@@ -939,7 +986,10 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
       return { ...prev, status: 'connecting', callType: type, error: null, participants: p };
     });
     try {
-      await configureAudioMode();
+      if (typeof fetchIceServers === 'function') {
+        iceServersRef.current = await fetchIceServers();
+      }
+      await configureAudioMode(type === 'video', type);
       const localStream = await getUserMedia(type);
       if (localStream) {
         localStreamRef.current = localStream;
@@ -968,7 +1018,10 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
     callIdRef.current = joinCallId;
     setCallState(prev => ({ ...prev, callId: joinCallId, status: 'connecting', error: null, role: actualRole }));
     try {
-      await configureAudioMode();
+      if (typeof fetchIceServers === 'function') {
+        iceServersRef.current = await fetchIceServers();
+      }
+      await configureAudioMode(callState.callType === 'video', callState.callType);
       if (!isVoiceChannel) { await axiosClient.post(ENDPOINTS.CALLS.JOIN(joinCallId)); }
       try {
         const localStream = await getUserMedia(callState.callType, actualRole);
@@ -1098,7 +1151,7 @@ export const useCallManager = (callId?: string, callType?: string, isVoiceChanne
   const toggleSpeaker = useCallback(() => {
     setCallState(prev => {
       const nextSpeaker = !prev.isSpeakerOn;
-      configureAudioMode(nextSpeaker);
+      configureAudioMode(nextSpeaker, prev.callType);
       return { ...prev, isSpeakerOn: nextSpeaker };
     });
   }, []);
