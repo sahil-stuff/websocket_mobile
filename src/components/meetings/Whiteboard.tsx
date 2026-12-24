@@ -41,6 +41,7 @@ export default function Whiteboard({
   isHost = false,
   isModerator = false,
   displayAlias,
+  isAnonymous = false,
   allowAnonymousWhiteboard = false,
   onAllowAnonymousChange,
   onSessionEnded 
@@ -50,6 +51,7 @@ export default function Whiteboard({
   isHost?: boolean,
   isModerator?: boolean,
   displayAlias?: string,
+  isAnonymous?: boolean,
   allowAnonymousWhiteboard?: boolean,
   onAllowAnonymousChange?: (val: boolean) => void,
   onSessionEnded?: () => void
@@ -124,6 +126,7 @@ export default function Whiteboard({
       userId: currentUserId,
       userName: effectiveUserName,
       displayAlias: effectiveUserName,
+      isAnonymous: Boolean(isAnonymous),
     });
 
     const handleWhiteboardJoined = (data: any) => {

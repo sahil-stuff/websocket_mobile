@@ -1,10 +1,10 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { View, Text, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Image, Alert, StyleSheet, ActivityIndicator, ScrollView, StatusBar, Linking, Modal } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '../../../src/store';
-import { fetchMessages, fetchConversations, sendMessage, retrySendMessage, messageDeleted, messageStarToggled, reactionUpdated, messageReceived, userTyping, clearChatMessages } from '../../../src/features/chat/chatSlice';
+import { fetchMessages, fetchConversations, sendMessage, retrySendMessage, messageDeleted, messageStarToggled, reactionUpdated, messageReceived, userTyping, clearChatMessages, setActiveChatId, markChatRead } from '../../../src/features/chat/chatSlice';
 import { deleteLocalChatAtomic } from '../../../src/core/storage/database';
 import { isMessageStarredByUser } from '../../../src/utils/messageHelpers';
 import { sendGroupMessage } from '../../../src/features/groups/groupSlice';
@@ -219,6 +219,18 @@ export default function DirectChatWindowScreen() {
 
   const messages = messagesByChat[chatId as string] || [];
   const reversedMessages = [...messages].reverse();
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isValidObjectId(chatId)) {
+        dispatch(setActiveChatId(chatId as string));
+        dispatch(markChatRead(chatId as string));
+      }
+      return () => {
+        dispatch(setActiveChatId(null));
+      };
+    }, [chatId, dispatch])
+  );
 
   const formatDateBadge = (dateString: string) => {
     if (!dateString) return '';

@@ -94,7 +94,7 @@ function SwipeCard({ profile, isTop, onSwipe }: CardProps) {
     <GestureDetector gesture={panGesture}>
       <Animated.View style={[styles.card, animatedCardStyle]}>
         <Image
-          source={{ uri: primaryPhoto?.url || 'https://via.placeholder.com/400x560' }}
+          source={{ uri: primaryPhoto?.url || `https://api.dicebear.com/9.x/initials/png?seed=${encodeURIComponent(profile.displayName || 'User')}` }}
           style={styles.cardImage}
           resizeMode="cover"
         />

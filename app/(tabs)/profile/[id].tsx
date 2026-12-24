@@ -1190,7 +1190,7 @@ export default function ProfileScreen() {
           <View style={{ width: 300, height: 300, borderRadius: 150, overflow: 'hidden', borderWidth: 4, borderColor: '#3b82f6' }}>
             {profileData?.avatar ? (
               <Image 
-                source={{ uri: getMediaUrl(profileData.avatar?.url || profileData.avatar || 'https://via.placeholder.com/150') }} 
+                source={{ uri: getMediaUrl(profileData.avatar?.url || profileData.avatar || `https://api.dicebear.com/9.x/initials/png?seed=${encodeURIComponent(profileData?.name || profileData?.handle || 'User')}`) }} 
                 style={{ width: '100%', height: '100%' }}
                 resizeMode="cover"
               />

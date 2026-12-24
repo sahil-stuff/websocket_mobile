@@ -59,7 +59,7 @@ export default function MatchModal({ profile, onClose, onMessage }: MatchModalPr
         <View style={styles.modalContent}>
           {/* Profile Photo */}
           <Image
-            source={{ uri: primaryPhoto?.url || 'https://via.placeholder.com/200x200' }}
+            source={{ uri: primaryPhoto?.url || `https://api.dicebear.com/9.x/initials/png?seed=${encodeURIComponent(profile.displayName || 'Match')}` }}
             style={styles.profileImage}
             resizeMode="cover"
           />
