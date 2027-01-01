@@ -14,6 +14,7 @@ class SocketClient {
   private messageQueue: QueuedMessage[] = [];
   private readonly QUEUE_TIMEOUT_MS = 5000;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private appStateSubscription: { remove?: () => void } | null = null;
   private socketChangeListeners = new Set<(socket: Socket | null) => void | (() => void)>();
   private socketChangeCleanups = new Map<(socket: Socket | null) => void | (() => void), () => void>();
 
@@ -78,13 +79,16 @@ class SocketClient {
       auth: { token },
       transports: ['websocket', 'polling'],
       reconnection: true,
-      reconnectionAttempts: 10,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
-      timeout: 4000,
+      reconnectionDelayMax: 10000,
+      timeout: 20000,
       ...(isNgrokUrl(socketUrl)
         ? { extraHeaders: { 'ngrok-skip-browser-warning': 'true' } }
         : {}),
     });
+
+    this.ensureAppStateListener();
 
     this.socket.on('connect', () => {
       console.log('[SocketClient] Connected successfully. ID:', this.socket?.id);
@@ -95,6 +99,7 @@ class SocketClient {
         } catch (e) {
           console.warn('[SocketClient] Could not bind socket listeners on connect:', e);
         }
+        this.socket.emit('call:check-pending');
       }
       this.startHeartbeat();
       this.processQueue();
@@ -134,7 +139,32 @@ class SocketClient {
     return !!(this.socket && this.socket.connected);
   }
 
+  private ensureAppStateListener(): void {
+    if (this.appStateSubscription) return;
+    try {
+      const { AppState } = require('react-native');
+      if (AppState && typeof AppState.addEventListener === 'function') {
+        this.appStateSubscription = AppState.addEventListener('change', (nextState: string) => {
+          if (nextState === 'active' && this.token && (!this.socket || !this.socket.connected)) {
+            console.log('[SocketClient] App became active with disconnected socket, reconnecting...');
+            if (this.socket) {
+              this.socket.connect();
+            } else {
+              this.connect(this.token);
+            }
+          }
+        });
+      }
+    } catch {
+      // Non-RN test environment
+    }
+  }
+
   public disconnect(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.socket) {
       this.stopHeartbeat();
       this.socket.disconnect();
