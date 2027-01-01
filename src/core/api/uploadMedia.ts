@@ -5,8 +5,14 @@ import { processAndRouteMedia } from '../../utils/mediaManager';
  * Delegates to processAndRouteMedia, directing uploads to the User's Personal Google Drive
  * (or free fallback) while returning a standard response object for seamless backwards compatibility.
  */
-export const uploadMedia = async (uri: string) => {
-  const result = await processAndRouteMedia(uri);
+export const uploadMedia = async (
+  uri: string,
+  mediaTypeOverride?: 'image' | 'video' | 'audio'
+) => {
+  const result = await processAndRouteMedia(uri, mediaTypeOverride);
+  if (!result?.url) {
+    throw new Error('Media upload completed without a valid URL');
+  }
   return {
     success: true,
     data: {

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   View, Text, FlatList, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, KeyboardAvoidingView,
-  Platform, Alert, ScrollView, Image,
+  Platform, Alert, ScrollView, Image, Modal, TouchableWithoutFeedback,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -26,7 +26,6 @@ import { socketClient } from '../../../../src/core/socket/socketClient';
 import { retrySendMessage } from '../../../../src/features/chat/chatSlice';
 import { axiosClient } from '../../../../src/core/api/axiosClient';
 import { ENDPOINTS } from '../../../../src/core/api/endpoints';
-import MessageActionMenu from '../../../../src/components/chat/MessageActionMenu';
 import GIFPickerModal from '../../../../src/components/stories/GIFPickerModal';
 import { useToast } from '../../../../src/context/ToastContext';
 import { useAlert } from '../../../../src/context/AlertContext';
@@ -128,6 +127,11 @@ export default function GroupChatScreen() {
   const [selectedMessage, setSelectedMessage] = useState<any>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showGifPicker, setShowGifPicker] = useState(false);
+  const [pinnedMessage, setPinnedMessage] = useState<any>(null);
+
+  useEffect(() => {
+    setPinnedMessage(group?.pinnedMessage || null);
+  }, [group?.pinnedMessage]);
 
   // Reverse messages for inverted FlatList
   const reversedMessages = [...messages].reverse();
@@ -155,9 +159,22 @@ export default function GroupChatScreen() {
         }
       };
 
+      const onGroupMessagePinned = (data: any) => {
+        const msg = data?.message || data?.pinnedMessage || null;
+        if (msg) setPinnedMessage(msg);
+        dispatch(fetchGroupDetail(id));
+      };
+
+      const onGroupMessageUnpinned = () => {
+        setPinnedMessage(null);
+        dispatch(fetchGroupDetail(id));
+      };
+
       socket.on('group:message', onGroupMessage);
       socket.on('group:message:new', onGroupMessage);
       socket.on('newGroupMessage', onGroupMessage);
+      socket.on('group:message:pinned', onGroupMessagePinned);
+      socket.on('group:message:unpinned', onGroupMessageUnpinned);
 
       return () => {
         socket.off('connect', joinGroup);
@@ -165,6 +182,8 @@ export default function GroupChatScreen() {
         socket.off('group:message', onGroupMessage);
         socket.off('group:message:new', onGroupMessage);
         socket.off('newGroupMessage', onGroupMessage);
+        socket.off('group:message:pinned', onGroupMessagePinned);
+        socket.off('group:message:unpinned', onGroupMessageUnpinned);
       };
     });
   }, [id, dispatch]);
@@ -271,10 +290,32 @@ export default function GroupChatScreen() {
 
     if (action === 'delete_everyone') {
       try {
-        await axiosClient.delete(ENDPOINTS.GROUPS.DELETE_MESSAGE(id, msg._id));
+        await axiosClient.delete(`/groups/${id}/messages/${msg._id}`);
         dispatch(groupMessageDeleted({ groupId: id, messageId: msg._id }));
+        if (pinnedMessage && String(pinnedMessage._id || pinnedMessage.id) === String(msg._id)) {
+          setPinnedMessage(null);
+        }
+        showSuccess('Message deleted for everyone');
       } catch {
         showError('Failed to delete message for everyone');
+      }
+      return;
+    }
+
+    if (action === 'pin' || action === 'unpin') {
+      try {
+        if (action === 'unpin') {
+          await axiosClient.delete(`/groups/${id}/messages/${msg._id}/pin`);
+          setPinnedMessage(null);
+          showSuccess('Announcement unpinned');
+        } else {
+          await axiosClient.post(`/groups/${id}/messages/${msg._id}/pin`);
+          setPinnedMessage(msg);
+          showSuccess('Announcement pinned');
+        }
+        dispatch(fetchGroupDetail(id));
+      } catch (e: any) {
+        showError(e?.response?.data?.message || 'Failed to update pinned message');
       }
       return;
     }
@@ -411,13 +452,23 @@ export default function GroupChatScreen() {
   }
 
   const currentUserRole = resolveGroupRole(group, currentUser);
+  const canModerateMessages =
+    currentUserRole === 'owner' || currentUserRole === 'admin' || currentUserRole === 'moderator';
+  const myId = String(currentUser?._id || currentUser?.id || '');
+  const myMemberRecord = (group?.members || []).find((m: any) => {
+    const u = m?.user && typeof m.user === 'object' ? m.user : m;
+    const uid = String(u?._id || u?.id || u?.userId || m?._id || m?.userId || '');
+    return myId && uid === myId;
+  });
+  const isChatMuted = Boolean(myMemberRecord?.isChatMuted);
   const whoCanSendMessages = group?.settings?.whoCanSendMessages || 'all';
   const canSendMessages =
-    whoCanSendMessages === 'owner'
+    !isChatMuted &&
+    (whoCanSendMessages === 'owner'
       ? currentUserRole === 'owner'
       : whoCanSendMessages === 'admins'
         ? currentUserRole === 'owner' || currentUserRole === 'admin'
-        : true;
+        : true);
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -473,6 +524,38 @@ export default function GroupChatScreen() {
           <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: 'bold' }}>
             Connecting to server... (offline mode)
           </Text>
+        </View>
+      )}
+
+      {/* Pinned Announcement Banner */}
+      {pinnedMessage && (
+        <View style={s.pinnedBanner}>
+          <MaterialIcons name="push-pin" size={16} color="#f59e0b" />
+          <View style={{ flex: 1 }}>
+            <Text style={s.pinnedBannerLabel}>Pinned Announcement</Text>
+            <Text style={s.pinnedBannerText} numberOfLines={1}>
+              {pinnedMessage.content || 'Pinned message'}
+            </Text>
+          </View>
+          {canModerateMessages && (
+            <TouchableOpacity
+              onPress={async () => {
+                const pId = pinnedMessage._id || pinnedMessage.id;
+                if (!pId) return;
+                try {
+                  await axiosClient.delete(`/groups/${id}/messages/${pId}/pin`);
+                  setPinnedMessage(null);
+                  dispatch(fetchGroupDetail(id));
+                  showSuccess('Announcement unpinned');
+                } catch {
+                  showError('Failed to unpin announcement');
+                }
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Feather name="x" size={16} color="#94a3b8" />
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -575,25 +658,105 @@ export default function GroupChatScreen() {
           </View>
         ) : (
           <View style={s.restrictedBar}>
-            <Feather name="lock" size={15} color="#94a3b8" />
-            <Text style={s.restrictedBarText}>
-              {whoCanSendMessages === 'owner'
-                ? 'Only the owner can send messages'
-                : 'Only admins can send messages'}
+            <Feather name={isChatMuted ? 'volume-x' : 'lock'} size={15} color={isChatMuted ? '#ef4444' : '#94a3b8'} />
+            <Text style={[s.restrictedBarText, isChatMuted && { color: '#ef4444' }]}>
+              {isChatMuted
+                ? 'You are muted in this group'
+                : whoCanSendMessages === 'owner'
+                  ? 'Only the owner can send messages'
+                  : 'Only admins can send messages'}
             </Text>
           </View>
         )}
       </KeyboardAvoidingView>
 
-      {/* ── Message Action Menu ── */}
-      <MessageActionMenu
+      {/* ── Group Message Action Menu (with RBAC Moderation & Pinning) ── */}
+      <Modal
         visible={!!selectedMessage}
-        onClose={() => setSelectedMessage(null)}
-        isMyMessage={
-          (selectedMessage?.sender?._id ?? selectedMessage?.senderId) === currentUser?._id
-        }
-        onAction={handleMessageAction}
-      />
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedMessage(null)}
+      >
+        <TouchableWithoutFeedback onPress={() => setSelectedMessage(null)}>
+          <View style={s.actionOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={s.actionMenu}>
+                <View style={s.actionReactionsRow}>
+                  <Text style={s.actionReactionsTitle}>Quick Reactions</Text>
+                  <View style={s.actionReactionsList}>
+                    {['❤️', '👍', '😂', '😮', '😢', '🙏'].map((emoji, index) => (
+                      <TouchableOpacity
+                        key={index}
+                        style={{ padding: 4 }}
+                        onPress={() => handleMessageAction(`react:${emoji}`)}
+                      >
+                        <Text style={{ fontSize: 24 }}>{emoji}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+
+                <View style={{ paddingVertical: 8 }}>
+                  <TouchableOpacity style={s.actionMenuItem} onPress={() => handleMessageAction('reply')}>
+                    <MaterialIcons name="reply" size={20} color="#e2e8f0" />
+                    <Text style={s.actionMenuText}>Reply</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity style={s.actionMenuItem} onPress={() => handleMessageAction('copy')}>
+                    <MaterialIcons name="content-copy" size={20} color="#e2e8f0" />
+                    <Text style={s.actionMenuText}>Copy</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity style={s.actionMenuItem} onPress={() => handleMessageAction('forward')}>
+                    <MaterialIcons name="arrow-forward" size={20} color="#e2e8f0" />
+                    <Text style={s.actionMenuText}>Forward</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity style={s.actionMenuItem} onPress={() => handleMessageAction('star')}>
+                    <MaterialIcons name="star-outline" size={20} color="#eab308" />
+                    <Text style={s.actionMenuText}>Star Message</Text>
+                  </TouchableOpacity>
+
+                  {canModerateMessages && selectedMessage && (() => {
+                    const isPinned = Boolean(
+                      pinnedMessage &&
+                      String(pinnedMessage._id || pinnedMessage.id) === String(selectedMessage._id || selectedMessage.id)
+                    );
+                    return (
+                      <TouchableOpacity
+                        style={s.actionMenuItem}
+                        onPress={() => handleMessageAction(isPinned ? 'unpin' : 'pin')}
+                      >
+                        <MaterialIcons name="push-pin" size={20} color="#f59e0b" />
+                        <Text style={[s.actionMenuText, { color: '#f59e0b' }]}>
+                          {isPinned ? 'Unpin Announcement' : 'Pin Announcement'}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })()}
+
+                  <TouchableOpacity style={s.actionMenuItem} onPress={() => handleMessageAction('delete_me')}>
+                    <MaterialIcons name="delete-outline" size={20} color="#e2e8f0" />
+                    <Text style={s.actionMenuText}>Delete for me</Text>
+                  </TouchableOpacity>
+
+                  {((selectedMessage?.sender?._id ?? selectedMessage?.senderId) === currentUser?._id || canModerateMessages) && (
+                    <TouchableOpacity style={s.actionMenuItem} onPress={() => handleMessageAction('delete_everyone')}>
+                      <MaterialIcons name="delete-forever" size={20} color="#ef4444" />
+                      <Text style={[s.actionMenuText, { color: '#ef4444' }]}>Delete for everyone</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <TouchableOpacity style={s.actionMenuItem} onPress={() => handleMessageAction('clear_chat')}>
+                    <MaterialIcons name="cleaning-services" size={20} color="#f97316" />
+                    <Text style={[s.actionMenuText, { color: '#f97316' }]}>Clear Chat</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       <GIFPickerModal
         visible={showGifPicker}
@@ -741,5 +904,69 @@ const s = StyleSheet.create({
     color: '#94a3b8',
     fontSize: 13,
     fontWeight: '600',
+  },
+  pinnedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: 'rgba(245,158,11,0.12)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(245,158,11,0.28)',
+  },
+  pinnedBannerLabel: {
+    color: '#f59e0b',
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  pinnedBannerText: {
+    color: '#f1f5f9',
+    fontSize: 13,
+    marginTop: 1,
+  },
+  actionOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  actionMenu: {
+    width: 280,
+    backgroundColor: 'rgba(15, 21, 36, 0.96)',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    overflow: 'hidden',
+  },
+  actionReactionsRow: {
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.02)',
+  },
+  actionReactionsTitle: {
+    color: '#f8fafc',
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 12,
+  },
+  actionReactionsList: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  actionMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+    gap: 16,
+  },
+  actionMenuText: {
+    color: '#f8fafc',
+    fontSize: 15,
+    fontWeight: '500',
   },
 });

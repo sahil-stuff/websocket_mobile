@@ -56,7 +56,8 @@ export default function IncomingCallModal() {
     // 1-on-1 direct call incoming
     const handleDirectCallIncoming = (data: any) => {
       console.log('[IncomingCallModal] Incoming 1-on-1 call received:', data);
-      const incomingId = data.callId || data._id || data.id;
+      const incomingId = data?.callId || data?._id || data?.id;
+      if (!incomingId) return;
       const callerId = data.callerId || data.caller?._id || data.from;
       // Acknowledge real receipt to server so caller transitions connecting -> ringing
       socketClient.getSocket()?.emit('call:ringing_ack', { callId: incomingId, callerId });
@@ -73,8 +74,10 @@ export default function IncomingCallModal() {
     // Group call incoming
     const handleGroupCallIncoming = (data: any) => {
       console.log('[IncomingCallModal] Incoming group call received:', data);
+      const incomingId = data?.callId || data?._id || data?.id;
+      if (!incomingId) return;
       setIncomingCall({
-        callId: data.callId,
+        callId: incomingId,
         callerId: data.callerId,
         callerName: data.callerName || 'Someone',
         callerAvatar: data.callerAvatar,
@@ -87,7 +90,7 @@ export default function IncomingCallModal() {
 
     // Call ended/declined remotely — dismiss only if callId matches or none specified
     const handleCallEnded = (data?: any) => {
-      const endedCallId = data?.callId || data?.id;
+      const endedCallId = data?.callId || data?._id || data?.id;
       setIncomingCall((prev) => {
         if (!prev) return null;
         if (!endedCallId || prev.callId === endedCallId) {
@@ -99,7 +102,7 @@ export default function IncomingCallModal() {
 
     // Call cancelled (1:1 glare or caller cancel)
     const handleCallCancelled = (data?: any) => {
-      const cancelledCallId = data?.callId || data?.id;
+      const cancelledCallId = data?.callId || data?._id || data?.id;
       setIncomingCall((prev) => {
         if (!prev || prev.isGroup) return prev;
         if (!cancelledCallId || prev.callId === cancelledCallId) {
@@ -193,7 +196,15 @@ export default function IncomingCallModal() {
   };
 
   return (
-    <Modal transparent animationType="fade" visible={!!incomingCall}>
+    <Modal
+      transparent
+      animationType="fade"
+      visible={!!incomingCall}
+      presentationStyle="overFullScreen"
+      statusBarTranslucent
+      hardwareAccelerated
+      onRequestClose={handleDecline}
+    >
       <View style={s.overlay}>
         <View style={s.card}>
           <Text style={s.title}>{incomingCall.isGroup ? 'Group Call' : 'Incoming Call'}</Text>
@@ -246,6 +257,8 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
+    zIndex: 99999,
+    elevation: 99999,
   },
   card: {
     width: '100%',
