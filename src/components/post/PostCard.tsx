@@ -1,5 +1,16 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, ImageStyle, ViewStyle, TextStyle } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+  FlatList,
+  useWindowDimensions,
+  ImageStyle,
+  ViewStyle,
+  TextStyle,
+} from 'react-native';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
 import { FeedVideoPlayer } from './FeedVideoPlayer';
 import { getMediaUrl } from '../../utils/mediaUtils';
@@ -57,18 +68,54 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   } as TextStyle,
+  seeMoreText: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 2,
+  } as TextStyle,
   mediaContainer: {
     marginTop: 8,
     borderRadius: 12,
     overflow: 'hidden',
-    gap: 8,
+    position: 'relative',
   } as ViewStyle,
   mediaImage: {
     width: '100%',
-    height: 240,
+    maxHeight: 440,
     borderRadius: 12,
     resizeMode: 'cover',
   } as ImageStyle,
+  carouselCounter: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(9, 8, 15, 0.72)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+  } as ViewStyle,
+  carouselCounterText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  } as TextStyle,
+  carouselDots: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 8,
+  } as ViewStyle,
+  carouselDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(148, 163, 184, 0.45)',
+  } as ViewStyle,
+  carouselDotActive: {
+    width: 14,
+    backgroundColor: '#3b82f6',
+  } as ViewStyle,
   mediaUnavailableCard: {
     width: '100%',
     height: 160,
@@ -114,7 +161,13 @@ const PostCard = React.memo(function PostCard({
   isVideoActive,
 }: PostCardProps) {
   const postId = post.id || post._id;
+  const { width: windowWidth } = useWindowDimensions();
+  const cardMediaWidth = Math.max(240, windowWidth - 56);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [aspectRatios, setAspectRatios] = useState<Record<string, number>>({});
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [textExpanded, setTextExpanded] = useState(false);
+  const [canExpandText, setCanExpandText] = useState(false);
 
   // Memoize media list to avoid recomputing on every render
   const mediaList = useMemo(() => {
@@ -154,77 +207,154 @@ const PostCard = React.memo(function PostCard({
     return 0;
   }, [post.commentsCount, post.commentCount, post.comments]);
 
-  // Render media items
+  // Resolve image aspect ratios (clamped between 0.8 portrait and 1.91 landscape)
+  useEffect(() => {
+    let active = true;
+    mediaList.forEach((mItem: any, idx: number) => {
+      const rawUrl = typeof mItem === 'string' ? mItem : (mItem.url || mItem.filePath || mItem.path || '');
+      const mediaSrc = getMediaUrl(rawUrl);
+      const isVideo = mItem.type === 'video' || (typeof rawUrl === 'string' && rawUrl.match(/\.(mp4|mov|webm|avi|mkv)$/i));
+      if (!mediaSrc || isVideo) return;
+
+      const key = `${idx}:${mediaSrc}`;
+      if (aspectRatios[key]) return;
+
+      if (typeof mItem?.width === 'number' && typeof mItem?.height === 'number' && mItem.height > 0) {
+        const ratio = Math.min(1.91, Math.max(0.8, mItem.width / mItem.height));
+        setAspectRatios((prev) => (prev[key] ? prev : { ...prev, [key]: ratio }));
+        return;
+      }
+
+      Image.getSize(
+        mediaSrc,
+        (w, h) => {
+          if (!active || !h) return;
+          const ratio = Math.min(1.91, Math.max(0.8, w / h));
+          setAspectRatios((prev) => (prev[key] ? prev : { ...prev, [key]: ratio }));
+        },
+        () => {}
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [mediaList]);
+
+  const renderSingleMediaItem = (mItem: any, idx: number, itemWidth?: number) => {
+    const rawUrl = typeof mItem === 'string' ? mItem : (mItem.url || mItem.filePath || mItem.path || '');
+    const mediaSrc = getMediaUrl(rawUrl);
+    const isVideo = mItem.type === 'video' || (typeof rawUrl === 'string' && rawUrl.match(/\.(mp4|mov|webm|avi|mkv)$/i));
+    const itemRatio =
+      typeof mItem?.width === 'number' && typeof mItem?.height === 'number' && mItem.height > 0
+        ? Math.min(1.91, Math.max(0.8, mItem.width / mItem.height))
+        : undefined;
+
+    if (isVideo) {
+      return (
+        <View key={idx} style={itemWidth ? { width: itemWidth } : undefined}>
+          <FeedVideoPlayer
+            uri={mediaSrc}
+            isActive={isVideoActive(postId) && (mediaList.length === 1 || activeSlide === idx)}
+            aspectRatio={itemRatio}
+            onPress={() => onPressLightbox({
+              url: mediaSrc,
+              type: 'video',
+              authorName: post.author?.name || 'Video Post',
+              caption: post.content,
+            })}
+          />
+        </View>
+      );
+    }
+
+    const imageKey = `${idx}:${mediaSrc || 'empty'}`;
+    const isFailed = !mediaSrc || Boolean(failedImages[imageKey]);
+    const resolvedRatio = aspectRatios[imageKey] || itemRatio || 4 / 3;
+
+    if (isFailed) {
+      return (
+        <View
+          key={idx}
+          style={[
+            styles.mediaUnavailableCard,
+            itemWidth ? { width: itemWidth } : undefined,
+            {
+              backgroundColor: colors.inputBg || 'rgba(255,255,255,0.04)',
+              borderColor: colors.cardBorder || 'rgba(255,255,255,0.08)',
+            },
+          ]}
+        >
+          <Feather name="image" size={28} color={colors.textMuted || '#94a3b8'} />
+          <Text style={[styles.mediaUnavailableText, { color: colors.textMuted || '#94a3b8' }]}>
+            Media unavailable
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <TouchableOpacity
+        key={idx}
+        activeOpacity={0.9}
+        style={itemWidth ? { width: itemWidth } : undefined}
+        onPress={() => onPressLightbox({
+          url: mediaSrc,
+          type: 'image',
+          authorName: post.author?.name || 'Photo Post',
+          caption: post.content,
+        })}
+      >
+        <Image
+          source={{ uri: mediaSrc }}
+          style={[styles.mediaImage, { aspectRatio: mediaList.length > 1 ? 1 : resolvedRatio }]}
+          onError={() => {
+            setFailedImages((prev) => (prev[imageKey] ? prev : { ...prev, [imageKey]: true }));
+          }}
+        />
+      </TouchableOpacity>
+    );
+  };
+
+  // Render media items (single adaptive media or horizontal paging carousel)
   const renderMedia = () => {
     if (mediaList.length === 0) return null;
 
+    if (mediaList.length === 1) {
+      return <View style={styles.mediaContainer}>{renderSingleMediaItem(mediaList[0], 0)}</View>;
+    }
+
     return (
-      <View style={styles.mediaContainer}>
-        {mediaList.map((mItem: any, idx: number) => {
-          const rawUrl = typeof mItem === 'string' ? mItem : (mItem.url || mItem.filePath || mItem.path || '');
-          const mediaSrc = getMediaUrl(rawUrl);
-          const isVideo = mItem.type === 'video' || (typeof rawUrl === 'string' && rawUrl.match(/\.(mp4|mov|webm|avi|mkv)$/i));
-
-          if (isVideo) {
-            return (
-              <FeedVideoPlayer
-                key={idx}
-                uri={mediaSrc}
-                isActive={isVideoActive(postId)}
-                onPress={() => onPressLightbox({
-                  url: mediaSrc,
-                  type: 'video',
-                  authorName: post.author?.name || 'Video Post',
-                  caption: post.content,
-                })}
-              />
-            );
-          } else {
-            const imageKey = `${idx}:${mediaSrc || 'empty'}`;
-            const isFailed = !mediaSrc || Boolean(failedImages[imageKey]);
-
-            if (isFailed) {
-              return (
-                <View
-                  key={idx}
-                  style={[
-                    styles.mediaUnavailableCard,
-                    {
-                      backgroundColor: colors.inputBg || 'rgba(255,255,255,0.04)',
-                      borderColor: colors.cardBorder || 'rgba(255,255,255,0.08)',
-                    },
-                  ]}
-                >
-                  <Feather name="image" size={28} color={colors.textMuted || '#94a3b8'} />
-                  <Text style={[styles.mediaUnavailableText, { color: colors.textMuted || '#94a3b8' }]}>
-                    Media unavailable
-                  </Text>
-                </View>
-              );
-            }
-
-            return (
-              <TouchableOpacity
-                key={idx}
-                activeOpacity={0.9}
-                onPress={() => onPressLightbox({
-                  url: mediaSrc,
-                  type: 'image',
-                  authorName: post.author?.name || 'Photo Post',
-                  caption: post.content,
-                })}
-              >
-                <Image
-                  source={{ uri: mediaSrc }}
-                  style={styles.mediaImage}
-                  onError={() => {
-                    setFailedImages((prev) => (prev[imageKey] ? prev : { ...prev, [imageKey]: true }));
-                  }}
-                />
-              </TouchableOpacity>
-            );
-          }
-        })}
+      <View>
+        <View style={styles.mediaContainer}>
+          <FlatList
+            data={mediaList}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={cardMediaWidth}
+            decelerationRate="fast"
+            keyExtractor={(_, idx) => `${postId}-m-${idx}`}
+            renderItem={({ item, index }) => renderSingleMediaItem(item, index, cardMediaWidth)}
+            onMomentumScrollEnd={(e) => {
+              const offset = e.nativeEvent.contentOffset.x;
+              const nextIdx = Math.round(offset / cardMediaWidth);
+              setActiveSlide(Math.max(0, Math.min(mediaList.length - 1, nextIdx)));
+            }}
+          />
+          <View style={styles.carouselCounter}>
+            <Text style={styles.carouselCounterText}>
+              {activeSlide + 1}/{mediaList.length}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.carouselDots}>
+          {mediaList.map((_: any, idx: number) => (
+            <View
+              key={idx}
+              style={[styles.carouselDot, idx === activeSlide && styles.carouselDotActive]}
+            />
+          ))}
+        </View>
       </View>
     );
   };
@@ -261,7 +391,28 @@ const PostCard = React.memo(function PostCard({
           <Feather name="more-horizontal" size={18} color={colors.textMuted} />
         </TouchableOpacity>
       </View>
-      {post.content ? <Text style={[styles.postBody, { color: colors.textSecondary }]}>{post.content}</Text> : null}
+      {post.content ? (
+        <View>
+          <Text
+            style={[styles.postBody, { color: colors.textSecondary }]}
+            numberOfLines={textExpanded ? undefined : 4}
+            onTextLayout={(e) => {
+              if (!textExpanded && e.nativeEvent.lines.length > 4 && !canExpandText) {
+                setCanExpandText(true);
+              }
+            }}
+          >
+            {post.content}
+          </Text>
+          {(canExpandText || post.content.length > 180) && (
+            <TouchableOpacity onPress={() => setTextExpanded((v) => !v)} activeOpacity={0.7}>
+              <Text style={[styles.seeMoreText, { color: '#3b82f6' }]}>
+                {textExpanded ? 'Show less' : 'See more'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      ) : null}
       {renderMedia()}
       <View style={styles.postActions}>
         <TouchableOpacity style={styles.postActionBtn} onPress={() => onPressLike(postId)}>

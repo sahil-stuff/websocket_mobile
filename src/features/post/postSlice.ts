@@ -8,25 +8,41 @@ export const fetchFeed = createAsyncThunk(
   'post/fetchFeed',
   async (_, { rejectWithValue }) => {
     try {
-      const response = await axiosClient.get(ENDPOINTS.POSTS.FEED);
+      const response = await axiosClient.get(`${ENDPOINTS.POSTS.FEED}?page=1&limit=15`);
       const data = response.data.data || response.data;
       const posts = Array.isArray(data.posts || data) ? (data.posts || data) : [];
+      const hasMore = typeof data.hasMore === 'boolean' ? data.hasMore : posts.length >= 15;
 
       // Cache feed locally on device for offline viewing
       saveAtomicJson('posts/cached_feed.json', posts).catch(() => {});
 
-      return posts;
+      return { posts, hasMore };
     } catch (err: any) {
       // Try restoring local cached feed if network fails
       try {
         const cached = await readJson<any[]>('posts/cached_feed.json');
         if (cached && cached.length > 0) {
-          return cached;
+          return { posts: cached, hasMore: false };
         }
       } catch (cacheErr) {
         console.warn('[PostSlice] Cache restore failed:', cacheErr);
       }
       return rejectWithValue(err.response?.data?.message || 'Failed to fetch feed');
+    }
+  }
+);
+
+export const fetchMoreFeed = createAsyncThunk(
+  'post/fetchMoreFeed',
+  async (page: number, { rejectWithValue }) => {
+    try {
+      const response = await axiosClient.get(`${ENDPOINTS.POSTS.FEED}?page=${page}&limit=15`);
+      const data = response.data.data || response.data;
+      const posts = Array.isArray(data.posts || data) ? (data.posts || data) : [];
+      const hasMore = typeof data.hasMore === 'boolean' ? data.hasMore : posts.length >= 15;
+      return { posts, page, hasMore };
+    } catch (err: any) {
+      return rejectWithValue(err.response?.data?.message || 'Failed to load more posts');
     }
   }
 );
@@ -61,12 +77,18 @@ export const toggleLike = createAsyncThunk(
 interface PostState {
   feed: any[];
   isLoading: boolean;
+  isLoadingMore: boolean;
+  page: number;
+  hasMore: boolean;
   error: string | null;
 }
 
 const initialState: PostState = {
   feed: [],
   isLoading: false,
+  isLoadingMore: false,
+  page: 1,
+  hasMore: true,
   error: null,
 };
 
@@ -119,11 +141,39 @@ export const postSlice = createSlice({
       })
       .addCase(fetchFeed.fulfilled, (state, action) => {
         state.isLoading = false;
-        state.feed = Array.isArray(action.payload) ? action.payload : [];
+        const payload: any = action.payload;
+        if (Array.isArray(payload)) {
+          state.feed = payload;
+          state.hasMore = false;
+        } else {
+          state.feed = Array.isArray(payload?.posts) ? payload.posts : [];
+          state.hasMore = Boolean(payload?.hasMore);
+        }
+        state.page = 1;
       })
       .addCase(fetchFeed.rejected, (state, action) => {
         state.isLoading = false;
         state.error = action.payload as string;
+      })
+      .addCase(fetchMoreFeed.pending, (state) => {
+        state.isLoadingMore = true;
+      })
+      .addCase(fetchMoreFeed.fulfilled, (state, action) => {
+        state.isLoadingMore = false;
+        const { posts, page, hasMore } = action.payload;
+        const seen = new Set(state.feed.map((p: any) => String(p._id || p.id)));
+        const fresh = (posts || []).filter((p: any) => {
+          const id = String(p._id || p.id);
+          if (!id || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        state.feed = [...state.feed, ...fresh];
+        state.page = page;
+        state.hasMore = Boolean(hasMore) && fresh.length > 0;
+      })
+      .addCase(fetchMoreFeed.rejected, (state) => {
+        state.isLoadingMore = false;
       })
       .addCase(createPost.fulfilled, (state, action) => {
         const newPost = action.payload?.post || action.payload;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, Modal, FlatList,
@@ -7,7 +7,7 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useSelector, useDispatch } from 'react-redux';
 import { MaterialIcons, Feather } from '@expo/vector-icons';
-import { fetchFeed, toggleLike, postRemoved, commentAdded } from '../../src/features/post/postSlice';
+import { fetchFeed, fetchMoreFeed, toggleLike, postRemoved, commentAdded } from '../../src/features/post/postSlice';
 import { logout } from '../../src/features/auth/authSlice';
 import { removeSecureItem } from '../../src/core/storage/secureStore';
 import { socketClient } from '../../src/core/socket/socketClient';
@@ -39,7 +39,7 @@ export default function HomeScreen() {
   const { isDark, colors } = useTheme();
   const { showSuccess, showError, showInfo } = useToast();
   const authUser = useSelector((state: any) => state.auth.user);
-  const { feed, isLoading: feedLoading } = useSelector((state: any) => state.post);
+  const { feed, isLoading: feedLoading, isLoadingMore, page, hasMore } = useSelector((state: any) => state.post);
   // Read plural state.notifications slice matching store/index.ts
   const unreadCount = useSelector((state: any) => state.notifications?.unreadCount || 0);
 
@@ -329,7 +329,17 @@ export default function HomeScreen() {
         keyExtractor={(item) => item.id || item._id}
         contentContainerStyle={s.scroll}
         showsVerticalScrollIndicator={false}
-        ListFooterComponent={<View style={{ height: 100 }} />}
+        onEndReachedThreshold={0.4}
+        onEndReached={() => {
+          if (!feedLoading && !isLoadingMore && hasMore && feed.length > 0) {
+            dispatch(fetchMoreFeed((page || 1) + 1) as any);
+          }
+        }}
+        ListFooterComponent={
+          <View style={{ paddingVertical: 16, alignItems: 'center', marginBottom: 80 }}>
+            {isLoadingMore ? <ActivityIndicator size="small" color={ASTRA_APP.brand} /> : null}
+          </View>
+        }
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={['#3b82f6']} tintColor="#3b82f6" />
         }
@@ -351,191 +361,132 @@ export default function HomeScreen() {
           </View>
         ) : null}
         ListHeaderComponent={(
-
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: 10 }}>
             {/* Search Bar */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setSearchModalVisible(true)}
-          style={[s.searchBar, { backgroundColor: ASTRA_APP.surfaceRaised, borderColor: ASTRA_APP.border }]}
-        >
-          <MaterialIcons name="search" size={18} color={ASTRA_APP.textMuted} />
-          <Text style={[s.searchInput, { color: ASTRA_APP.textMuted, lineHeight: 18 }]}>
-            Search users, posts, communities...
-          </Text>
-        </TouchableOpacity>
-
-        {/* Stories Card */}
-        <View style={[s.card, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
-          <View style={s.cardHeader}>
-            <View style={s.cardTitleRow}>
-              <MaterialIcons name="auto-awesome" size={16} color="#a855f7" />
-              <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Stories</Text>
-            </View>
-            <TouchableOpacity onPress={() => router.push('/stories/viewer' as any)}>
-              <Text style={s.linkText}>View All</Text>
-            </TouchableOpacity>
-          </View>
-          
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16 }}>
-            {/* Create Story (Always first) */}
-            <TouchableOpacity 
-              style={s.storyRow}
-              onPress={() => router.push('/stories/create' as any)}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setSearchModalVisible(true)}
+              style={[s.searchBar, { backgroundColor: ASTRA_APP.surfaceRaised, borderColor: ASTRA_APP.border }]}
             >
-              <View style={{ alignItems: 'center', gap: 4 }}>
-                <View style={s.storyAvatarWrap}>
-                  <View style={s.storyRing}>
-                    <View style={s.storyAvatar}>
-                      {authUser?.avatar ? (
-                        <Image source={{ uri: getMediaUrl(authUser.avatar.url || authUser.avatar) }} style={{ width: '100%', height: '100%', borderRadius: 30 }} />
-                      ) : (
-                        <Text style={s.storyAvatarText}>{initials(authUser?.name || 'JB')}</Text>
-                      )}
-                    </View>
-                  </View>
-                  <View style={s.storyPlusBadge}>
-                    <Text style={s.storyPlusText}>+</Text>
-                  </View>
-                </View>
-                <Text style={s.storyUserName}>Your Story</Text>
-              </View>
+              <MaterialIcons name="search" size={18} color={ASTRA_APP.textMuted} />
+              <Text style={[s.searchInput, { color: ASTRA_APP.textMuted, lineHeight: 18 }]}>
+                Search users, posts, communities...
+              </Text>
             </TouchableOpacity>
 
-            {/* Other Users' Stories */}
-            {storyGroups?.map((group: any, idx: number) => (
-              <TouchableOpacity 
-                key={idx}
-                style={{ alignItems: 'center', gap: 4 }}
-                onPress={() => router.push(`/stories/viewer?initialUserId=${group.user?._id}` as any)}
+            {/* Compact Stories Strip */}
+            <View style={[s.card, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border, paddingVertical: 12, paddingHorizontal: 14, gap: 10 }]}>
+              <View style={s.cardHeader}>
+                <View style={s.cardTitleRow}>
+                  <MaterialIcons name="auto-awesome" size={15} color="#a855f7" />
+                  <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Stories</Text>
+                </View>
+                <TouchableOpacity onPress={() => router.push('/stories/viewer' as any)}>
+                  <Text style={s.linkText}>View All</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
+                {/* Create Story (Always first) */}
+                <TouchableOpacity
+                  style={s.storyRow}
+                  onPress={() => router.push('/stories/create' as any)}
+                >
+                  <View style={{ alignItems: 'center', gap: 4 }}>
+                    <View style={s.storyAvatarWrap}>
+                      <View style={s.storyRing}>
+                        <View style={s.storyAvatar}>
+                          {authUser?.avatar ? (
+                            <Image source={{ uri: getMediaUrl(authUser.avatar.url || authUser.avatar) }} style={{ width: '100%', height: '100%', borderRadius: 30 }} />
+                          ) : (
+                            <Text style={s.storyAvatarText}>{initials(authUser?.name || 'JB')}</Text>
+                          )}
+                        </View>
+                      </View>
+                      <View style={s.storyPlusBadge}>
+                        <Text style={s.storyPlusText}>+</Text>
+                      </View>
+                    </View>
+                    <Text style={s.storyUserName}>Your Story</Text>
+                  </View>
+                </TouchableOpacity>
+
+                {/* Other Users' Stories */}
+                {storyGroups?.map((group: any, idx: number) => (
+                  <TouchableOpacity
+                    key={idx}
+                    style={{ alignItems: 'center', gap: 4 }}
+                    onPress={() => router.push(`/stories/viewer?initialUserId=${group.user?._id}` as any)}
+                  >
+                    <View style={{ position: 'relative' }}>
+                      <View style={{
+                        width: 52, height: 52, borderRadius: 26,
+                        borderWidth: 2, borderColor: '#ec4899',
+                        justifyContent: 'center', alignItems: 'center', padding: 2
+                      }}>
+                        <View style={{ width: '100%', height: '100%', borderRadius: 24, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+                          {group.user?.avatar ? (
+                            <Image source={{ uri: getMediaUrl(group.user.avatar.url || group.user.avatar) }} style={{ width: '100%', height: '100%' }} />
+                          ) : (
+                            <Text style={s.storyAvatarText}>{initials(group.user?.name || 'U')}</Text>
+                          )}
+                        </View>
+                      </View>
+                      {isOnline(group.user?._id) && (
+                        <View style={{ position: 'absolute', bottom: 1, right: 1, width: 11, height: 11, borderRadius: 6, backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#090d16' }} />
+                      )}
+                    </View>
+                    <Text style={s.storyUserName} numberOfLines={1}>{group.user?.name || 'User'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+
+            {/* Single-Row Quick Actions / Hub Strip */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quickPillsRow}>
+              <TouchableOpacity
+                style={[s.quickPill, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}
+                onPress={() => setShowActiveUsersModal(true)}
               >
-                <View style={{ position: 'relative' }}>
-                  <View style={{
-                    width: 64, height: 64, borderRadius: 32,
-                    borderWidth: 2, borderColor: '#ec4899',
-                    justifyContent: 'center', alignItems: 'center', padding: 2
-                  }}>
-                    <View style={{ width: '100%', height: '100%', borderRadius: 30, backgroundColor: '#3b82f6', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
-                      {group.user?.avatar ? (
-                        <Image source={{ uri: getMediaUrl(group.user.avatar.url || group.user.avatar) }} style={{ width: '100%', height: '100%' }} />
-                      ) : (
-                        <Text style={s.storyAvatarText}>{initials(group.user?.name || 'U')}</Text>
-                      )}
-                    </View>
-                  </View>
-                  {isOnline(group.user?._id) && (
-                    <View style={{ position: 'absolute', bottom: 2, right: 2, width: 12, height: 12, borderRadius: 6, backgroundColor: '#22c55e', borderWidth: 2, borderColor: '#090d16' }} />
-                  )}
-                </View>
-                <Text style={s.storyUserName}>{group.user?.name || 'User'}</Text>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#22c55e' }} />
+                <Text style={[s.quickPillText, { color: ASTRA_APP.textPrimary }]}>Online ({activeUsers.length})</Text>
               </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
 
-        {/* Active Users Card */}
-        <View style={[s.card, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
-          <View style={s.cardHeader}>
-            <View style={s.cardTitleRow}>
-              <MaterialIcons name="group" size={16} color="#22c55e" />
-              <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Active Users</Text>
-              <View style={s.greenBadge}>
-                <Text style={s.greenBadgeText}>{activeUsers.length}</Text>
+              <TouchableOpacity
+                style={[s.quickPill, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}
+                onPress={() => router.push('/(tabs)/voice' as any)}
+              >
+                <MaterialIcons name="headset-mic" size={14} color="#ef4444" />
+                <Text style={[s.quickPillText, { color: ASTRA_APP.textPrimary }]}>Voice Rooms</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[s.quickPill, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}
+                onPress={() => router.push('/(tabs)/meetings' as any)}
+              >
+                <MaterialIcons name="videocam" size={14} color="#3b82f6" />
+                <Text style={[s.quickPillText, { color: ASTRA_APP.textPrimary }]}>Meetings</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[s.quickPill, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}
+                onPress={() => router.push('/(tabs)/communities' as any)}
+              >
+                <MaterialIcons name="groups" size={14} color="#22c55e" />
+                <Text style={[s.quickPillText, { color: ASTRA_APP.textPrimary }]}>Communities</Text>
+              </TouchableOpacity>
+            </ScrollView>
+
+            {/* Live Feed */}
+            <View style={s.cardHeader}>
+              <View style={s.cardTitleRow}>
+                <MaterialIcons name="dynamic-feed" size={16} color="#3b82f6" />
+                <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Live Feed</Text>
               </View>
             </View>
-            <TouchableOpacity onPress={() => setShowActiveUsersModal(true)}>
-              <Text style={s.linkText}>See all</Text>
-            </TouchableOpacity>
-          </View>
-          {activeUsers.length === 0 ? (
-            <Text style={[s.emptyText, { color: ASTRA_APP.textMuted }]}>No users online right now</Text>
-          ) : (
-            activeUsers.slice(0, 3).map((u: any, i: number) => (
-              <View key={u.id || i} style={[s.userListRow, { backgroundColor: ASTRA_APP.surfaceRaised }]}>
-                <UserIdentity
-                  user={u}
-                  avatarSize="xs"
-                  showAvatar={true}
-                  clickable={true}
-                  nameStyle={[s.userListName, { color: ASTRA_APP.textPrimary }]}
-                />
-                <Text style={s.onlineText}>Online</Text>
-              </View>
-            ))
-          )}
-        </View>
-
-        {/* 2-Col Metrics Grid */}
-        <View style={s.grid2}>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/communities' as any)} style={[s.card, s.gridCard, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
-            <View style={s.cardTitleRow}>
-              <Text style={[s.gridLabel, { color: ASTRA_APP.textSecondary }]}>Communities</Text>
-              <MaterialIcons name="groups" size={14} color={ASTRA_APP.textMuted} />
-            </View>
-            <Text style={[s.gridNumber, { color: ASTRA_APP.textPrimary }]}>12</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/meetings' as any)} style={[s.card, s.gridCard, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
-            <View style={s.cardTitleRow}>
-              <Text style={[s.gridLabel, { color: ASTRA_APP.textSecondary }]}>Meetings</Text>
-              <MaterialIcons name="videocam" size={14} color={ASTRA_APP.brandText} />
-            </View>
-            <Text style={s.gridLink}>Browse →</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Trending Now */}
-        <View style={[s.card, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
-          <View style={s.cardTitleRow}>
-            <MaterialIcons name="trending-up" size={16} color={ASTRA_APP.amber} />
-            <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Trending Now</Text>
-          </View>
-          <View style={s.tagRow}>
-            {['#reactnative','#websocket','#locationhub'].map((t) => (
-              <View key={t} style={[s.tag, { backgroundColor: ASTRA_APP.brandGlow }]}><Text style={[s.tagText, { color: ASTRA_APP.brandText }]}>{t}</Text></View>
-            ))}
-          </View>
-        </View>
-
-        {/* App Hub / Services */}
-        <View style={[s.card, { backgroundColor: ASTRA_APP.surfaceSolid, borderColor: ASTRA_APP.border }]}>
-          <View style={s.cardTitleRow}>
-            <MaterialIcons name="apps" size={16} color="#3b82f6" />
-            <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>App Hub</Text>
-          </View>
-          <View style={s.servicesGrid}>
-            <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/voice' as any)}>
-              <View style={[s.serviceIconBox, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
-                <MaterialIcons name="headset-mic" size={24} color="#ef4444" />
-              </View>
-              <Text style={[s.serviceLabel, { color: ASTRA_APP.textSecondary }]}>Voice Channels</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/meetings' as any)}>
-              <View style={[s.serviceIconBox, { backgroundColor: 'rgba(59, 130, 246, 0.15)' }]}>
-                <MaterialIcons name="videocam" size={24} color="#3b82f6" />
-              </View>
-              <Text style={[s.serviceLabel, { color: ASTRA_APP.textSecondary }]}>Meetings</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={s.serviceItem} onPress={() => router.push('/(tabs)/communities' as any)}>
-              <View style={[s.serviceIconBox, { backgroundColor: 'rgba(34, 197, 94, 0.15)' }]}>
-                <MaterialIcons name="groups" size={24} color="#22c55e" />
-              </View>
-              <Text style={[s.serviceLabel, { color: ASTRA_APP.textSecondary }]}>Communities</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Live Feed */}
-        <View style={s.cardHeader}>
-          <View style={s.cardTitleRow}>
-            <MaterialIcons name="dynamic-feed" size={16} color="#3b82f6" />
-            <Text style={[s.cardTitle, { color: ASTRA_APP.textPrimary }]}>Live Feed</Text>
-          </View>
-        </View>
 
             {feedLoading && feed.length === 0 && (
-              <View style={{ marginTop: 12 }}>
+              <View style={{ marginTop: 8 }}>
                 <PostSkeleton />
                 <PostSkeleton />
                 <PostSkeleton />
@@ -782,6 +733,12 @@ const s = StyleSheet.create({
     ...GLASS, borderRadius: ASTRA_APP.radiusCard, paddingHorizontal: 14, paddingVertical: 11,
   },
   searchInput: { flex: 1, color: ASTRA_APP.textPrimary, fontSize: 13 },
+  quickPillsRow: { gap: 8, paddingVertical: 2 },
+  quickPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7,
+  },
+  quickPillText: { fontSize: 12, fontWeight: '600' },
   card: { ...GLASS, borderRadius: ASTRA_APP.radiusModal, padding: 16, gap: 12 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

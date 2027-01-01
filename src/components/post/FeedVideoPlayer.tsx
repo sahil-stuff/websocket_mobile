@@ -8,6 +8,7 @@ interface FeedVideoPlayerProps {
   isActive: boolean;
   style?: ViewStyle;
   onPress?: () => void;
+  aspectRatio?: number;
 }
 
 export const FeedVideoPlayer: React.FC<FeedVideoPlayerProps> = ({
@@ -15,7 +16,9 @@ export const FeedVideoPlayer: React.FC<FeedVideoPlayerProps> = ({
   isActive,
   style,
   onPress,
+  aspectRatio,
 }) => {
+  const clampedRatio = Math.min(1.91, Math.max(0.8, aspectRatio || 16 / 9));
   const videoRef = useRef<Video>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -46,7 +49,7 @@ export const FeedVideoPlayer: React.FC<FeedVideoPlayerProps> = ({
   };
 
   return (
-    <View style={[styles.container, style]}>
+    <View style={[styles.container, { aspectRatio: clampedRatio }, style]}>
       <Video
         ref={videoRef}
         source={{ uri }}
@@ -101,7 +104,7 @@ export const FeedVideoPlayer: React.FC<FeedVideoPlayerProps> = ({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    height: 240,
+    maxHeight: 420,
     backgroundColor: '#000000',
     borderRadius: 12,
     overflow: 'hidden',
