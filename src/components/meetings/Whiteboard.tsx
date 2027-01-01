@@ -57,7 +57,7 @@ export default function Whiteboard({
   onSessionEnded?: () => void
 }) {
   const webviewRef = useRef<WebView>(null);
-  const { showSuccess, showInfo } = useToast();
+  const { showSuccess, showInfo, showError } = useToast();
   const [showInvite, setShowInvite] = useState(false);
   const [showPermissionsModal, setShowPermissionsModal] = useState(false);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
@@ -233,6 +233,11 @@ export default function Whiteboard({
       }
     };
 
+    const handleWhiteboardError = (data: any) => {
+      const msg = data?.message || data?.error || (typeof data === 'string' ? data : 'Whiteboard permission error');
+      showError(msg);
+    };
+
     const handleConnect = () => setIsConnected(true);
     const handleDisconnect = () => setIsConnected(false);
 
@@ -248,6 +253,7 @@ export default function Whiteboard({
     socket.on('whiteboard:permissions-updated', handlePermissionsUpdated);
     socket.on('whiteboard:remote-tictactoe-win', handleRemoteTicTacToeWin);
     socket.on('tictactoe:winner-announced', handleRemoteTicTacToeWin);
+    socket.on('whiteboard:error', handleWhiteboardError);
 
     if (socket.connected) {
       setIsConnected(true);
@@ -266,6 +272,7 @@ export default function Whiteboard({
       socket.off('whiteboard:permissions-updated', handlePermissionsUpdated);
       socket.off('whiteboard:remote-tictactoe-win', handleRemoteTicTacToeWin);
       socket.off('tictactoe:winner-announced', handleRemoteTicTacToeWin);
+      socket.off('whiteboard:error', handleWhiteboardError);
       socket.emit('whiteboard:leave', { meetingId, userId: currentUserId, userName: effectiveUserName });
       setIsConnected(false);
     };
@@ -402,10 +409,10 @@ export default function Whiteboard({
     }
   };
 
-  // Clear the whiteboard
+  // Clear the whiteboard (moderators only, instant WebView clear)
   const handleClear = useCallback(() => {
-    if (!myCanDraw) {
-      showInfo('Drawing is restricted by the host.');
+    if (!canModerate) {
+      showError('Only moderators or the host can clear the whiteboard.');
       return;
     }
     setStrokes([]);
@@ -415,7 +422,7 @@ export default function Whiteboard({
     if (socket && socket.connected) {
       socket.emit('whiteboard:clear', { meetingId });
     }
-  }, [meetingId, myCanDraw]);
+  }, [meetingId, canModerate, showError]);
 
   // Send invites (uses voice channel handler API)
   const handleSendInvites = useCallback(() => {
@@ -637,7 +644,7 @@ export default function Whiteboard({
             <Text style={s.toolBtnText}>Image</Text>
           </TouchableOpacity>
           
-          <TouchableOpacity style={[s.toolBtn, s.clearBtn, !myCanDraw && s.toolBtnDisabled]} onPress={handleClear}>
+          <TouchableOpacity style={[s.toolBtn, s.clearBtn, !canModerate && s.toolBtnDisabled]} onPress={handleClear}>
             <Feather name="trash-2" size={18} color="#fff" />
             <Text style={s.toolBtnText}>Clear</Text>
           </TouchableOpacity>

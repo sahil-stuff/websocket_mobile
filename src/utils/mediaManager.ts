@@ -14,6 +14,43 @@ export interface ProcessedMediaResult {
   isTransient?: boolean;
 }
 
+const MEDIA_EXTENSION_BY_TYPE: Record<'image' | 'video' | 'audio' | 'document', string> = {
+  image: 'jpg',
+  video: 'mp4',
+  audio: 'm4a',
+  document: 'pdf',
+};
+
+function extractFileExtension(fileUri: string): string {
+  const cleanUri = fileUri.split('?')[0].split('#')[0];
+  const lastSegment = cleanUri.split('/').pop() || '';
+  const dotIndex = lastSegment.lastIndexOf('.');
+  if (dotIndex <= 0 || dotIndex === lastSegment.length - 1) {
+    return '';
+  }
+  const ext = lastSegment.slice(dotIndex + 1).toLowerCase();
+  return /^[a-z0-9]+$/i.test(ext) ? ext : '';
+}
+
+function normalizeMediaMimeType(
+  detectedType: 'image' | 'video' | 'audio' | 'document',
+  extension: string
+): string {
+  const ext = (extension || MEDIA_EXTENSION_BY_TYPE[detectedType]).toLowerCase();
+  if (detectedType === 'image') {
+    const normalizedSubType = ext === 'jpg' ? 'jpeg' : ext;
+    const mime = `image/${normalizedSubType}`;
+    return mime === 'image/jpg' ? 'image/jpeg' : mime;
+  }
+  if (detectedType === 'video') {
+    return `video/${ext === 'mov' ? 'quicktime' : ext}`;
+  }
+  if (detectedType === 'audio') {
+    return `audio/${ext === 'mp3' ? 'mpeg' : ext}`;
+  }
+  return ext === 'pdf' ? 'application/pdf' : 'application/octet-stream';
+}
+
 /**
  * Prepare local media file for Phase 6C Two-Stage Outbox.
  * Copies file to AppStorage/media/ if needed and returns local metadata without triggering legacy uploads.
@@ -22,19 +59,21 @@ export async function prepareLocalMedia(
   fileUri: string,
   mediaTypeOverride?: 'image' | 'video' | 'audio' | 'document'
 ): Promise<ProcessedMediaResult> {
-  const extension = fileUri.split('.').pop()?.toLowerCase() || 'jpg';
+  const rawExtension = extractFileExtension(fileUri);
+
+  let detectedType: 'image' | 'video' | 'audio' | 'document' = mediaTypeOverride || 'image';
+  if (['mp4', 'mov', 'webm', 'avi', 'mkv'].includes(rawExtension)) {
+    detectedType = 'video';
+  } else if (['mp3', 'm4a', 'wav', 'aac', 'ogg'].includes(rawExtension)) {
+    detectedType = 'audio';
+  } else if (['pdf', 'doc', 'docx', 'txt', 'zip'].includes(rawExtension)) {
+    detectedType = 'document';
+  }
+
+  const extension = rawExtension || MEDIA_EXTENSION_BY_TYPE[detectedType];
   const fileName = `chat_media_${Date.now()}.${extension}`;
   const mediaDir = `${FileSystem.documentDirectory}AppStorage/media/`;
   const localDest = `${mediaDir}${fileName}`;
-
-  let detectedType: 'image' | 'video' | 'audio' | 'document' = mediaTypeOverride || 'image';
-  if (['mp4', 'mov', 'webm', 'avi', 'mkv'].includes(extension)) {
-    detectedType = 'video';
-  } else if (['mp3', 'm4a', 'wav', 'aac', 'ogg'].includes(extension)) {
-    detectedType = 'audio';
-  } else if (['pdf', 'doc', 'docx', 'txt', 'zip'].includes(extension)) {
-    detectedType = 'document';
-  }
 
   try {
     const dirInfo = await FileSystem.getInfoAsync(mediaDir);
@@ -76,22 +115,30 @@ export async function processAndRouteMedia(
   fileUri: string,
   mediaTypeOverride?: 'image' | 'video' | 'audio'
 ): Promise<ProcessedMediaResult> {
-  const extension = fileUri.split('.').pop()?.toLowerCase() || '';
+  if (!fileUri || typeof fileUri !== 'string') {
+    throw new Error('Cannot upload empty or invalid media URI');
+  }
+
+  const rawExtension = extractFileExtension(fileUri);
 
   let detectedType: 'image' | 'video' | 'audio' | 'document' = mediaTypeOverride || 'image';
-  if (['mp4', 'mov', 'webm', 'avi', 'mkv'].includes(extension)) {
+  if (['mp4', 'mov', 'webm', 'avi', 'mkv'].includes(rawExtension)) {
     detectedType = 'video';
-  } else if (['mp3', 'm4a', 'wav', 'aac', 'ogg'].includes(extension)) {
+  } else if (['mp3', 'm4a', 'wav', 'aac', 'ogg'].includes(rawExtension)) {
     detectedType = 'audio';
-  } else if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(extension)) {
+  } else if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(rawExtension)) {
     detectedType = 'image';
   }
+
+  const extension = rawExtension || MEDIA_EXTENSION_BY_TYPE[detectedType];
+  const cleanSegment = fileUri.split('?')[0].split('#')[0].split('/').pop() || '';
+  const hasValidNameWithExt = Boolean(rawExtension && cleanSegment && !cleanSegment.includes('%'));
+  const fileName = hasValidNameWithExt ? cleanSegment : `upload_${Date.now()}.${extension}`;
+  const fileType = normalizeMediaMimeType(detectedType, extension);
 
   // Fallback: Post via Upload endpoint (Cloudinary / Free CDN handling)
   try {
     const formData = new FormData();
-    const fileName = fileUri.split('/').pop() || `upload_${Date.now()}.${extension || 'jpg'}`;
-    const fileType = detectedType === 'video' ? `video/${extension || 'mp4'}` : `image/${extension || 'jpeg'}`;
 
     formData.append('file', {
       uri: fileUri,
@@ -103,11 +150,23 @@ export async function processAndRouteMedia(
       headers: { 'Content-Type': 'multipart/form-data' },
     });
 
+    if (res.data?.success === false) {
+      throw new Error(
+        res.data?.error?.message || res.data?.message || 'Server rejected media upload'
+      );
+    }
+
     const responseData = res.data?.data || res.data;
-    const uploadedUrl = responseData?.url || responseData?.fileUrl || responseData?.filePath || (typeof responseData === 'string' ? responseData : null);
+    const uploadedUrl =
+      responseData?.url ||
+      responseData?.fileUrl ||
+      responseData?.filePath ||
+      (typeof responseData === 'string' ? responseData : null);
 
     if (!uploadedUrl || typeof uploadedUrl !== 'string' || uploadedUrl.startsWith('file://')) {
-      throw new Error('Server returned invalid uploaded media URL');
+      throw new Error(
+        res.data?.error?.message || res.data?.message || 'Server returned invalid uploaded media URL'
+      );
     }
 
     return {
@@ -117,7 +176,12 @@ export async function processAndRouteMedia(
       fileName,
     };
   } catch (uploadErr: any) {
-    console.error('[MediaManager] Upload error:', uploadErr?.response?.data || uploadErr.message);
-    throw new Error(uploadErr?.response?.data?.message || uploadErr.message || 'Failed to upload media file to server');
+    const errorMessage =
+      uploadErr?.response?.data?.error?.message ||
+      uploadErr?.response?.data?.message ||
+      uploadErr?.message ||
+      'Failed to upload media file to server';
+    console.error('[MediaManager] Upload error:', uploadErr?.response?.data || errorMessage);
+    throw new Error(errorMessage);
   }
 }
