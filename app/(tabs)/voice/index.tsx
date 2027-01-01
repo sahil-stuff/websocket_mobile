@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, FlatList,
   StyleSheet, Platform, StatusBar, ActivityIndicator, TextInput, Switch,
   Dimensions, Image
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -35,35 +35,90 @@ export default function VoiceChannelsScreen() {
   const [createForm, setCreateForm] = useState({ name: '', description: '', maxParticipants: '50', isPublic: true });
   const [creating, setCreating] = useState(false);
 
-  const fetchRooms = () => {
-    setLoading(true);
+  const fetchRooms = useCallback((silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     axiosClient.get(ENDPOINTS.VOICE.LIST)
       .then((res) => { setRooms(res.data.data || res.data || []); })
-      .catch(() => { showError('Could not fetch voice rooms'); setRooms([]); })
-      .finally(() => setLoading(false));
-  };
+      .catch(() => {
+        if (!silent) {
+          showError('Could not fetch voice rooms');
+          setRooms([]);
+        }
+      })
+      .finally(() => {
+        if (!silent) {
+          setLoading(false);
+        }
+      });
+  }, [showError]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchRooms(true);
+    }, [fetchRooms])
+  );
 
   useEffect(() => {
-    fetchRooms();
-    const socket = socketClient.getSocket();
-    if (!socket) return;
+    fetchRooms(false);
+
     const onUserJoined = (data: { channelId: string }) => {
       setRooms(prev => prev.map(r =>
-        r._id === data.channelId ? { ...r, participants: [...(r.participants || []), {}] } : r
+        (r._id || r.id) === data.channelId ? { ...r, participants: [...(r.participants || []), {}] } : r
       ));
     };
     const onUserLeft = (data: { channelId: string }) => {
       setRooms(prev => prev.map(r =>
-        r._id === data.channelId ? { ...r, participants: (r.participants || []).slice(0, -1) } : r
+        (r._id || r.id) === data.channelId ? { ...r, participants: (r.participants || []).slice(0, -1) } : r
       ));
     };
-    socket.on('voice-channel:user-joined', onUserJoined);
-    socket.on('voice-channel:user-left', onUserLeft);
-    return () => {
-      socket.off('voice-channel:user-joined', onUserJoined);
-      socket.off('voice-channel:user-left', onUserLeft);
+    const onChannelCreated = (data: any) => {
+      const channel = data?.channel || data;
+      const channelId = channel?._id || channel?.id;
+      if (!channelId || channel?.isPublic === false) return;
+      setRooms(prev => {
+        if (prev.some(r => (r._id || r.id) === channelId)) return prev;
+        return [channel, ...prev];
+      });
     };
-  }, []);
+    const onChannelDeleted = (data: any) => {
+      const deletedId = data?.channelId || data?._id || data?.id;
+      if (!deletedId) return;
+      setRooms(prev => prev.filter(r => (r._id || r.id) !== deletedId));
+    };
+    const onChannelUpdated = (data: any) => {
+      const channel = data?.channel || data;
+      const channelId = channel?._id || channel?.id || data?.channelId;
+      if (!channelId) return;
+      setRooms(prev => {
+        if (channel?.isPublic === false) {
+          return prev.filter(r => (r._id || r.id) !== channelId);
+        }
+        const exists = prev.some(r => (r._id || r.id) === channelId);
+        if (!exists) {
+          return [channel, ...prev];
+        }
+        return prev.map(r => ((r._id || r.id) === channelId ? { ...r, ...channel } : r));
+      });
+    };
+
+    return socketClient.onSocketChange((socket) => {
+      if (!socket) return;
+      socket.on('voice-channel:user-joined', onUserJoined);
+      socket.on('voice-channel:user-left', onUserLeft);
+      socket.on('voice-channel:created', onChannelCreated);
+      socket.on('voice-channel:deleted', onChannelDeleted);
+      socket.on('voice-channel:updated', onChannelUpdated);
+      return () => {
+        socket.off('voice-channel:user-joined', onUserJoined);
+        socket.off('voice-channel:user-left', onUserLeft);
+        socket.off('voice-channel:created', onChannelCreated);
+        socket.off('voice-channel:deleted', onChannelDeleted);
+        socket.off('voice-channel:updated', onChannelUpdated);
+      };
+    });
+  }, [fetchRooms]);
 const dispatch = useDispatch<any>();
    const bookmarks = useSelector((state: any) => state.voice.bookmarks);
 

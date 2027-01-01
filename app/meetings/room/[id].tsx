@@ -589,6 +589,15 @@ export default function MeetingRoomScreen() {
         });
 
         const handleWhiteboardInvite = (data: any) => {
+          const targetMeetingId = data?.meetingId || data?._id;
+          if (targetMeetingId && String(targetMeetingId) !== String(id)) {
+            return;
+          }
+          const myId = String(authUser?._id || authUser?.id || '');
+          if (Array.isArray(data?.invitedUsers) && data.invitedUsers.length > 0 && myId) {
+            const isTargeted = data.invitedUsers.some((u: any) => String(u?._id || u?.id || u) === myId);
+            if (!isTargeted) return;
+          }
           const allowAnon = Boolean(data?.allowAnonymousWhiteboard ?? meetingData?.allowAnonymousWhiteboard);
           if (typeof data?.allowAnonymousWhiteboard === 'boolean') {
             setAllowAnonymousWhiteboard(data.allowAnonymousWhiteboard);
@@ -615,7 +624,9 @@ export default function MeetingRoomScreen() {
         });
 
         socket.on('meeting:breakout-rooms-updated', (data: any) => {
-          const rooms = Array.isArray(data) ? data : (data?.rooms || data?.breakoutRooms || []);
+          const rooms = Array.isArray(data)
+            ? data
+            : (data?.rooms || data?.data?.rooms || data?.data?.breakoutRooms || data?.breakoutRooms || []);
           setBreakoutRooms(rooms);
         });
 
@@ -836,6 +847,18 @@ export default function MeetingRoomScreen() {
       console.warn('[MeetingRoom] Failed to fetch breakout rooms:', e);
     }
   };
+
+  useEffect(() => {
+    if (id) {
+      fetchBreakoutRooms();
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (showBreakoutRooms && id) {
+      fetchBreakoutRooms();
+    }
+  }, [showBreakoutRooms, id]);
 
   const handleCreateBreakoutRooms = async () => {
     const num = Math.max(1, Math.min(20, parseInt(breakoutCount, 10) || 2));

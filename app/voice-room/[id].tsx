@@ -141,6 +141,23 @@ export default function VoiceRoomScreen() {
   };
 
   useEffect(() => {
+    if (roomModeState !== 'NORMAL') return;
+    state.participants.forEach((p) => {
+      if (p.userId === currentUser?._id || !p.stream || typeof p.stream.getAudioTracks !== 'function') {
+        return;
+      }
+      try {
+        p.stream.getAudioTracks().forEach((track: any) => {
+          if (typeof track._setVolume === 'function') track._setVolume(1);
+          track.enabled = true;
+        });
+      } catch (e) {
+        console.warn('[VoiceRoom] Failed to reset normal audio volume:', e);
+      }
+    });
+  }, [roomModeState, state.participants, currentUser?._id]);
+
+  useEffect(() => {
     if (callStatus === 'ended' || callStatus === 'failed') {
       const timer = setTimeout(() => router.back(), 2000);
       return () => clearTimeout(timer);
@@ -1267,12 +1284,45 @@ function MediaSurfingOverlay({ onClose, socket, roomId }: { onClose: () => void,
   );
 }
 
+const SPATIAL_MAX_DISTANCE = 450;
+
+function applySpatialAudioAttenuation(
+  participants: any[],
+  positions: Record<string, { x: number; y: number }>,
+  myId: string,
+  myPos: { x: number; y: number }
+) {
+  participants.forEach((p) => {
+    if (p.userId === myId || !p.stream || typeof p.stream.getAudioTracks !== 'function') {
+      return;
+    }
+    const pPos = positions[p.userId];
+    if (!pPos) return;
+    const dx = pPos.x - myPos.x;
+    const dy = pPos.y - myPos.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const shouldMute = dist >= SPATIAL_MAX_DISTANCE;
+    const vol = shouldMute ? 0 : Math.max(0, 1 - dist / SPATIAL_MAX_DISTANCE);
+    try {
+      p.stream.getAudioTracks().forEach((track: any) => {
+        if (typeof track._setVolume === 'function') track._setVolume(vol);
+        track.enabled = !shouldMute;
+      });
+    } catch (e) {
+      console.warn('[SpatialRoomView] Failed to apply audio attenuation:', e);
+    }
+  });
+}
+
 function SpatialRoomView({ fullList, socket, roomId, currentUser, renderAvatar }: { fullList: any[], socket: any, roomId: string, currentUser: any, renderAvatar: (p: any, size?: number) => React.ReactNode }) {
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
 
   useEffect(() => {
     if (!socket) return;
-    const handleMoveMade = (data: { userId: string; x: number; y: number }) => {
+    const handleMoveMade = (data: { userId: string; x: number; y: number; channelId?: string; roomId?: string }) => {
+      if (data?.channelId && data.channelId !== roomId) return;
+      if (data?.roomId && data.roomId !== roomId) return;
+      if (!data?.userId) return;
       setPositions(prev => ({
         ...prev,
         [data.userId]: { x: data.x, y: data.y }
@@ -1282,7 +1332,7 @@ function SpatialRoomView({ fullList, socket, roomId, currentUser, renderAvatar }
     return () => {
       socket.off('spatial:move-made', handleMoveMade);
     };
-  }, [socket]);
+  }, [socket, roomId]);
 
   // Initial position distribution — use functional update to avoid reading stale `positions`
   useEffect(() => {
@@ -1302,7 +1352,11 @@ function SpatialRoomView({ fullList, socket, roomId, currentUser, renderAvatar }
   const myId = currentUser?._id || 'me';
   const myPos = positions[myId] || { x: 40, y: 60 };
 
-  const MAX_DISTANCE = 450;
+  const MAX_DISTANCE = SPATIAL_MAX_DISTANCE;
+
+  useEffect(() => {
+    applySpatialAudioAttenuation(fullList, positions, myId, myPos);
+  }, [fullList, positions, myId, myPos.x, myPos.y]);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#0b0f19', borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(108, 92, 231, 0.3)', position: 'relative' }}>

@@ -99,8 +99,16 @@ export default function GroupSettingsScreen() {
   const [invitesLoading, setInvitesLoading] = useState(false);
   const [creatingInvite, setCreatingInvite] = useState(false);
 
-  const [roleTargetMember, setRoleTargetMember] = useState<any>(null);
+  const [roleTargetMember, setRoleTargetMember] = useState<{
+    userId: string;
+    memberName: string;
+    role: GroupRole;
+    isChatMuted?: boolean;
+  } | null>(null);
   const [updatingRole, setUpdatingRole] = useState(false);
+  const [mutingMember, setMutingMember] = useState(false);
+  const [transferringOwnership, setTransferringOwnership] = useState(false);
+  const [memberFilter, setMemberFilter] = useState('');
 
   const fetchFriends = async () => {
     try {
@@ -305,6 +313,46 @@ export default function GroupSettingsScreen() {
     }
   };
 
+  const handleToggleMemberMute = async (targetUserId: string, currentlyMuted: boolean) => {
+    if (!id || !targetUserId) return;
+    setMutingMember(true);
+    try {
+      await axiosClient.post(`/groups/${id}/members/${targetUserId}/mute`, { muted: !currentlyMuted });
+      setRoleTargetMember((prev) => (prev ? { ...prev, isChatMuted: !currentlyMuted } : null));
+      dispatch(fetchGroupMembers(id));
+      dispatch(fetchGroupDetail(id));
+      showSuccess(currentlyMuted ? 'Member unmuted in chat' : 'Member muted in chat');
+    } catch (e: any) {
+      showError(e?.response?.data?.message || 'Failed to update mute status');
+    } finally {
+      setMutingMember(false);
+    }
+  };
+
+  const handleTransferOwnership = (targetUserId: string, memberName: string) => {
+    if (!id || !targetUserId) return;
+    showConfirm({
+      title: 'Transfer Ownership',
+      message: `Transfer group ownership to ${memberName}? You will become an Admin.`,
+      confirmText: 'Transfer',
+      isDestructive: true,
+      onConfirm: async () => {
+        setTransferringOwnership(true);
+        try {
+          await axiosClient.post(`/groups/${id}/transfer-ownership`, { newOwnerId: targetUserId });
+          setRoleTargetMember(null);
+          dispatch(fetchGroupDetail(id));
+          dispatch(fetchGroupMembers(id));
+          showSuccess(`Ownership transferred to ${memberName}`);
+        } catch (e: any) {
+          showError(e?.response?.data?.message || 'Failed to transfer ownership');
+        } finally {
+          setTransferringOwnership(false);
+        }
+      },
+    });
+  };
+
   // ─── Handlers ──────────────────────────────────────────────────────────────
 
   const handleSaveGeneral = async () => {
@@ -479,32 +527,68 @@ export default function GroupSettingsScreen() {
               </TouchableOpacity>
             )}
 
-            {/* Permissions Panel (Owner / Admin only) */}
+            {/* Messaging Card */}
+            <View style={s.panelCard}>
+              <View style={s.panelHeader}>
+                <Text style={s.panelTitle}>Messaging</Text>
+                {savingSettings && <ActivityIndicator size="small" color="#0d59f2" />}
+              </View>
+
+              {isAdmin && (
+                <>
+                  <Text style={s.permLabel}>Who Can Send Messages</Text>
+                  <View style={s.optionRow}>
+                    {([
+                      { value: 'all', label: 'All Members' },
+                      { value: 'admins', label: 'Admins Only' },
+                      { value: 'owner', label: 'Owner Only' },
+                    ] as const).map((opt) => (
+                      <TouchableOpacity
+                        key={opt.value}
+                        style={[s.optionChip, whoCanSendMessages === opt.value && s.optionChipActive]}
+                        onPress={() => handleUpdatePermissions({ whoCanSendMessages: opt.value })}
+                        disabled={savingSettings}
+                      >
+                        <Text style={[s.optionChipText, whoCanSendMessages === opt.value && s.optionChipTextActive]}>
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              )}
+
+              <TouchableOpacity
+                style={[s.leaveBtn, { marginTop: isAdmin ? 14 : 4, borderColor: 'rgba(56,189,248,0.3)' }]}
+                onPress={async () => {
+                  try {
+                    if (isMuted) {
+                      await axiosClient.delete(`/groups/${id}/mute`);
+                      setIsMuted(false);
+                      showSuccess('Group notifications unmuted');
+                    } else {
+                      await axiosClient.post(`/groups/${id}/mute`);
+                      setIsMuted(true);
+                      showSuccess('Group notifications muted');
+                    }
+                  } catch {
+                    showError(isMuted ? 'Failed to unmute group' : 'Failed to mute group');
+                  }
+                }}
+              >
+                <Feather name={isMuted ? 'bell' : 'bell-off'} size={18} color="#38bdf8" />
+                <Text style={[s.leaveBtnText, { color: '#38bdf8' }]}>
+                  {isMuted ? 'Unmute Group Notifications' : 'Mute Group Notifications'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Membership Card (Owner / Admin only) */}
             {isAdmin && (
               <View style={s.panelCard}>
                 <View style={s.panelHeader}>
-                  <Text style={s.panelTitle}>Group Permissions</Text>
+                  <Text style={s.panelTitle}>Membership</Text>
                   {savingSettings && <ActivityIndicator size="small" color="#0d59f2" />}
-                </View>
-
-                <Text style={s.permLabel}>Who Can Send Messages</Text>
-                <View style={s.optionRow}>
-                  {([
-                    { value: 'all', label: 'All Members' },
-                    { value: 'admins', label: 'Admins Only' },
-                    { value: 'owner', label: 'Owner Only' },
-                  ] as const).map((opt) => (
-                    <TouchableOpacity
-                      key={opt.value}
-                      style={[s.optionChip, whoCanSendMessages === opt.value && s.optionChipActive]}
-                      onPress={() => handleUpdatePermissions({ whoCanSendMessages: opt.value })}
-                      disabled={savingSettings}
-                    >
-                      <Text style={[s.optionChipText, whoCanSendMessages === opt.value && s.optionChipTextActive]}>
-                        {opt.label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
                 </View>
 
                 <Text style={s.permLabel}>Who Can Add Members</Text>
@@ -562,106 +646,85 @@ export default function GroupSettingsScreen() {
               </View>
             )}
 
-            {/* Invite Links & Codes Section (Owner / Admin) */}
-            {isAdmin && (
+            {/* Invites Card */}
+            {(isAdmin || Boolean(group.uniqueCode)) && (
               <View style={s.panelCard}>
                 <View style={s.panelHeader}>
-                  <Text style={s.panelTitle}>Invite Links & Codes</Text>
-                  <TouchableOpacity
-                    style={s.createInviteBtn}
-                    onPress={handleCreateInvite}
-                    disabled={creatingInvite}
-                  >
-                    {creatingInvite ? (
-                      <ActivityIndicator size="small" color="#fff" />
-                    ) : (
-                      <>
-                        <Feather name="plus" size={14} color="#fff" />
-                        <Text style={s.createInviteBtnText}>New Code</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
+                  <Text style={s.panelTitle}>Invites</Text>
+                  {isAdmin && (
+                    <TouchableOpacity
+                      style={s.createInviteBtn}
+                      onPress={handleCreateInvite}
+                      disabled={creatingInvite}
+                    >
+                      {creatingInvite ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                      ) : (
+                        <>
+                          <Feather name="plus" size={14} color="#fff" />
+                          <Text style={s.createInviteBtnText}>New Code</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  )}
                 </View>
 
-                {invitesLoading ? (
-                  <ActivityIndicator size="small" color="#0d59f2" style={{ marginVertical: 12 }} />
-                ) : invites.length === 0 ? (
-                  <Text style={s.emptyInvitesText}>No active invite codes. Tap "New Code" to generate one.</Text>
-                ) : (
-                  invites.map((inv, idx) => (
-                    <View key={inv._id || inv.code || `invite-${idx}`} style={s.inviteRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={s.inviteCode}>{inv.code}</Text>
-                        <Text style={s.inviteMeta}>
-                          Uses: {inv.usesCount ?? 0}
-                          {inv.maxUses > 0 ? ` / ${inv.maxUses}` : ' (unlimited)'}
-                        </Text>
-                      </View>
-                      <View style={s.inviteActions}>
-                        <TouchableOpacity
-                          style={s.inviteActionBtn}
-                          onPress={() => handleCopyInvite(inv.code)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <Feather name="copy" size={16} color="#38bdf8" />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={s.inviteActionBtn}
-                          onPress={() => handleShareInvite(inv)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <Feather name="share-2" size={16} color="#a855f7" />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={s.inviteActionBtn}
-                          onPress={() => handleRevokeInvite(inv._id, inv.code)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <Feather name="trash-2" size={16} color="#ef4444" />
-                        </TouchableOpacity>
-                      </View>
+                {Boolean(group.uniqueCode) && (
+                  <View style={{ marginBottom: isAdmin ? 12 : 0, padding: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <View>
+                      <Text style={s.label}>Group Invite Code</Text>
+                      <Text style={{ color: '#38bdf8', fontWeight: '700', fontSize: 16, marginTop: 4 }}>{group.uniqueCode}</Text>
                     </View>
-                  ))
+                    <TouchableOpacity onPress={() => handleCopyInvite(group.uniqueCode)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <Feather name="copy" size={18} color="#38bdf8" />
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {isAdmin && (
+                  invitesLoading ? (
+                    <ActivityIndicator size="small" color="#0d59f2" style={{ marginVertical: 12 }} />
+                  ) : invites.length === 0 ? (
+                    <Text style={s.emptyInvitesText}>No active invite codes. Tap "New Code" to generate one.</Text>
+                  ) : (
+                    invites.map((inv, idx) => (
+                      <View key={inv._id || inv.code || `invite-${idx}`} style={s.inviteRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.inviteCode}>{inv.code}</Text>
+                          <Text style={s.inviteMeta}>
+                            Uses: {inv.usesCount ?? 0}
+                            {inv.maxUses > 0 ? ` / ${inv.maxUses}` : ' (unlimited)'}
+                          </Text>
+                        </View>
+                        <View style={s.inviteActions}>
+                          <TouchableOpacity
+                            style={s.inviteActionBtn}
+                            onPress={() => handleCopyInvite(inv.code)}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Feather name="copy" size={16} color="#38bdf8" />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={s.inviteActionBtn}
+                            onPress={() => handleShareInvite(inv)}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Feather name="share-2" size={16} color="#a855f7" />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={s.inviteActionBtn}
+                            onPress={() => handleRevokeInvite(inv._id, inv.code)}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Feather name="trash-2" size={16} color="#ef4444" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ))
+                  )
                 )}
               </View>
             )}
-
-            {/* Invite Code & Mute */}
-            {Boolean(group.uniqueCode) && (
-              <View style={{ marginTop: 16, padding: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <View>
-                  <Text style={s.label}>Group Invite Code</Text>
-                  <Text style={{ color: '#38bdf8', fontWeight: '700', fontSize: 16, marginTop: 4 }}>{group.uniqueCode}</Text>
-                </View>
-                <TouchableOpacity onPress={() => handleCopyInvite(group.uniqueCode)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Feather name="copy" size={18} color="#38bdf8" />
-                </TouchableOpacity>
-              </View>
-            )}
-
-            <TouchableOpacity
-              style={[s.leaveBtn, { marginTop: 14, borderColor: 'rgba(56,189,248,0.3)' }]}
-              onPress={async () => {
-                try {
-                  if (isMuted) {
-                    await axiosClient.delete(`/groups/${id}/mute`);
-                    setIsMuted(false);
-                    showSuccess('Group notifications unmuted');
-                  } else {
-                    await axiosClient.post(`/groups/${id}/mute`);
-                    setIsMuted(true);
-                    showSuccess('Group notifications muted');
-                  }
-                } catch {
-                  showError(isMuted ? 'Failed to unmute group' : 'Failed to mute group');
-                }
-              }}
-            >
-              <Feather name={isMuted ? 'bell' : 'bell-off'} size={18} color="#38bdf8" />
-              <Text style={[s.leaveBtnText, { color: '#38bdf8' }]}>
-                {isMuted ? 'Unmute Group Notifications' : 'Mute Group Notifications'}
-              </Text>
-            </TouchableOpacity>
 
             {/* Danger zone */}
             <View style={s.dangerSection}>
@@ -690,7 +753,34 @@ export default function GroupSettingsScreen() {
               </TouchableOpacity>
             )}
 
-            {(group.members || []).map((item: any, idx: number) => {
+            <View style={s.memberSearchWrap}>
+              <Feather name="search" size={16} color="#64748b" />
+              <TextInput
+                style={s.memberSearchInput}
+                placeholder="Filter members by name, handle, or role..."
+                placeholderTextColor="#64748b"
+                value={memberFilter}
+                onChangeText={setMemberFilter}
+                autoCapitalize="none"
+              />
+              {memberFilter.length > 0 && (
+                <TouchableOpacity onPress={() => setMemberFilter('')} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                  <Feather name="x" size={16} color="#94a3b8" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {(group.members || [])
+              .filter((item: any) => {
+                const q = memberFilter.trim().toLowerCase();
+                if (!q) return true;
+                const memberUser = item?.user && typeof item.user === 'object' ? item.user : item;
+                const mName = String(memberUser?.name || memberUser?.displayName || item?.name || '').toLowerCase();
+                const mHandle = String(memberUser?.handle || memberUser?.username || item?.username || '').toLowerCase();
+                const mRole = String(item?.role || memberUser?.role || 'member').toLowerCase();
+                return mName.includes(q) || mHandle.includes(q) || mRole.includes(q);
+              })
+              .map((item: any, idx: number) => {
               const memberUser = item?.user && typeof item.user === 'object' ? item.user : item;
               const userId = resolveMemberId(item);
               const memberName = memberUser?.name || memberUser?.displayName || memberUser?.username || (memberUser?.handle ? `@${memberUser.handle.replace(/^@+/, '')}` : '') || item?.name || item?.displayName || item?.username || 'Member';
@@ -702,9 +792,10 @@ export default function GroupSettingsScreen() {
               );
               const ownerId = String(group.owner?._id || group.owner || group.createdBy?._id || group.createdBy || '');
               const rawRole = ownerId && userId === ownerId ? 'owner' : (item.role || memberUser?.role || 'member');
-              const role = ROLE_BADGE_COLORS[rawRole] ? rawRole : 'member';
+              const role = (ROLE_BADGE_COLORS[rawRole] ? rawRole : 'member') as GroupRole;
               const badgeStyle = ROLE_BADGE_COLORS[role];
               const isOnline = item.isOnline ?? memberUser?.isOnline;
+              const isChatMuted = Boolean(item.isChatMuted ?? memberUser?.isChatMuted);
               const rowKey = item._id ? `${item._id}-${idx}` : (userId || `member-${idx}`);
 
               const canManageTarget =
@@ -733,31 +824,38 @@ export default function GroupSettingsScreen() {
                         <View style={[s.roleBadge, { backgroundColor: badgeStyle.bg, borderColor: badgeStyle.border }]}>
                           <Text style={[s.roleBadgeText, { color: badgeStyle.text }]}>{role}</Text>
                         </View>
+                        {isChatMuted && (
+                          <View style={[s.roleBadge, { backgroundColor: 'rgba(239,68,68,0.14)', borderColor: 'rgba(239,68,68,0.35)' }]}>
+                            <Text style={[s.roleBadgeText, { color: '#ef4444' }]}>Muted</Text>
+                          </View>
+                        )}
                         {isOnline && <View style={s.onlineDot} />}
                       </View>
                     </View>
                   </TouchableOpacity>
                   {isMe && <Text style={s.youTag}>You</Text>}
-                  {canManageTarget && isAdmin && (
+                  {canManageTarget && (isAdmin || currentUserRole === 'moderator') && (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                       <TouchableOpacity
-                        onPress={() => setRoleTargetMember({ userId, memberName, role })}
+                        onPress={() => setRoleTargetMember({ userId, memberName, role, isChatMuted })}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         accessible={true}
                         accessibilityRole="button"
-                        accessibilityLabel={`Manage ${memberName}'s role`}
+                        accessibilityLabel={`Manage ${memberName}`}
                       >
                         <Feather name="shield" size={17} color={badgeStyle.text} />
                       </TouchableOpacity>
-                      <TouchableOpacity
-                        onPress={() => handleRemoveMember(item)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        accessible={true}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove ${memberName}`}
-                      >
-                        <Feather name="user-minus" size={18} color="#ef4444" />
-                      </TouchableOpacity>
+                      {isAdmin && (
+                        <TouchableOpacity
+                          onPress={() => handleRemoveMember(item)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessible={true}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${memberName}`}
+                        >
+                          <Feather name="user-minus" size={18} color="#ef4444" />
+                        </TouchableOpacity>
+                      )}
                     </View>
                   )}
                 </View>
@@ -767,17 +865,17 @@ export default function GroupSettingsScreen() {
         )}
       </ScrollView>
 
-      {/* Role Picker Modal */}
+      {/* Member Actions / Role Picker Modal */}
       <ModalWrapper
         visible={!!roleTargetMember}
-        title={`Change Role: ${roleTargetMember?.memberName || ''}`}
-        onClose={() => !updatingRole && setRoleTargetMember(null)}
+        title={`Manage Member: ${roleTargetMember?.memberName || ''}`}
+        onClose={() => !updatingRole && !mutingMember && !transferringOwnership && setRoleTargetMember(null)}
       >
         <Text style={{ color: '#94a3b8', fontSize: 13, marginBottom: 14 }}>
           Current role: <Text style={{ color: '#f1f5f9', fontWeight: '700', textTransform: 'capitalize' }}>{roleTargetMember?.role}</Text>
         </Text>
         <View style={{ gap: 10 }}>
-          {(['admin', 'moderator', 'member'] as const)
+          {isAdmin && (['admin', 'moderator', 'member'] as const)
             .filter((r) => isOwner || r !== 'admin')
             .map((targetRole) => {
               const isSelected = roleTargetMember?.role === targetRole;
@@ -790,7 +888,7 @@ export default function GroupSettingsScreen() {
                     isSelected && { borderColor: badge.text, backgroundColor: badge.bg },
                   ]}
                   disabled={updatingRole || isSelected}
-                  onPress={() => handleChangeMemberRole(roleTargetMember.userId, targetRole)}
+                  onPress={() => roleTargetMember && handleChangeMemberRole(roleTargetMember.userId, targetRole)}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Feather name="shield" size={16} color={badge.text} />
@@ -802,6 +900,38 @@ export default function GroupSettingsScreen() {
                 </TouchableOpacity>
               );
             })}
+
+          {roleTargetMember && (
+            <TouchableOpacity
+              style={[s.roleOptionBtn, { borderColor: 'rgba(249,115,22,0.35)', marginTop: 4 }]}
+              disabled={mutingMember}
+              onPress={() => handleToggleMemberMute(roleTargetMember.userId, Boolean(roleTargetMember.isChatMuted))}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Feather name={roleTargetMember.isChatMuted ? 'volume-2' : 'volume-x'} size={16} color="#f97316" />
+                <Text style={{ color: '#f97316', fontWeight: '600', fontSize: 15 }}>
+                  {roleTargetMember.isChatMuted ? 'Unmute Member in Chat' : 'Mute Member in Chat'}
+                </Text>
+              </View>
+              {mutingMember && <ActivityIndicator size="small" color="#f97316" />}
+            </TouchableOpacity>
+          )}
+
+          {isOwner && roleTargetMember?.role === 'admin' && (
+            <TouchableOpacity
+              style={[s.roleOptionBtn, { borderColor: 'rgba(245,158,11,0.45)', backgroundColor: 'rgba(245,158,11,0.08)' }]}
+              disabled={transferringOwnership}
+              onPress={() => handleTransferOwnership(roleTargetMember.userId, roleTargetMember.memberName)}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Feather name="award" size={16} color="#f59e0b" />
+                <Text style={{ color: '#f59e0b', fontWeight: '700', fontSize: 15 }}>
+                  Transfer Ownership
+                </Text>
+              </View>
+              {transferringOwnership && <ActivityIndicator size="small" color="#f59e0b" />}
+            </TouchableOpacity>
+          )}
         </View>
       </ModalWrapper>
 
@@ -1208,5 +1338,22 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.1)',
+  },
+  memberSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    marginBottom: 12,
+    gap: 8,
+  },
+  memberSearchInput: {
+    flex: 1,
+    color: '#f1f5f9',
+    fontSize: 14,
+    paddingVertical: 10,
   },
 });
