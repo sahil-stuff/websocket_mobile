@@ -1,14 +1,10 @@
 appId: ${APP_ID}
 env:
   APP_ID: com.websocket.app
-  EMAIL: qa_user_a@example.com
-  PASSWORD: Password123!
   REGISTER_NAME: QA Test User
   REGISTER_HANDLE: qa_test_user_01
   REGISTER_EMAIL: qa_test_user_01@example.com
   REGISTER_DOB: 1998-05-15
-  PEER_HANDLE: qa_user_b
-  PEER_NAME: QA User B
 ---
 # TC-AUTH-01..11: Registration, Login, Forgot Password, App Lock & Sign Out
 - launchApp:
@@ -52,6 +48,7 @@ env:
 - assertVisible: "Register"
 
 # TC-AUTH-04: Return to Login screen
+- scroll
 - tapOn: "Login"
 - extendedWaitUntil:
     visible: "Welcome back!"
@@ -78,7 +75,7 @@ env:
 
 # TC-AUTH-07: Verify authenticated Home screen
 - extendedWaitUntil:
-    visible: "Live Feed"
+    visible: "Create Post"
     timeout: 20000
 - assertVisible: "● Online"
 

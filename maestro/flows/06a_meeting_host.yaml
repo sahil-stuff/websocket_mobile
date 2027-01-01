@@ -1,11 +1,7 @@
 appId: ${APP_ID}
 env:
   APP_ID: com.websocket.app
-  EMAIL: ${EMAIL:-qa.host@example.com}
-  PASSWORD: ${PASSWORD:-TestPass123!}
-  PEER_HANDLE: ${PEER_HANDLE:-qa_peer}
-  PEER_NAME: ${PEER_NAME:-QA Peer}
-  MEETING_TITLE: ${MEETING_TITLE:-QA Dual Device Sync}
+  MEETING_TITLE: QA Dual Device Sync
 ---
 # TC-MEET-01..08: Meeting Host Flow (Create, Join, Controls, Whiteboard, Breakout, Mute All, End)
 - launchApp

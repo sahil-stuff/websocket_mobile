@@ -1,10 +1,6 @@
 appId: ${APP_ID}
 env:
   APP_ID: com.websocket.app
-  EMAIL: qa_user_b@example.com
-  PASSWORD: Password123!
-  PEER_HANDLE: qa_user_a
-  PEER_NAME: QA User A
 ---
 # TC-CALL-01..07 (Callee): Wait for IncomingCallModal, accept call, verify active call controls, end call
 - launchApp
@@ -21,7 +17,7 @@ env:
       - tapOn: "Log In"
 
 - extendedWaitUntil:
-    visible: "Live Feed"
+    visible: "Create Post"
     timeout: 20000
 
 # Wait for incoming call modal from Caller

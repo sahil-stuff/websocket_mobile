@@ -1,10 +1,6 @@
 appId: ${APP_ID}
 env:
   APP_ID: com.websocket.app
-  EMAIL: qa_user_a@example.com
-  PASSWORD: Password123!
-  PEER_HANDLE: qa_user_b
-  PEER_NAME: QA User B
   POST_TEXT: "Maestro QA automated post check"
   COMMENT_TEXT: "Maestro QA automated comment"
   REPLY_TEXT: "Maestro QA reply"
@@ -25,7 +21,7 @@ env:
       - tapOn: "Log In"
 
 - extendedWaitUntil:
-    visible: "Live Feed"
+    visible: "Create Post"
     timeout: 20000
 
 # TC-POST-01..02: Open Create Post modal and publish text post
@@ -62,7 +58,7 @@ env:
       - inputText: ${COMMENT_TEXT}
       - hideKeyboard
       - tapOn:
-          point: "92%,92%"
+          point: "91%,96%"
       - extendedWaitUntil:
           visible: ${COMMENT_TEXT}
           timeout: 10000
@@ -72,9 +68,9 @@ env:
       - inputText: ${REPLY_TEXT}
       - hideKeyboard
       - tapOn:
-          point: "92%,92%"
+          point: "91%,96%"
       - back
 
 # TC-POST-08: Verify feed scroll and post persistence
 - scroll
-- assertVisible: "Live Feed"
+- assertVisible: "Create Post"

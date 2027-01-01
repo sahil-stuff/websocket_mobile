@@ -32,6 +32,32 @@ const PAIRED_FLOW_GROUPS = [
   { name: 'Voice Room Host & Listener Pair', a: '07a_voice_host.yaml', b: '07b_voice_listener.yaml' },
 ];
 
+const DEVICE_ACCOUNTS = {
+  A: {
+    EMAIL: process.env.QA_EMAIL_A || 'conwick007@gmail.com',
+    PASSWORD: process.env.QA_PASSWORD_A || 'Apply@2021',
+    PEER_HANDLE: process.env.QA_HANDLE_B || 'hehe_beka',
+    PEER_NAME: process.env.QA_NAME_B || 'Beka James',
+  },
+  B: {
+    EMAIL: process.env.QA_EMAIL_B || 'bekajames@gmail.com',
+    PASSWORD: process.env.QA_PASSWORD_B || 'Apply@2021',
+    PEER_HANDLE: process.env.QA_HANDLE_A || 'yo_aevin',
+    PEER_NAME: process.env.QA_NAME_A || 'Aevin Black',
+  },
+};
+
+const JDK17_HOME = '/usr/lib/jvm/java-17-openjdk-amd64';
+const MAESTRO_BIN_DIR = path.join(process.env.HOME || '/home/shahid', '.maestro/bin');
+
+function buildMaestroEnv(baseEnv = process.env) {
+  return {
+    ...baseEnv,
+    JAVA_HOME: JDK17_HOME,
+    PATH: `${JDK17_HOME}/bin:${MAESTRO_BIN_DIR}:${baseEnv.PATH || ''}`,
+  };
+}
+
 const SINGLE_FLOWS_ORDER = [
   '01_auth_register_login_applock.yaml',
   '02_posts_likes_comments_shares.yaml',
@@ -158,6 +184,36 @@ async function verifyAdbDeviceAndApp(serial) {
   if (!pkgOut.includes('package:')) {
     throw new Error(`App "${APP_ID}" is not installed on device "${serial}".`);
   }
+
+  let pid = '';
+  try {
+    const { stdout: pidOut } = await execFileAsync('adb', ['-s', serial, 'shell', 'pidof', APP_ID]);
+    pid = pidOut.trim();
+  } catch {
+    pid = '';
+  }
+
+  let fgOut = '';
+  try {
+    const { stdout } = await execFileAsync('adb', ['-s', serial, 'shell', 'dumpsys', 'window', 'windows']);
+    fgOut = stdout;
+  } catch {
+    fgOut = '';
+  }
+  const inForeground = fgOut.includes(APP_ID);
+
+  if (!pid || !inForeground) {
+    console.log(`[Preflight] Waking and launching ${APP_ID} on ${serial}...`);
+    await execFileAsync('adb', ['-s', serial, 'shell', 'input', 'keyevent', 'KEYCODE_WAKEUP']).catch(() => {});
+    await execFileAsync('adb', ['-s', serial, 'shell', 'am', 'start', '-W', '-n', `${APP_ID}/.MainActivity`]);
+    await new Promise((r) => setTimeout(r, 1500));
+    const { stdout: pidCheck } = await execFileAsync('adb', ['-s', serial, 'shell', 'pidof', APP_ID]).catch(() => ({ stdout: '' }));
+    pid = pidCheck.trim();
+    if (!pid) {
+      throw new Error(`Failed to verify live PID for "${APP_ID}" on device "${serial}".`);
+    }
+  }
+  console.log(`[Preflight] ${serial}: ${APP_ID} live (PID ${pid})`);
 }
 
 function runSubprocess(cmd, args, { cwd = MOBILE_ROOT, env = process.env } = {}) {
@@ -191,9 +247,52 @@ function runSubprocess(cmd, args, { cwd = MOBILE_ROOT, env = process.env } = {})
   });
 }
 
-function runMaestroFlow(device, flowFile) {
+function findLatestMaestroDebugArtifacts(flowName) {
+  const testsRoot = path.join(process.env.HOME || '/home/shahid', '.maestro/tests');
+  if (!fs.existsSync(testsRoot)) return { screenshot: null, dir: null };
+  try {
+    const dirs = fs.readdirSync(testsRoot).sort().reverse();
+    for (const d of dirs.slice(0, 6)) {
+      const fullDir = path.join(testsRoot, d);
+      if (!fs.statSync(fullDir).isDirectory()) continue;
+      const files = fs.readdirSync(fullDir);
+      const hasFlow = files.some((f) => f.includes(flowName.replace('.yaml', '')) || f.endsWith('.png'));
+      if (hasFlow) {
+        const png = files.find((f) => f.endsWith('.png'));
+        return { screenshot: png ? path.join(fullDir, png) : null, dir: fullDir };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { screenshot: null, dir: null };
+}
+
+function extractFailureLine(stdoutTail = '', stderrTail = '') {
+  const combined = `${stdoutTail}\n${stderrTail}`.split('\n').map((l) => l.trim()).filter(Boolean);
+  const match = combined.find((l) => /FAILED|Assertion|Exception|Error:|Timed out|not visible/i.test(l));
+  return match || combined[combined.length - 1] || '';
+}
+
+async function runMaestroFlow(device, flowFile, accountKey = 'A') {
   const flowPath = path.join(MAESTRO_FLOWS_DIR, flowFile);
-  return runSubprocess('maestro', ['--device', device, 'test', flowPath]);
+  const acct = DEVICE_ACCOUNTS[accountKey] || DEVICE_ACCOUNTS.A;
+  console.log(`[Maestro] Starting ${flowFile} on ${device} (${acct.EMAIL})...`);
+  const args = [
+    '--device', device,
+    'test',
+    '-e', `APP_ID=${APP_ID}`,
+    '-e', `EMAIL=${acct.EMAIL}`,
+    '-e', `PASSWORD=${acct.PASSWORD}`,
+    '-e', `PEER_HANDLE=${acct.PEER_HANDLE}`,
+    '-e', `PEER_NAME=${acct.PEER_NAME}`,
+    flowPath,
+  ];
+  const res = await runSubprocess('maestro', args, { env: buildMaestroEnv() });
+  const failureLine = res.passed ? '' : extractFailureLine(res.stdoutTail, res.stderrTail);
+  const debug = res.passed ? { screenshot: null, dir: null } : findLatestMaestroDebugArtifacts(flowFile);
+  console.log(`[Maestro] ${res.passed ? 'PASS' : 'FAIL'} ${flowFile} on ${device} (${res.durationMs}ms)${failureLine ? ` — ${failureLine}` : ''}`);
+  return { ...res, failureLine, screenshot: debug.screenshot, maestroDebugDir: debug.dir };
 }
 
 function buildMarkdownReport(summary) {
@@ -217,14 +316,17 @@ function buildMarkdownReport(summary) {
 
   if (summary.maestro.singles.length || summary.maestro.pairs.length) {
     lines.push('## Maestro UI Flows', '');
-    lines.push('| Flow / Pair | Device(s) | Status | Duration (ms) |');
-    lines.push('|---|---|---|---|');
+    lines.push('| Flow / Pair | Device(s) | Status | Duration (ms) | Failure / Artifact |');
+    lines.push('|---|---|---|---|---|');
     for (const r of summary.maestro.singles) {
-      lines.push(`| ${r.flow} | ${summary.devices.deviceA} | ${r.passed ? 'PASS' : 'FAIL'} | ${r.durationMs} |`);
+      const note = r.passed ? '-' : `${r.failureLine || 'Failed'}${r.screenshot ? ` (screenshot: \`${r.screenshot}\`)` : ''}`;
+      lines.push(`| ${r.flow} | ${summary.devices.deviceA} | ${r.passed ? 'PASS' : 'FAIL'} | ${r.durationMs} | ${note} |`);
     }
     for (const p of summary.maestro.pairs) {
-      lines.push(`| ${p.name} (A: ${p.flowA}) | ${summary.devices.deviceA} | ${p.resultA.passed ? 'PASS' : 'FAIL'} | ${p.resultA.durationMs} |`);
-      lines.push(`| ${p.name} (B: ${p.flowB}) | ${summary.devices.deviceB} | ${p.resultB.passed ? 'PASS' : 'FAIL'} | ${p.resultB.durationMs} |`);
+      const noteA = p.resultA.passed ? '-' : `${p.resultA.failureLine || 'Failed'}${p.resultA.screenshot ? ` (screenshot: \`${p.resultA.screenshot}\`)` : ''}`;
+      const noteB = p.resultB.passed ? '-' : `${p.resultB.failureLine || 'Failed'}${p.resultB.screenshot ? ` (screenshot: \`${p.resultB.screenshot}\`)` : ''}`;
+      lines.push(`| ${p.name} (A: ${p.flowA}) | ${summary.devices.deviceA} | ${p.resultA.passed ? 'PASS' : 'FAIL'} | ${p.resultA.durationMs} | ${noteA} |`);
+      lines.push(`| ${p.name} (B: ${p.flowB}) | ${summary.devices.deviceB} | ${p.resultB.passed ? 'PASS' : 'FAIL'} | ${p.resultB.durationMs} | ${noteB} |`);
     }
     lines.push('');
   }
@@ -296,15 +398,15 @@ async function main() {
       }
 
       for (const flow of availableFlows.singles) {
-        const res = await runMaestroFlow(opts.deviceA, flow);
+        const res = await runMaestroFlow(opts.deviceA, flow, 'A');
         summary.maestro.singles.push({ flow, ...res });
         if (!res.passed) summary.passed = false;
       }
 
       for (const pair of availableFlows.pairs) {
         const [resultA, resultB] = await Promise.all([
-          runMaestroFlow(opts.deviceA, pair.a),
-          runMaestroFlow(opts.deviceB, pair.b),
+          runMaestroFlow(opts.deviceA, pair.a, 'A'),
+          runMaestroFlow(opts.deviceB, pair.b, 'B'),
         ]);
         summary.maestro.pairs.push({
           name: pair.name,

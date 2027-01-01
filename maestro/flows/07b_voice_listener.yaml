@@ -1,11 +1,7 @@
 appId: ${APP_ID}
 env:
   APP_ID: com.websocket.app
-  EMAIL: ${EMAIL:-qa.peer@example.com}
-  PASSWORD: ${PASSWORD:-TestPass123!}
-  PEER_HANDLE: ${PEER_HANDLE:-qa_host}
-  PEER_NAME: ${PEER_NAME:-QA Host}
-  VOICE_TOPIC: ${VOICE_TOPIC:-QA Voice Room Live}
+  VOICE_TOPIC: QA Voice Room Live
 ---
 # TC-VOICE-01..04: Voice Room Listener Flow (Join Live Room, Raise Hand, Listener Badge, Leave)
 - launchApp

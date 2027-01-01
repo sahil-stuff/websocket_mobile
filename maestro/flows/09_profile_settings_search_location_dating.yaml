@@ -1,10 +1,6 @@
 appId: ${APP_ID}
 env:
   APP_ID: com.websocket.app
-  EMAIL: ${EMAIL:-qa.host@example.com}
-  PASSWORD: ${PASSWORD:-TestPass123!}
-  PEER_HANDLE: ${PEER_HANDLE:-qa_peer}
-  PEER_NAME: ${PEER_NAME:-QA Peer}
 ---
 # TC-AUX-01..03: Global Search, Profile, Settings, Location Hub & Dating Radar
 - launchApp
